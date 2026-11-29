@@ -75,6 +75,41 @@ test("an unmatched PATCH response requires a verified reload before editing agai
   expect(writes).toBe(1);
 });
 
+
+for (const scenario of [
+  { label: "an exact next version and saved field", nextVersion: "9007199254740994", savedName: "Tên mới", ok: true },
+  { label: "a stale version", nextVersion: "9007199254740993", savedName: "Tên mới" },
+  { label: "a version jump", nextVersion: "9007199254740995", savedName: "Tên mới" },
+  { label: "a different saved field", nextVersion: "9007199254740994", savedName: "Tên khác" },
+]) test(`profile verifies a PATCH response with ${scenario.label}`, async ({ page }) => {
+  const version = "9007199254740993";
+  await productMocks(page, { version });
+  const writes = [];
+  await page.route("**/api/v1/profiles/me", route => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...staffProfile, name: scenario.savedName,
+      phone: "090 222 3333", version: scenario.nextVersion } });
+  });
+  await loginFromPage(page);
+  await profileFromHeader(page);
+  await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
+  await page.getByLabel("Họ và tên", { exact: true }).fill("Tên mới");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  const success = page.getByText("Thông tin cá nhân đã được cập nhật thành công.");
+  if (scenario.ok) {
+    await expect(success).toBeVisible();
+    await expect(page.getByText("090 222 3333")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeEnabled();
+  } else {
+    await expect(page.getByText("Chưa xác nhận được kết quả cập nhật.", { exact: false })).toBeVisible();
+    await expect(success).toHaveCount(0);
+    await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Tên mới");
+    await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
+  }
+  expect(writes).toEqual([{ version, name: "Tên mới" }]);
+});
+
 for (const first of ["auth/me", "home/account"]) test(`profile waits for ${first} and the other projection before matching the exact large ID`, async ({ page }) => {
   const id = "9007199254740993";
   const auth = Promise.withResolvers(), home = Promise.withResolvers();

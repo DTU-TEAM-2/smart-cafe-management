@@ -163,7 +163,8 @@ export default function useAccountProfile({ scopeKey, verified, getProfileScope,
     try {
       const profile = await patchProfile(scope.session.token, patch, scope.controller.signal);
       if (scope.operation !== operation || !ownsScope(scope)) return { ok: false };
-      if (profileScopeKey(profile) !== scope.key || BigInt(profile.version) <= BigInt(patch.version)) {
+      const matchesFields = Object.entries(patch).every(([field, value]) => field === "version" || profile[field] === value);
+      if (profileScopeKey(profile) !== scope.key || BigInt(profile.version) !== BigInt(patch.version) + 1n || !matchesFields) {
         throw accountError("PROFILE_OUTCOME_UNKNOWN");
       }
       return await finishSave(scope, { profile, sequence: nextDisplaySequence() });
