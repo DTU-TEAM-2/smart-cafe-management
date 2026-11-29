@@ -67,7 +67,6 @@ function FeedbackResults({ token, query, onPage, captureSession, isCurrentSessio
   };
 
   useEffect(() => {
-    const snapshot = captureSession ? captureSession() : null;
     const controller = new AbortController();
     setResource({ loading: true });
     const params = new URLSearchParams({ page: String(query.page), size: String(PAGE_SIZE), sort: query.sort });

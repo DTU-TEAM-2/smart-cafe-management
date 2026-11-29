@@ -18,6 +18,7 @@ import vn.codegym.smartcafe.auth.TokenService;
 import vn.codegym.smartcafe.customerfeedback.FirebaseFeedbackStorage;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -143,11 +144,13 @@ class FeedbackReadMySqlTest {
 
         // Storage not found or unavailable returns proper error
         jdbc.update("UPDATE media_assets SET deleted_at=NULL WHERE id=95299");
-        given(storage.read("feedback/mock-private-95299.png")).willThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy ảnh trên bộ lưu trữ."));
+        willThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy ảnh trên bộ lưu trữ."))
+                .given(storage).read("feedback/mock-private-95299.png");
         mvc.perform(get(API+"/95103/images/95299/content").header("Authorization", auth(1)))
                 .andExpect(status().isNotFound());
 
-        given(storage.read("feedback/mock-private-95299.png")).willThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ ảnh phản hồi chưa sẵn sàng."));
+        willThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ ảnh phản hồi chưa sẵn sàng."))
+                .given(storage).read("feedback/mock-private-95299.png");
         mvc.perform(get(API+"/95103/images/95299/content").header("Authorization", auth(1)))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("FEEDBACK_UNAVAILABLE"));
