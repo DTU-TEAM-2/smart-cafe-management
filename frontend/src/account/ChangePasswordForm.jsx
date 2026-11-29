@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccountIssue, ErrorSummary } from "./AccountFeedback.jsx";
 
 const empty = { currentPassword: "", newPassword: "", confirmNewPassword: "" };
@@ -11,7 +11,7 @@ export default function ChangePasswordForm({ account, onCancel, onSuccess, onDir
   const pending = useRef(false);
   useEffect(() => { first.current?.focus(); }, []);
   const dirty = Object.values(passwords).some(Boolean);
-  useEffect(() => { onDirtyChange(dirty || account.saving); return () => onDirtyChange(false); }, [dirty, account.saving, onDirtyChange]);
+  useLayoutEffect(() => { onDirtyChange(dirty || account.saving); }, [dirty, account.saving, onDirtyChange]);
 
   async function submit(event) {
     event.preventDefault();
@@ -20,7 +20,7 @@ export default function ChangePasswordForm({ account, onCancel, onSuccess, onDir
     try {
       const result = await account.changeOwnPassword(passwords);
       if (result.ok || result.clearPasswords) setPasswords(empty);
-      if (result.ok) onSuccess();
+      if (result.ok) onSuccess(result.replacement);
     } finally { pending.current = false; }
   }
   return <form className="personnel-password-form" noValidate onSubmit={submit} aria-busy={account.saving}>

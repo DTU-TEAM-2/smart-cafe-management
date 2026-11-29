@@ -112,7 +112,7 @@ test("Cancel and unchanged drafts issue no PATCH; invalid drafts remain editable
   expect(patches).toBe(0);
 });
 
-test("409 conflict discards the old draft and reloads; no automatic replay", async ({ page }) => {
+test("409 conflict reloads the latest profile and retains the draft until discarded", async ({ page }) => {
   await open(page);
   let patches = 0;
   await page.route("**/api/v1/profiles/me", route => {
@@ -126,12 +126,15 @@ test("409 conflict discards the old draft and reloads; no automatic replay", asy
   await page.getByLabel("name", { exact: true }).fill("Draft cũ");
   await page.getByRole("button", { name: "Save profile", exact: true }).click();
   await expect(page.getByTestId("name")).toHaveText("Dữ liệu mới");
-  await expect(page.getByRole("alert")).toContainText("kiểm tra");
+  await expect(page.getByRole("alert")).toContainText("Hồ sơ trên máy chủ đã thay đổi");
+  await expect(page.getByLabel("name", { exact: true })).toHaveValue("Draft cũ");
   await expect(page.getByRole("button", { name: "Save profile" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(page.getByLabel("name", { exact: true })).toHaveCount(0);
   expect(patches).toBe(1);
 });
 
-for (const [status, code, message] of [[409, "PROFILE_INCOMPLETE", "quản trị nhân sự"], [400, "INVALID_PROFILE_REQUEST", "không hợp lệ"], [503, "PROFILE_UNAVAILABLE", "tạm thời"]]) {
+for (const [status, code, message] of [[409, "PROFILE_INCOMPLETE", "quản trị nhân sự"], [400, "INVALID_PROFILE_REQUEST", "không hợp lệ"], [503, "PROFILE_UNAVAILABLE", "Chưa xác nhận được kết quả cập nhật"]]) {
   test(`PATCH ${status}/${code} retains draft without a success message`, async ({ page }) => {
     await open(page);
     await page.route("**/api/v1/profiles/me", route => route.fulfill({ status, json: { code, detail: "SQL raw secret must not display" } }));
@@ -140,6 +143,7 @@ for (const [status, code, message] of [[409, "PROFILE_INCOMPLETE", "quản trị
     await page.getByRole("button", { name: "Save profile", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText(message);
     await expect(page.getByLabel("name", { exact: true })).toHaveValue("Tên draft");
+    if (status === 503) await expect(page.getByRole("button", { name: "Save profile" })).toHaveCount(0);
     await expect(page.getByText(/SQL raw secret|Đã lưu/)).toHaveCount(0);
   });
 }

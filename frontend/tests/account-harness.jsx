@@ -56,7 +56,7 @@ function AccountHarness({ captured }) {
           onChange={event => account.updateField(field, event.target.value)} />
         {account.errors[field] && <p role="alert">{account.errors[field]}</p>}
       </div>)}
-      <button disabled={account.saving || account.writeUncertain}>Save profile</button>
+      {!account.blockedWrite && <button disabled={account.saving}>Save profile</button>}
       <button type="button" onClick={account.cancelEdit}>Cancel edit</button>
     </form>}
     {changing && <form noValidate onSubmit={async event => {

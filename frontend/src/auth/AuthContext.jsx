@@ -123,9 +123,16 @@ export function AuthProvider({ children }) {
         const verifiedIdentity = identityFrom(user);
         if (!controller.signal.aborted && isCurrentSession(snapshot)) {
           const previous = current.current;
+          const expected = previous.replacementIdentity;
+          if (expected && (expected.id !== verifiedIdentity.id || expected.role !== verifiedIdentity.role)) {
+            expireSession(snapshot);
+            return;
+          }
           const keepDisplay = profileRevision.current !== expectedProfileRevision
             && previous.verifiedIdentity?.id === verifiedIdentity.id && previous.verifiedIdentity.role === verifiedIdentity.role;
-          commitSession({ ...previous, user: keepDisplay ? previous.user : user, verifiedIdentity });
+          commitSession({ ...previous, user: keepDisplay ? previous.user : user, verifiedIdentity,
+            replacementIdentity: null, accountNotice: expected
+              ? "Đổi mật khẩu thành công. Phiên đăng nhập của bạn đã được cập nhật." : previous.accountNotice });
           requestedVerification.current = null;
           setVerification({ ...snapshot, status: "ready" });
         }
@@ -171,11 +178,14 @@ export function AuthProvider({ children }) {
     }
   }
 
-  const replaceToken = useCallback((response, snapshot) => {
+  const replaceToken = useCallback((response, snapshot, owner) => {
     if (!isCurrentSession(snapshot)) return null;
+    const verified = current.current.verifiedIdentity;
+    if (verified?.id !== owner.id || verified.role !== owner.role) return null;
     const passwordStatus = passwordStatusFrom(response);
     if (typeof response.token !== "string" || !response.token || !passwordStatus) throw new Error("Invalid replacement session");
-    return commitSession({ ...current.current, token: response.token, verifiedIdentity: null, passwordStatus, accountNotice: "Đổi mật khẩu thành công. Phiên đăng nhập của bạn đã được cập nhật.",
+    return commitSession({ ...current.current, token: response.token, verifiedIdentity: null, passwordStatus,
+      replacementIdentity: { id: owner.id, role: owner.role }, accountNotice: "",
       generation: current.current.generation + 1 });
   }, [commitSession, isCurrentSession]);
 

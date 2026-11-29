@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
-import { productMocks, loginFromPage, profileFromHeader, staffProfile } from "./account-fixtures.js";
+import { productMocks, loginFromPage, profileFromHeader, staffProfile, passwordStatus } from "./account-fixtures.js";
 
 const evidence = new URL("../../docs/handover/evidence/dt2-28/", import.meta.url);
 async function screenshot(page, name) {
@@ -42,9 +42,15 @@ for (const mismatch of [{ id: "9007199254740993" }, { role: "ADMIN" }]) {
 
 test("an unmatched PATCH response requires a verified reload before editing again", async ({ page }) => {
   await productMocks(page);
-  let writes = 0;
+  let writes = 0, failedRead = false;
   await page.route("**/api/v1/profiles/me", route => {
-    if (route.request().method() !== "PATCH") return route.fallback();
+    if (route.request().method() !== "PATCH") {
+      if (writes && !failedRead) {
+        failedRead = true;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      return route.fallback();
+    }
     writes++;
     return route.fulfill({ json: { ...staffProfile, id: "204", name: "Other profile fixture" } });
   });
@@ -59,6 +65,12 @@ test("an unmatched PATCH response requires a verified reload before editing agai
   await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
   await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Tên mới");
   await page.getByRole("button", { name: "Tải lại hồ sơ" }).click();
+  await expect(page.getByRole("alert")).toContainText("Dịch vụ hồ sơ tạm thời chưa khả dụng.");
+  await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Tên mới");
+  await expect(page.getByRole("alert")).toContainText("Kết quả lần lưu trước chưa được xác nhận.");
+  await page.getByRole("button", { name: "Bỏ bản nháp và dùng hồ sơ mới" }).click();
   await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeEnabled();
   expect(writes).toBe(1);
 });
@@ -311,6 +323,139 @@ test("an older identity response cannot replace a confirmed profile edit", async
   await expect(page.locator(".personnel-fields")).toContainText("Nguyễn Ánh");
 });
 
+for (const outcome of ["same version", "temporary error", "new version", "revoked"]) test(`suspended profile guards navigation and handles ${outcome}`, async ({ page }) => {
+  if (outcome === "same version") await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined }));
+  const denied = Promise.withResolvers(), release = Promise.withResolvers(), entered = Promise.withResolvers();
+  let checking = false, failed = false;
+  const version = "9007199254740993";
+  const api = await productMocks(page, { version });
+  await page.route("**/api/v1/home/notifications", async route => {
+    await denied.promise;
+    checking = true;
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await page.route("**/api/v1/home/account", async route => {
+    if (!checking) return route.fallback();
+    entered.resolve();
+    await release.promise;
+    if (outcome === "temporary error" && !failed) {
+      failed = true;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return outcome === "revoked" ? route.fulfill({ status: 403, json: {} }) : route.fallback();
+  });
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "initial-ui-test-only"));
+  await page.goto("/#top");
+  await profileFromHeader(page);
+  await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
+  const name = page.getByLabel("Họ và tên", { exact: true });
+  await name.fill("Tên đã nhập");
+  await page.getByLabel("Địa chỉ", { exact: true }).fill("Địa chỉ bản nháp");
+  await page.getByLabel("Điện thoại", { exact: true }).fill("0900000001");
+  if (outcome === "new version") await page.route("**/api/v1/profiles/me", route => route.fulfill({
+    json: { ...staffProfile, name: "Tên từ máy chủ", version: "9007199254740994" },
+  }));
+  denied.resolve();
+  await entered.promise;
+  await expect(name).toHaveCount(0);
+  if (outcome === "same version") await page.goBack();
+  else await page.getByRole("banner").getByRole("link", { name: "LECKER Coffee Cafe Trang chủ" }).click();
+  await page.getByRole("button", { name: "Tiếp tục chỉnh sửa" }).click();
+  await expect(page).toHaveURL(/#account$/);
+  release.resolve();
+  if (outcome === "temporary error") {
+    await expect(page.getByText("Chưa tải được thông tin tài khoản.")).toBeVisible();
+    await expect(name).toHaveCount(0);
+    await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  }
+  if (outcome === "revoked") {
+    await expect(page.getByText("Vui lòng đăng nhập bằng tài khoản nhân viên hoặc quản trị viên.")).toBeVisible();
+    await expect(name).toHaveCount(0);
+  } else {
+    await expect(name).toHaveValue("Tên đã nhập");
+    await expect(page.getByLabel("Địa chỉ", { exact: true })).toHaveValue("Địa chỉ bản nháp");
+    await expect(page.getByLabel("Điện thoại", { exact: true })).toHaveValue("0900000001");
+    if (outcome === "new version") {
+      await expect(page.getByRole("alert")).toContainText("Hồ sơ trên máy chủ đã thay đổi");
+      await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
+      await page.getByRole("button", { name: "Bỏ bản nháp và dùng hồ sơ mới" }).click();
+      await expect(page.locator(".personnel-fields")).toContainText("Tên từ máy chủ");
+    } else await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toBeEnabled();
+  }
+  expect(api.calls.filter(call => call.method === "PATCH")).toHaveLength(0);
+});
+
+for (const outcome of ["rotates", "uncertain", "expires first", "switches account"]) test(`password request during identity suspension ${outcome}`, async ({ page }) => {
+  const api = await productMocks(page);
+  const denial = Promise.withResolvers(), verification = Promise.withResolvers(), headerStarted = Promise.withResolvers();
+  const password = Promise.withResolvers(), posted = Promise.withResolvers();
+  let recheck = false, posts = 0;
+  await page.route("**/api/v1/home/notifications", async route => {
+    await denial.promise;
+    if (route.request().headers().authorization !== "Bearer initial-ui-test-only") return route.fallback();
+    recheck = true;
+    return route.fulfill({ status: 403, json: {} });
+  });
+  await page.route("**/api/v1/home/account", async route => {
+    if (!recheck || route.request().headers().authorization !== "Bearer initial-ui-test-only") return route.fallback();
+    headerStarted.resolve();
+    await verification.promise;
+    return route.fulfill(["rotates", "expires first"].includes(outcome) ? { status: 401, json: {} } : { json: staffProfile }).catch(() => {});
+  });
+  await page.route("**/api/v1/profiles/me/password", async route => {
+    posts++;
+    posted.resolve();
+    await password.promise;
+    if (outcome === "rotates") return route.fallback();
+    if (outcome === "uncertain") return route.abort("connectionreset");
+    return route.fulfill({ json: { token: "late-password-replacement", ...passwordStatus } }).catch(() => {});
+  });
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "initial-ui-test-only"));
+  await page.goto("/#account-password");
+  await fillPasswords(page);
+  await page.getByRole("button", { name: "Cập nhật mật khẩu", exact: true }).click();
+  await posted.promise;
+  denial.resolve();
+  await headerStarted.promise;
+  await expect(page.getByLabel("Mật khẩu hiện tại", { exact: true })).toHaveCount(0);
+  if (outcome === "expires first") {
+    verification.resolve();
+    await expect(page.getByText("Nếu vừa gửi yêu cầu đổi mật khẩu", { exact: false })).toBeVisible();
+  }
+  if (outcome === "switches account") {
+    const other = { ...staffProfile, id: "204", name: "Tài khoản thứ hai" };
+    await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: other.id, items: [] } }));
+    await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: other.id, username: "fixture-two", role: other.role } }));
+    await page.route("**/api/v1/home/account", route => route.fulfill({ json: other }));
+    await page.route("**/api/v1/profiles/me", route => route.fulfill({ json: other }));
+    await page.evaluate(() => {
+      sessionStorage.setItem("smart_cafe_token", "second-ui-session");
+      window.dispatchEvent(new Event("smart-cafe-auth-change"));
+    });
+    await expect(page.getByRole("button", { name: "Tài khoản Tài khoản thứ hai" })).toBeVisible();
+  }
+  password.resolve();
+  if (outcome === "rotates") {
+    await expect(page).toHaveURL(/#account$/);
+    verification.resolve();
+    await expect(page.getByText("Đổi mật khẩu thành công.", { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token") === "replacement-ui-test-only")).toBe(true);
+    await expect.poll(() => api.calls.some(call => call.method === "GET" && call.authorization === "Bearer replacement-ui-test-only")).toBe(true);
+  } else if (outcome === "uncertain") {
+    verification.resolve();
+    await expect(page.getByText("Chưa xác nhận được kết quả đổi mật khẩu.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Xác thực lại" })).toBeVisible();
+    await expect(page.getByLabel("Mật khẩu hiện tại", { exact: true })).toHaveValue("");
+  } else {
+    verification.resolve();
+    await expect(page).toHaveURL(/#account-password$/);
+    await expect(page.getByText("Đổi mật khẩu thành công.", { exact: false })).toHaveCount(0);
+    const expectedToken = outcome === "switches account" ? "second-ui-session" : "initial-ui-test-only";
+    expect(await page.evaluate(token => sessionStorage.getItem("smart_cafe_token") === token, expectedToken)).toBe(true);
+  }
+  expect(posts).toBe(1);
+});
+
 test("a newer verified Header read replaces an older profile display", async ({ page }) => {
   await page.clock.install();
   let headerName = staffProfile.name, feedReads = 0;
@@ -398,8 +543,11 @@ test("409 reloads the latest profile and requires a new edit snapshot", async ({
   await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
   await page.getByLabel("Họ và tên", { exact: true }).fill("Bản nháp cũ");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(page.getByRole("alert")).toContainText("Hồ sơ trên máy chủ đã thay đổi");
+  await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Bản nháp cũ");
+  await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Bỏ bản nháp và dùng hồ sơ mới" }).click();
   await expect(page.locator(".personnel-fields")).toContainText("Dữ liệu mới từ máy chủ");
-  await expect(page.getByRole("alert")).toContainText("kiểm tra");
   await expect(page.locator(".personnel-page input")).toHaveCount(0);
   expect(patches).toBe(1);
   if (info.project.name === "desktop") await screenshot(page, "profile-conflict.png");
