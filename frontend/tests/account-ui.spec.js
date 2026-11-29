@@ -117,7 +117,8 @@ for (const first of ["auth/me", "home/account"]) test(`profile waits for ${first
   await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "initial-ui-test-only"));
   await page.route("**/api/v1/auth/me", async route => {
     await auth.promise;
-    await route.fulfill({ json: { id, username: staffProfile.username, role: "STAFF" } });
+    await route.fulfill({ contentType: "application/json",
+      body: '{"id":' + id + ',"username":' + JSON.stringify(staffProfile.username) + ',"role":"STAFF"}' });
   });
   await page.route("**/api/v1/home/account", async route => {
     await home.promise;
@@ -139,6 +140,31 @@ for (const first of ["auth/me", "home/account"]) test(`profile waits for ${first
   home.resolve();
   await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
   expect(reads).toBeGreaterThan(0);
+});
+
+test("raw large Auth ID survives login, reload and password rotation", async ({ page }) => {
+  const id = "9223372036854775807";
+  const api = await productMocks(page, { id });
+  const rawUser = '{"id":' + id + ',"username":' + JSON.stringify(staffProfile.username) + ',"role":"STAFF"}';
+  await page.route("**/api/v1/auth/login", route => route.fulfill({
+    contentType: "application/json",
+    body: '{"token":"initial-ui-test-only","user":' + rawUser + ',' + JSON.stringify(passwordStatus).slice(1),
+  }));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({
+    contentType: "application/json", body: rawUser,
+  }));
+  await loginFromPage(page);
+  await profileFromHeader(page);
+  await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
+  await page.getByRole("link", { name: "Đổi mật khẩu" }).click();
+  await fillPasswords(page);
+  await page.getByRole("button", { name: "Cập nhật mật khẩu", exact: true }).click();
+  await expect(page.getByText("Đổi mật khẩu thành công.", { exact: false })).toBeVisible();
+  await expect.poll(() => api.calls.some(call => call.method === "GET"
+    && call.authorization === "Bearer replacement-ui-test-only")).toBe(true);
+  expect(api.calls.filter(call => call.method === "POST")).toHaveLength(1);
 });
 
 for (const role of ["ADMIN", "STAFF"]) test(`${role} profile uses one layout and only allows inline name/address/phone`, async ({ page }, info) => {

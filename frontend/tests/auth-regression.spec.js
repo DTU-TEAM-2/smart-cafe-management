@@ -9,7 +9,8 @@ test.beforeEach(async ({ page }) => {
 
 for (const [label, invalid] of [
   ["missing ID", { id: undefined }], ["zero ID", { id: 0 }], ["negative ID", { id: -1 }],
-  ["out-of-range ID", { id: "9223372036854775808" }], ["unsafe numeric ID", { id: 9007199254740992 }],
+  ["out-of-range ID", { id: "9223372036854775808" }], ["null ID", { id: null }],
+  ["fractional numeric ID", { id: 1.5 }], ["leading zero in string ID", { id: "01" }],
   ["unknown role", { role: "OWNER" }], ["invalid display field", { fullName: { label: "Invalid" } }],
 ]) test(`login rejects a malformed Auth identity with ${label}`, async ({ page }) => {
   const identity = { id: 1, username: "ui-fixture", role: "STAFF", ...invalid };

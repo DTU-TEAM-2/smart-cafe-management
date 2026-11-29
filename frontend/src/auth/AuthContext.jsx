@@ -1,14 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { getCurrentUserApi, loginApi, logoutApi, passwordStatusFrom } from "./authApi.js";
+import { exactUserId, getCurrentUserApi, loginApi, logoutApi, passwordStatusFrom } from "./authApi.js";
 
 const AuthContext = createContext(null);
 const emptySession = { token: "", user: null, verifiedIdentity: null, passwordStatus: null, generation: 0 };
-
-function exactUserId(id) {
-  if (Number.isSafeInteger(id) && id > 0) return String(id);
-  return typeof id === "string" && /^[1-9]\d{0,18}$/.test(id)
-    && (id.length < 19 || id <= "9223372036854775807") ? id : null;
-}
 
 function identityFrom(user) {
   const id = exactUserId(user?.id);
