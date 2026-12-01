@@ -208,11 +208,20 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
   });
   page.on("console", message => { if (message.type() === "error") consoleErrors.push({ text: message.text(), url: message.location().url }); });
   await open(page);
-  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1024,768], [881,768], [768,1024], [390,844]] : [[390,844]];
+  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1025,768], [1024,768], [881,768], [768,1024], [390,844]] : [[390,844]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `profile at ${width}×${height}`).toBeLessThanOrEqual(width);
     await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
+    if (width === 1025) await expect(page.getByRole("button", { name: "Điều hướng" })).toBeHidden();
+    if (width === 1024) {
+      const toggle = page.getByRole("button", { name: "Điều hướng" });
+      await toggle.press("Enter");
+      await expect(page.getByRole("navigation", { name: "Điều hướng chính" })
+        .getByRole("link", { name: "Quản lý hóa đơn" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(toggle).toBeFocused();
+    }
     if (info.project.name === "desktop") await screenshot(page, `profile-${width}x${height}.png`);
   }
   for (const state of ["view", "edit", "password"]) {
