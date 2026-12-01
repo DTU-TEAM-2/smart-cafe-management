@@ -703,7 +703,7 @@
    MOBILE: STACKED LECKER LAYOUT (<= 768px)
    -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
-  /* Compact header and footer on mobile authentication routes. */
+  /* Compact header on mobile authentication routes. */
   .site-header.site-header-auth {
     position: static !important;
     min-height: auto !important;
@@ -733,35 +733,9 @@
     display: none !important;
   }
 
-  .site-footer.site-footer-auth {
-    position: static !important;
-    min-height: auto !important;
-    padding: 8px 14px !important;
-    background: #100E0C !important;
-    border-top: 1px solid rgba(213, 169, 83, 0.15) !important;
-    text-align: center;
-  }
-
-  .site-footer.site-footer-auth .footer-inner {
-    padding: 0 !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
-  }
-
-  .site-footer.site-footer-auth .brand,
-  .site-footer.site-footer-auth nav {
-    display: none !important;
-  }
-
-  .site-footer.site-footer-auth small {
-    font-size: 10px !important;
-    color: var(--auth-muted) !important;
-  }
-
   .auth-page-container {
     padding: 24px 16px 32px;
-    min-height: calc(100svh - 88px);
+    min-height: calc(100svh - 44px);
     align-items: flex-start;
     background: var(--auth-bg);
   }

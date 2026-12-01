@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 const newest = [
   { id: "7", name: "Caramel Latte", price: "45000" },
@@ -55,6 +56,30 @@ test("can retry after failure and distinguishes an empty list from a short list"
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.locator("#newest li")).toHaveCount(1);
   await expect(page.getByText("Chưa có lượt gọi món.")).toBeVisible();
+});
+
+test("shared footer presents LECKER contact details and working navigation", async ({ page, isMobile }, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+  await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest, mostOrdered } }));
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByText("295 Nguyễn Tất Thành")).toBeVisible();
+  await expect(footer.getByText("08:00 – 23:00")).toBeVisible();
+  await expect(footer.getByRole("link", { name: "Gọi cho LECKER" })).toHaveAttribute("href", "tel:0934678320");
+  await expect(footer.getByRole("link", { name: "duymanh@gmail.com" })).toHaveAttribute("href", "mailto:duymanh@gmail.com");
+  await footer.scrollIntoViewIfNeeded();
+  const pictures = footer.locator("img");
+  await expect(pictures).toHaveCount(2);
+  await expect.poll(() => pictures.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+  expect((await new AxeBuilder({ page }).include(".site-footer").analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await footer.screenshot({
+    path: testInfo.outputPath("lecker-footer.png"),
+    scale: "css",
+    style: ".site-header { visibility: hidden; }",
+  });
+  await footer.getByRole("link", { name: "Về chúng tôi" }).click();
+  await expect(page).toHaveURL(/#about$/);
 });
 
 test("opens the real account seam and limits a notification feed to its recipient and staff roles", async ({ page }) => {

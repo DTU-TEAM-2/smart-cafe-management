@@ -14,11 +14,8 @@ const navigation = [
   { label: "Về chúng tôi", href: "#about" },
 ];
 
-const footer = [
-  { label: "Liên hệ", key: "contact" },
-  { label: "Giờ mở cửa", key: "hours" },
-  { label: "Hỗ trợ", key: "support" },
-];
+const phone = "0934678320";
+const email = "duymanh@gmail.com";
 
 function localLink(href) {
   return typeof href === "string" && /^(?:#[\w-]+$|\/(?!\/))/.test(href) && !/[\\\r\n]/.test(href);
@@ -37,7 +34,66 @@ function Icon({ name }) {
     {name === "heart" && <path d="M12 19 5.4 12.7a4 4 0 1 1 5.7-5.6l.9.9.9-.9a4 4 0 1 1 5.7 5.6Z" />}
     {name === "bell" && <path d="M18 8a6 6 0 0 0-12 0c0 6-3 6-3 8h18c0-2-3-2-3-8m-8 11a2 2 0 0 0 4 0" />}
     {name === "menu" && <path d="M4 6h16M4 12h16M4 18h16" />}
+    {name === "pin" && <><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>}
+    {name === "phone" && <path d="m8 3 3 5-3 2a10 10 0 0 0 6 6l2-3 5 3v2a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3Z" />}
+    {name === "mail" && <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>}
+    {name === "up" && <path d="M12 19V5m-5 5 5-5 5 5" />}
   </svg>;
+}
+
+function SiteFooter({ links }) {
+  return <footer className="site-footer">
+    <div className="footer-inner">
+      <div className="footer-columns">
+        <div className="footer-intro">
+          <a className="brand footer-brand" href="#top" aria-label="LECKER Coffee Cafe Về đầu trang">
+            <strong>LECKER.</strong><span>COFFEE CAFE</span>
+          </a>
+          <p className="footer-tagline">Cà phê ngon,<br />chuyện trò lâu hơn.</p>
+          <p>Dành một khoảng thảnh thơi<br />cho chính mình, mỗi ngày.</p>
+        </div>
+        <div>
+          <h2>Ghé LECKER</h2>
+          <address className="footer-contact">
+            <div><span className="footer-contact-icon"><Icon name="pin" /></span>
+              <p><span>Địa chỉ</span>295 Nguyễn Tất Thành</p></div>
+            <div><span className="footer-contact-icon"><Icon name="phone" /></span>
+              <p><span>Điện thoại</span><a href={`tel:${phone}`}>{phone}</a></p></div>
+            <div><span className="footer-contact-icon"><Icon name="mail" /></span>
+              <p><span>Email</span><a href={`mailto:${email}`}>{email}</a></p></div>
+          </address>
+          <a className="footer-call" href={`tel:${phone}`}><Icon name="phone" />Gọi cho LECKER</a>
+        </div>
+        <div>
+          <h2>Giờ mở cửa</h2>
+          <p className="footer-hours"><time dateTime="08:00">08:00</time> – <time dateTime="23:00">23:00</time></p>
+          <p>Hẹn bạn một ly cà phê.</p>
+          <h2 className="footer-explore">Khám phá</h2>
+          <nav aria-label="Liên kết cuối trang">
+            {navigation.slice(1).map(({ label, key, href }) => (
+              <SiteLink key={label} href={links[key] ?? href}>{label}</SiteLink>
+            ))}
+          </nav>
+        </div>
+        <div>
+          <h2>Chút cảm hứng</h2>
+          <p>Gửi bạn một chút dịu dàng.</p>
+          <div className="footer-gallery">
+            <figure><img src="/images/latte.jpg" alt="" loading="lazy" /><figcaption>Khoảnh khắc cà phê</figcaption></figure>
+            <figure><img src="/images/cafe-interior.jpg" alt="" loading="lazy" /><figcaption>Một chút thảnh thơi</figcaption></figure>
+          </div>
+        </div>
+      </div>
+      <div className="footer-bottom">
+        <small>© 2026 LECKER Coffee Cafe</small>
+        <a href="#top" onClick={event => {
+          event.preventDefault();
+          document.getElementById("top")?.focus({ preventScroll: true });
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }}>Về đầu trang <Icon name="up" /></a>
+      </div>
+    </div>
+  </footer>;
 }
 
 export default function SiteLayout({ children, account = null, notifications = null, links = {},
@@ -62,7 +118,7 @@ export default function SiteLayout({ children, account = null, notifications = n
   }
 
   return <>
-    <div id="top" />
+    <div id="top" tabIndex={-1} />
     <a href="#main" className="skip-link" onClick={event => {
       event.preventDefault();
       document.getElementById("main")?.focus();
@@ -136,16 +192,6 @@ export default function SiteLayout({ children, account = null, notifications = n
       </div>
     </header>
     <main id="main" tabIndex={-1}>{children}</main>
-    {!management && <footer className={`site-footer${isAuthPage ? " site-footer-auth" : ""}`}>
-      <div className="footer-inner">
-        <a className="brand footer-brand" href="#top" aria-label="LECKER Coffee Cafe Về đầu trang">
-          <strong>LECKER</strong>{" "}<span>COFFEE CAFE</span>
-        </a>
-        <nav aria-label="Liên kết cuối trang">
-          {footer.map(({ label, key }) => <SiteLink key={key} href={links[key]}>{label}</SiteLink>)}
-        </nav>
-        <small>© 2026 LECKER Coffee Cafe</small>
-      </div>
-    </footer>}
+    {!management && <SiteFooter links={links} />}
   </>;
 }
