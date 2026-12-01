@@ -226,7 +226,6 @@
   margin: 2px 0 4px;
   line-height: 1.2;
   letter-spacing: -0.01em;
-  white-space: nowrap;
 }
 
 .title-desktop {
@@ -825,7 +824,6 @@
   .auth-card h1 {
     margin: 2px 0 8px;
     font-size: clamp(23px, 7vw, 30px);
-    white-space: normal;
   }
 
   .auth-welcome-mobile {

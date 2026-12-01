@@ -46,7 +46,7 @@ function SiteFooter({ links }) {
     <div className="footer-inner">
       <div className="footer-columns">
         <div className="footer-intro">
-          <a className="brand footer-brand" href="#top" aria-label="LECKER Coffee Cafe Về đầu trang">
+          <a className="brand footer-brand" href="#top" aria-label="LECKER Coffee Cafe Về trang chủ">
             <strong>LECKER.</strong><span>COFFEE CAFE</span>
           </a>
           <p className="footer-tagline">Cà phê ngon,<br />chuyện trò lâu hơn.</p>

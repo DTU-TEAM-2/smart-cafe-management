@@ -208,7 +208,7 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
   });
   page.on("console", message => { if (message.type() === "error") consoleErrors.push({ text: message.text(), url: message.location().url }); });
   await open(page);
-  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1024,768], [768,1024], [390,844]] : [[390,844]];
+  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1024,768], [881,768], [768,1024], [390,844]] : [[390,844]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -220,6 +220,13 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
     if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const actions = page.locator(".personnel-form-actions").getByRole(state === "view" ? "link" : "button");
+    const firstAction = actions.first();
+    const primary = page.locator(".personnel-form-actions .hero-cta");
+    expect((await firstAction.boundingBox()).y).toBeLessThan((await primary.boundingBox()).y);
+    await firstAction.focus();
+    await page.keyboard.press("Tab");
+    await expect(primary).toBeFocused();
     if (info.project.name === "mobile") await screenshot(page, `account-${state}-mobile.png`);
   }
   expect(errors).toEqual([]);

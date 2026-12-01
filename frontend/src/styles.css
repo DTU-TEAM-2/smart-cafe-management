@@ -135,6 +135,11 @@ section { scroll-margin-top: 24px; }
 .footer-bottom a { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; font-size: 12px; }
 .footer-bottom svg { color: var(--footer-gold); }
 
+@media (min-width: 881px) and (max-width: 1024px) {
+  .header-inner { gap: 16px; padding-inline: 24px; }
+  .header-nav { gap: 18px; }
+}
+
 @media (max-width: 880px) {
   :root { --header-height: 73px; }
   .header-inner { gap: 8px; }

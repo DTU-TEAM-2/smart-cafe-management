@@ -198,8 +198,16 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
   }
 
   test("Direct access to verify without valid challenge shows clean invalid session notice", async ({ page }) => {
+    await page.setViewportSize({ width: 769, height: 1024 });
     await page.goto("/#verify-otp");
-    await expect(page.getByRole("heading", { name: "Phiên xác minh đã kết thúc", exact: true })).toBeVisible();
+    const heading = page.getByRole("heading", { name: "Phiên xác minh đã kết thúc", exact: true });
+    await expect(heading).toBeVisible();
+    await expect.poll(() => heading.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const bounds = element.getBoundingClientRect();
+      return [...range.getClientRects()].every(line => line.left >= bounds.left - 1 && line.right <= bounds.right + 1);
+    })).toBe(true);
     await expect(page.getByLabel("Mã xác minh 6 số", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Bắt đầu lại", exact: true }).click();
     await expect(page).toHaveURL(/#forgot-password$/);
