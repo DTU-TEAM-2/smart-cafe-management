@@ -1,18 +1,15 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { mkdir } from "node:fs/promises";
 import { productMocks, loginFromPage, profileFromHeader } from "./account-fixtures.js";
 
-const evidence = new URL("../../docs/handover/evidence/dt2-28/", import.meta.url);
 async function screenshot(page, name) {
-  await mkdir(evidence, { recursive: true });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(async () => {
     await document.fonts.ready;
     window.scrollTo({ top: 0, behavior: "instant" });
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  await page.screenshot({ path: new URL(name, evidence).pathname.replace(/^\/(\w:)/, "$1"), fullPage: true });
+  await page.screenshot({ path: test.info().outputPath(name), fullPage: true });
 }
 async function open(page, overrides) {
   const api = await productMocks(page, overrides);
@@ -200,6 +197,7 @@ test("loading, nullable fields, unavailable and retry are explicit", async ({ pa
 });
 
 test("responsive layouts and axe checks cover view/edit/password states", async ({ page }, info) => {
+  test.setTimeout(90000);
   const errors = [];
   const consoleErrors = [];
   const guestDenials = new Map();
@@ -222,6 +220,7 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
     if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (info.project.name === "mobile") await screenshot(page, `account-${state}-mobile.png`);
   }
   expect(errors).toEqual([]);
   expect(guestDenials.size).toBe(1);
