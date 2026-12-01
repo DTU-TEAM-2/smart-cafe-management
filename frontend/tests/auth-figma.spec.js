@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
+test.describe("DT2-2 Authentication layouts and flows", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/api/v1/home/account", route =>
       route.fulfill({ status: 401, json: {} })
@@ -70,7 +70,8 @@ test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
     await expect(page.getByRole("heading", { name: "Nhập mã OTP", exact: true })).toBeVisible();
   });
 
-  test("OTP page renders 6 individual boxes and handles input", async ({ page }) => {
+  test("OTP page renders 6 individual boxes and handles input", async ({ page, isMobile }, testInfo) => {
+    if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
     await page.route("**/api/v1/auth/forgot-password", route =>
       route.fulfill({
         status: 200,
@@ -92,6 +93,8 @@ test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
     // Verify 6 OTP visual boxes (Frame 5:24)
     const boxes = page.locator(".otp-box");
     await expect(boxes).toHaveCount(6);
+    await expect(boxes.last()).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     // Fill OTP
     const otpInput = page.getByLabel("Mã xác minh 6 số", { exact: true });
@@ -104,9 +107,10 @@ test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
     await expect(boxes.nth(3)).toHaveText("3");
     await expect(boxes.nth(4)).toHaveText("2");
     await expect(boxes.nth(5)).toHaveText("1");
+    if (isMobile) await page.screenshot({ path: testInfo.outputPath("verify-otp-mobile.png"), fullPage: true });
   });
 
-  test("Reset password validates password match and renders success state", async ({ page }) => {
+  test("Reset password validates password match and renders success state", async ({ page, isMobile }, testInfo) => {
     await page.route(/\/api\/v1\/auth\/verify-reset-token/, route =>
       route.fulfill({
         status: 200,
@@ -117,6 +121,10 @@ test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
 
     await page.goto("/#reset-password?token=valid-figma-token");
     await expect(page.getByRole("heading", { name: "Đặt lại mật khẩu", exact: true })).toBeVisible();
+    if (isMobile) {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath("reset-password-mobile.png"), fullPage: true });
+    }
 
     // Password mismatch validation (Frame 57:187)
     await page.getByLabel("Mật khẩu mới", { exact: true }).fill("Password@123");
@@ -303,11 +311,15 @@ test.describe("Figma DT2-2 Authentication Pixel-Perfect Verification", () => {
         const card = page.locator(".auth-card");
         await expect(card).toBeVisible();
 
+        const brand = card.locator(".auth-sidebar-mobile-brand");
+        const formPanel = card.locator(".auth-content");
+        await expect(brand).toBeVisible();
+        const brandBox = await brand.boundingBox();
+        const formBox = await formPanel.boundingBox();
+        expect(formBox.y).toBeGreaterThanOrEqual(brandBox.y + brandBox.height);
+        expect(formBox.width).toBeCloseTo(brandBox.width, 0);
+
         if (r.label === "login") {
-          await expect(page.locator(".login-split-card .auth-sidebar")).toBeHidden();
-          const formPanel = await page.locator(".login-content-card").boundingBox();
-          const loginCard = await card.boundingBox();
-          expect(formPanel.width).toBeGreaterThan(loginCard.width - 4);
           await expect(page.getByLabel(/Tên đăng nhập/)).toHaveValue("");
           await expect(page.getByLabel(/Tên đăng nhập/)).not.toHaveAttribute("placeholder");
 

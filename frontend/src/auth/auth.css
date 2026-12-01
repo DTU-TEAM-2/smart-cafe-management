@@ -1,7 +1,7 @@
 /* ==========================================================================
    SMART CAFE LECKER — AUTHENTICATION DESIGN SYSTEM
    - Desktop: Atmospheric 2-Column Split Story Layout (Image 2 + Đăng ký)
-   - Mobile: 2-Column Compact Card (Image 5 / Figma 01 — Đăng nhập)
+   - Mobile: stacked LECKER brand and authentication form
    ========================================================================== */
 
 :root {
@@ -700,10 +700,10 @@
 }
 
 /* --------------------------------------------------------------------------
-   MOBILE: 2-COLUMN COMPACT CARD MATCHING IMAGE 5 / FIGMA (<= 768px)
+   MOBILE: STACKED LECKER LAYOUT (<= 768px)
    -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
-  /* 3.3. Compact Header and Footer on Mobile Auth Routes (Preserves banner & contentinfo landmark roles) */
+  /* Compact header and footer on mobile authentication routes. */
   .site-header.site-header-auth {
     position: static !important;
     min-height: auto !important;
@@ -759,472 +759,196 @@
     color: var(--auth-muted) !important;
   }
 
-  .auth-welcome-mobile {
-    display: block !important;
-    font-family: var(--font-heading);
-    font-size: 13.5px;
-    font-weight: 600;
-    color: #F4EDE2;
-    margin: 0 0 8px;
-    line-height: 1.25;
+  .auth-page-container {
+    padding: 24px 16px 32px;
+    min-height: calc(100svh - 88px);
+    align-items: flex-start;
+    background: var(--auth-bg);
   }
 
-  .auth-page-container,
-  .auth-container,
-  .login-page-container {
-    padding: 14px 12px;
-    min-height: 100vh;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    box-sizing: border-box;
-    overflow-y: auto;
-  }
-
-  /* 3.1. Mobile two-column card matching Image 5 / Figma */
   .auth-card,
   .login-split-card {
-    display: flex !important;
-    flex-direction: row !important;
+    flex-direction: column;
+    max-width: 440px;
+    min-height: 0;
+    margin: 0 auto;
+    background: #14100d;
+    box-shadow: 0 16px 40px #0006;
+  }
+
+  .auth-sidebar.login-story-side {
     width: 100%;
-    max-width: 420px;
-    min-height: auto;
-    border-radius: 16px;
-    background: #14100D;
-    border: 1px solid #4A3A2C;
-    overflow: hidden;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7);
-    margin: auto;
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--auth-border);
+    background: var(--auth-sidebar-mobile);
   }
 
-  /* Cột trái (~30-33% card): Nền nâu #3D281D, LECKER, COFFEE CAFE, Biểu tượng tròn, SMART CAFE */
-  .auth-sidebar.login-story-side,
-  .auth-sidebar {
-    display: flex !important;
-    flex: 0 0 32% !important;
-    width: 32% !important;
-    max-width: 125px;
-    min-width: 96px;
-    background: #3D281D !important;
-    border-right: 1px solid #4E3E32;
-    border-top-left-radius: 16px;
-    border-bottom-left-radius: 16px;
-    align-self: stretch;
-    box-sizing: border-box;
-  }
-
-  .auth-sidebar-desktop-story,
-  .login-story-bg {
-    display: none !important;
+  .auth-sidebar-desktop-story {
+    display: none;
   }
 
   .auth-sidebar-mobile-brand {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    width: 100%;
-    height: 100%;
-    min-height: 300px;
-    padding: 20px 8px;
-    box-sizing: border-box;
-    text-align: center;
-  }
-
-  .mobile-brand-top {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    text-decoration: none;
-  }
-
-  .mobile-brand-title {
-    color: #D5A953;
-    font-family: var(--font-heading);
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 1.5px;
-    line-height: 1;
-  }
-
-  .mobile-brand-subtitle {
-    color: #F4EDE2;
-    font-family: var(--font-body);
-    font-size: 7.5px;
-    font-weight: 600;
-    letter-spacing: 1.5px;
-    text-transform: uppercase;
-    opacity: 0.9;
-  }
-
-  .mobile-brand-crest {
-    margin: auto 0;
     display: flex;
     align-items: center;
-    justify-content: center;
+    gap: clamp(10px, 4vw, 20px);
+    padding: 16px clamp(14px, 5vw, 24px);
   }
 
-  .mobile-crest-svg {
-    width: 48px;
-    height: 48px;
-  }
-
+  .mobile-brand-top,
   .mobile-brand-bottom {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    line-height: 1.15;
-  }
-
-  .mobile-tagline-smart {
-    font-family: var(--font-heading);
-    font-size: 14px;
-    font-weight: 700;
-    color: #F4EDE2;
-    letter-spacing: 1px;
-  }
-
-  .mobile-tagline-cafe {
-    font-family: var(--font-heading);
-    font-size: 14px;
-    font-weight: 700;
-    color: #D5A953;
-    letter-spacing: 1px;
-  }
-
-  /* Cột phải (~67-70% card): LECKER, Chào mừng quay lại, Tên đăng nhập, Mật khẩu, Quên mật khẩu, Nút ĐĂNG NHẬP, Dòng Chưa có tài khoản? Nút Đăng ký */
-  .auth-content,
-  .login-card,
-  .login-content-card,
-  .auth-flow-card {
-    flex: 1 1 68% !important;
-    width: 68% !important;
-    min-width: 0 !important;
-    padding: 18px 16px !important;
-    background: #14100D !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    box-sizing: border-box !important;
-  }
-
-  .auth-back-link,
-  .login-back {
-    font-size: 11px;
-    margin-bottom: 6px;
-    color: var(--auth-muted);
-  }
-
-  .auth-brand-tag {
-    font-size: 14px;
-    letter-spacing: 1.5px;
-    margin-bottom: 2px;
-    color: #D5A953;
-  }
-
-  .auth-brand-tag-sub,
-  .auth-brand-tag span {
-    display: none !important;
-  }
-
-  .auth-title,
-  .auth-card h1,
-  .login-content-card h1 {
-    font-size: 19px !important;
-    font-weight: 700 !important;
-    color: var(--auth-text) !important;
-    margin: 2px 0 2px !important;
-    line-height: 1.2 !important;
-    white-space: nowrap !important;
-  }
-
-  .auth-subtitle,
-  .login-intro {
-    display: none !important;
-  }
-
-  .auth-form {
-    gap: 8px;
-    width: 100%;
-  }
-
-  .form-group {
     gap: 3px;
-    width: 100%;
-  }
-
-  .form-label {
-    font-size: 11px;
-    font-weight: 500;
-    color: #C5B8A5;
-  }
-
-  .form-input,
-  .login-content-card .form-input {
-    height: 36px;
-    font-size: 12px;
-    padding: 0 10px;
-    border-radius: 6px;
-    background: #231B15;
-    border: 1px solid #3D332A;
-    color: #F4EDE2;
-  }
-
-  .password-toggle-btn {
-    font-size: 11px;
-    padding: 2px 6px;
-    right: 6px;
-  }
-
-  /* Quên mật khẩu? (Pill button on right in Image 5) */
-  .auth-forgot-row {
-    display: flex !important;
-    justify-content: flex-end;
-    margin-top: 2px;
-    margin-bottom: 6px;
-    width: 100%;
-  }
-
-  .auth-forgot-pill {
-    background: #231B15;
-    border: 1px solid #3D332A;
-    border-radius: 6px;
-    padding: 3px 10px;
-    font-size: 11px;
-    color: #E6D7C3;
-    text-decoration: none;
-    transition: background 0.2s, border-color 0.2s;
-  }
-
-  .auth-forgot-pill:hover {
-    background: #2E241D;
-    border-color: #D5A953;
-    color: #D5A953;
-  }
-
-  .auth-forgot-desktop {
-    display: none !important;
-  }
-
-  /* Nút ĐĂNG NHẬP (Full width gold button in Image 5) */
-  .auth-actions-row,
-  .login-content-card .auth-actions-row {
-    display: flex !important;
-    flex-direction: column !important;
-    margin-top: 4px;
-    width: 100%;
-  }
-
-  .login-content-card .btn-primary,
-  .btn-primary.auth-submit-btn {
-    width: 100% !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    border-radius: 8px !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.5px !important;
-    text-transform: uppercase !important;
-    background: #D5A953 !important;
-    color: #1B1612 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-  }
-
-  .btn-text-desktop {
-    display: none !important;
-  }
-
-  .btn-text-mobile {
-    display: inline-flex !important;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .auth-actions-row .btn-cancel {
-    display: none !important;
-  }
-
-  /* Dòng Chưa có tài khoản? Nút Đăng ký (Image 5) */
-  .auth-links-row,
-  .login-content-card .auth-links-row {
-    display: flex !important;
-    flex-direction: row !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    margin-top: 10px !important;
-    width: 100%;
-  }
-
-  .auth-register-composite {
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    width: 100% !important;
-    text-decoration: none !important;
-  }
-
-  .auth-register-label {
-    font-size: 11px !important;
-    color: #9E9080 !important;
-  }
-
-  .auth-register-pill {
-    background: #231B15 !important;
-    border: 1px solid #3D332A !important;
-    border-radius: 6px !important;
-    padding: 3px 12px !important;
-    font-size: 11px !important;
-    font-weight: 600 !important;
-    color: #F4EDE2 !important;
-    text-decoration: none !important;
-    transition: background 0.2s, border-color 0.2s;
-  }
-
-  .auth-register-pill:hover {
-    background: #2E241D !important;
-    border-color: #D5A953 !important;
-    color: #D5A953 !important;
-  }
-
-  .otp-box {
-    width: clamp(34px, 10vw, 42px);
-    height: clamp(42px, 12vw, 50px);
-    font-size: 18px;
-    border-radius: 6px;
-  }
-}
-
-/* Small mobile devices (480px and below) */
-@media (max-width: 480px) {
-  .auth-page-container,
-  .auth-container,
-  .login-page-container {
-    padding: 10px 8px;
-  }
-
-  .auth-sidebar.login-story-side,
-  .auth-sidebar {
-    flex: 0 0 31% !important;
-    width: 31% !important;
-    min-width: 90px;
-  }
-
-  .auth-sidebar-mobile-brand {
-    padding: 16px 6px !important;
   }
 
   .mobile-brand-title {
-    font-size: 14px;
+    color: var(--auth-gold);
+    font: 700 clamp(19px, 6vw, 27px)/1 var(--font-heading);
   }
 
   .mobile-brand-subtitle {
-    font-size: 7px;
+    color: var(--auth-text);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .14em;
   }
 
-  .mobile-crest-svg {
-    width: 44px;
-    height: 44px;
+  .mobile-brand-crest {
+    width: 36px;
+    aspect-ratio: 1;
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    border: 6px solid #bb8c41;
+    border-radius: 50%;
+    background: #efddb6;
   }
 
-  .mobile-tagline-smart,
+  .mobile-brand-bottom {
+    color: var(--auth-text);
+    font: 700 13px/1.1 var(--font-heading);
+  }
+
   .mobile-tagline-cafe {
-    font-size: 13px;
+    color: var(--auth-gold);
   }
 
   .auth-content,
   .login-card,
   .login-content-card,
   .auth-flow-card {
-    padding: 16px 12px !important;
-  }
-}
-
-/* Ultra small mobile (360px and below) */
-@media (max-width: 360px) {
-  .auth-page-container,
-  .auth-container,
-  .login-page-container {
-    padding: 8px 6px;
+    flex: none;
+    width: 100%;
+    padding: 20px clamp(16px, 5vw, 24px) 24px;
+    background: #14100d;
   }
 
-  .auth-sidebar.login-story-side,
-  .auth-sidebar {
-    flex: 0 0 30% !important;
-    width: 30% !important;
-    min-width: 82px;
+  .auth-card .auth-brand-tag,
+  .auth-card .login-intro {
+    display: none;
   }
 
-  .auth-sidebar-mobile-brand {
-    padding: 12px 4px !important;
+  .auth-card h1 {
+    margin: 2px 0 8px;
+    font-size: clamp(23px, 7vw, 30px);
+    white-space: normal;
   }
 
-  .mobile-crest-svg {
-    width: 38px;
-    height: 38px;
+  .auth-welcome-mobile {
+    display: block;
+    margin: 0 0 20px;
+    color: var(--auth-muted);
+    font-size: 14px;
   }
 
-  .auth-content,
-  .login-card,
-  .login-content-card,
-  .auth-flow-card {
-    padding: 12px 10px !important;
+  .auth-form {
+    gap: 14px;
   }
 
-  .auth-brand-tag {
-    font-size: 13px;
-  }
-
-  .title-mobile {
-    font-size: 15px !important;
-    margin-bottom: 8px;
-  }
-
-  .form-input,
-  .login-content-card .form-input {
-    height: 34px;
-    font-size: 11.5px;
-  }
-
-  .btn-primary,
-  .login-content-card .btn-primary,
-  .btn-primary.auth-submit-btn {
-    height: 36px !important;
-    font-size: 11.5px !important;
-  }
-
-  .otp-box {
-    width: 32px;
-    height: 40px;
+  .auth-card .form-input {
+    min-height: 48px;
+    border-radius: 8px;
+    background: #2b231b;
     font-size: 16px;
-    border-radius: 5px;
+  }
+
+  .auth-card .form-input:focus {
+    background: #34291f;
+  }
+
+  .auth-card .password-toggle-btn,
+  .auth-card .auth-back-link {
+    min-height: 44px;
+  }
+
+  .auth-card .auth-back-link {
+    margin-bottom: 4px;
+  }
+
+  .auth-forgot-row {
+    display: flex;
+    justify-content: end;
+  }
+
+  .auth-card .auth-forgot-pill,
+  .auth-card .auth-register-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    background: #2b231b;
+    color: var(--auth-text);
+    text-decoration: none;
+  }
+
+  .auth-card .auth-forgot-pill:hover,
+  .auth-card .auth-register-composite:hover .auth-register-pill {
+    color: var(--auth-gold);
+  }
+
+  .auth-forgot-desktop,
+  .auth-actions-row .btn-cancel,
+  .btn-text-desktop {
+    display: none;
+  }
+
+  .auth-card .auth-actions-row {
+    flex-direction: column;
+  }
+
+  .auth-card .auth-actions-row > button {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 8px;
+  }
+
+  .auth-card .auth-actions-row .btn-primary {
+    justify-content: flex-start;
+    padding-inline: 14px;
+  }
+
+  .btn-text-mobile {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-transform: uppercase;
+  }
+
+  .auth-register-composite {
+    justify-content: space-between;
+    width: 100%;
   }
 
   .otp-boxes-container {
-    gap: 4px;
-  }
-}
-
-@media (max-width: 768px) {
-  .login-split-card .auth-sidebar.login-story-side {
-    display: none !important;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(4px, 1.5vw, 8px);
   }
 
-  .login-split-card .login-content-card {
-    flex: 1 1 100% !important;
-    width: 100% !important;
-    min-width: 0;
-    padding: 24px 20px !important;
-  }
-
-  .login-split-card .login-content-card .form-input {
-    min-height: 44px;
-    font-size: 16px;
-  }
-
-  .login-split-card .login-content-card .auth-submit-btn {
-    min-height: 44px !important;
+  .otp-box {
+    width: 100%;
+    height: clamp(38px, 12vw, 52px);
+    font-size: 20px;
   }
 }
