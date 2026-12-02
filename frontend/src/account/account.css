@@ -27,7 +27,7 @@
 .personnel-fields dd > span:not(.account-field-error) { display: flex; align-items: center; min-height: 48px; padding: 10px 13px; border: 1px solid #4e3e32; border-radius: 8px; background: #211a14; }
 .personnel-readonly { font-size: 9px; color: #b9aa98; border: 1px solid #d9b57318; border-radius: 3px; padding: 1px 5px; }
 .personnel-empty { color: var(--muted); font-style: italic; }
-.personnel-page input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid #66503c; border-radius: 8px; background: #2b231b; color: #f4ede2; font: inherit; font-size: 16px; padding: 11px 13px; }
+.personnel-page input { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--field-border); border-radius: 8px; background: #2b231b; color: #f4ede2; font: inherit; font-size: 16px; padding: 11px 13px; }
 .personnel-page input:focus { border-color: var(--gold); outline: 2px solid #d5a95359; outline-offset: 2px; }
 .personnel-page input[aria-invalid="true"] { border-color: #e6a58f; }
 .personnel-page input[readonly] { opacity: .75; }

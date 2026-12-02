@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectFieldContrast } from "./field-contrast.js";
 
 test.describe("DT2-2 Authentication layouts and flows", () => {
   test.beforeEach(async ({ page }) => {
@@ -11,6 +12,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
   });
 
   test("Login page renders Figma sidebar and form with brand assets", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto("/#login");
 
@@ -25,6 +27,13 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(page.getByRole("heading", { name: "Đăng nhập", exact: true })).toBeVisible();
     await expect(page.getByLabel("Tên đăng nhập", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Mật khẩu", { exact: true })).toBeVisible();
+    for (const label of ["Tên đăng nhập", "Mật khẩu"]) {
+      const field = page.getByLabel(label, { exact: true });
+      await field.blur();
+      await expectFieldContrast(field, ".auth-content");
+      await field.focus();
+      await expectFieldContrast(field, ".auth-content");
+    }
     await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Hủy", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "← Về trang chủ", exact: true })).toBeVisible();
@@ -71,6 +80,8 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
   });
 
   test("OTP page renders 6 individual boxes and handles input", async ({ page, isMobile }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.clock.install();
     if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
     await page.route("**/api/v1/auth/forgot-password", route =>
       route.fulfill({
@@ -97,8 +108,20 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(boxes.last()).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-    // Fill OTP
     const otpInput = page.getByLabel("Mã xác minh 6 số", { exact: true });
+    await expect(otpInput).toBeEditable();
+    await expect(otpInput).toHaveValue("");
+    await otpInput.blur();
+    await expect(page.locator(".otp-box.is-active")).toHaveCount(0);
+    for (const box of await boxes.all()) await expectFieldContrast(box, ".auth-content");
+
+    await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: testInfo.outputPath("verify-otp-evidence.png"), fullPage: true, scale: "css" });
+
+    await otpInput.focus();
+    await expect(boxes.first()).toHaveClass(/is-active/);
+    for (const box of await boxes.all()) await expectFieldContrast(box, ".auth-content");
     await otpInput.fill("654321");
 
     // Verify boxes display the digits
@@ -108,7 +131,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(boxes.nth(3)).toHaveText("3");
     await expect(boxes.nth(4)).toHaveText("2");
     await expect(boxes.nth(5)).toHaveText("1");
-    if (isMobile) await page.screenshot({ path: testInfo.outputPath("verify-otp-mobile.png"), fullPage: true });
+    for (const box of await boxes.all()) await expectFieldContrast(box, ".auth-content");
 
     const recipient = page.getByText(longEmail, { exact: true });
     await expect(recipient).toBeVisible();
@@ -129,6 +152,19 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
       });
       expect(fits, `entire OTP recipient is visible at ${width}px`).toBe(true);
     }
+
+    await page.route("**/api/v1/auth/verify-otp", route =>
+      route.fulfill({ status: 400, json: { message: "Mã OTP không chính xác." } })
+    );
+    await page.getByRole("button", { name: "Xác minh OTP", exact: true }).click();
+    await expect(otpInput).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator(".otp-box.is-error")).toHaveCount(6);
+    for (const box of await boxes.all()) await expectFieldContrast(box, ".auth-content");
+
+    await page.clock.fastForward(600_000);
+    await expect(otpInput).toBeDisabled();
+    await expect(page.getByText("Mã OTP đã hết hạn", { exact: true })).toBeVisible();
+    await expect(boxes.first()).toHaveCSS("opacity", "0.65");
   });
 
   test("forgot-password placeholder and empty input boundary meet contrast thresholds", async ({ page, isMobile }, testInfo) => {
@@ -146,39 +182,12 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
       for (const focused of [false, true]) {
         if (focused) await input.focus();
         else await input.blur();
-        const ratios = await input.evaluate(element => {
-          const luminance = color => {
-            const channels = color.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number);
-            const linear = channels.map(channel => {
-              const srgb = channel / 255;
-              return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
-            });
-            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-          };
-          const contrast = (a, b) => {
-            const values = [luminance(a), luminance(b)];
-            return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
-          };
-          const field = getComputedStyle(element);
-          const placeholder = getComputedStyle(element, "::placeholder");
-          const panel = getComputedStyle(element.closest(".auth-content"));
-          const opaque = color => color.startsWith("rgb(");
-          return {
-            placeholder: contrast(placeholder.color, field.backgroundColor),
-            border: Math.min(contrast(field.borderTopColor, panel.backgroundColor),
-              contrast(field.borderTopColor, field.backgroundColor)),
-            opaque: Number(placeholder.opacity) === 1
-              && [placeholder.color, field.borderTopColor, field.backgroundColor, panel.backgroundColor].every(opaque),
-          };
-        });
-        const state = `${width}px, ${focused ? "focused" : "resting"}`;
-        expect.soft(ratios.opaque, state).toBe(true);
-        expect.soft(ratios.placeholder, state).toBeGreaterThanOrEqual(4.5);
-        expect.soft(ratios.border, state).toBeGreaterThanOrEqual(3);
+        await expectFieldContrast(input, ".auth-content", { placeholder: true });
       }
     }
   });
   test("Reset password validates password match and renders success state", async ({ page, isMobile }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route(/\/api\/v1\/auth\/verify-reset-token/, route =>
       route.fulfill({
         status: 200,
@@ -189,6 +198,13 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
 
     await page.goto("/#reset-password?token=valid-figma-token");
     await expect(page.getByRole("heading", { name: "Đặt lại mật khẩu", exact: true })).toBeVisible();
+    for (const label of ["Mật khẩu mới", "Xác nhận mật khẩu mới"]) {
+      const field = page.getByLabel(label, { exact: true });
+      await field.blur();
+      await expectFieldContrast(field, ".auth-content");
+      await field.focus();
+      await expectFieldContrast(field, ".auth-content");
+    }
     if (isMobile) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath("reset-password-mobile.png"), fullPage: true });

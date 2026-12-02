@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { productMocks, loginFromPage, profileFromHeader } from "./account-fixtures.js";
+import { expectFieldContrast } from "./field-contrast.js";
 
 async function screenshot(page, name) {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -194,6 +195,31 @@ test("loading, nullable fields, unavailable and retry are explicit", async ({ pa
   await page.route("**/api/v1/profiles/me", route => route.fulfill({ json: staffProfile }));
   await page.getByRole("button", { name: "Thử lại", exact: true }).click();
   await expect(page.locator(".personnel-fields")).toContainText("Nguyễn Minh An");
+});
+
+test("editable profile and change-password fields have sufficient boundary contrast", async ({ page, isMobile }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+  await open(page);
+  await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
+  for (const state of ["profile-edit", "change-password"]) {
+    if (state === "change-password") {
+      await page.getByRole("button", { name: "Hủy thay đổi" }).click();
+      await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+    }
+    const fields = page.locator(".personnel-card input");
+    await expect(fields).toHaveCount(3);
+    for (const field of await fields.all()) {
+      await expect(field).toBeEditable();
+      await field.blur();
+      await expectFieldContrast(field, ".personnel-grid");
+      await field.focus();
+      await expectFieldContrast(field, ".personnel-grid");
+    }
+    await fields.last().blur();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath(`${state}-evidence.png`), fullPage: true, scale: "css" });
+  }
 });
 
 test("responsive layouts and axe checks cover view/edit/password states", async ({ page }, info) => {
