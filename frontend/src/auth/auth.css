@@ -15,7 +15,6 @@
   --auth-gold-active: #C49842;
   --auth-text: #F9EDDA;
   --auth-muted: #B6AA98;
-  --auth-subtle: #7A6C5D;
   --auth-input-bg: #15110E;
   --auth-error: #D9534F;
   --auth-success: #4E9A51;
@@ -331,7 +330,7 @@
   width: 100%;
   height: 48px;
   background: var(--auth-input-bg);
-  border: 1px solid rgba(213, 169, 83, 0.28);
+  border: 1px solid #99784f;
   border-radius: 8px;
   padding: 0 14px;
   font-family: var(--font-body);
@@ -342,7 +341,8 @@
 }
 
 .form-input::placeholder {
-  color: var(--auth-subtle);
+  color: var(--auth-muted);
+  opacity: 1;
 }
 
 .form-input:focus,
@@ -481,6 +481,7 @@
   background: rgba(0, 0, 0, 0.2);
   border-radius: 6px;
   display: inline-block;
+  overflow-wrap: anywhere;
 }
 
 .otp-target-email span {

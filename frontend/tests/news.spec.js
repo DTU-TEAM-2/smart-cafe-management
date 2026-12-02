@@ -311,7 +311,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   await content.fill("Nội dung cần giữ");
   const top = page.getByRole("contentinfo").getByText("Về đầu trang", { exact: true });
 
-  for (const activate of [() => top.click(), () => top.press("Enter")]) {
+  for (const activate of [() => top.click(), () => top.press("Enter"), () => top.press("Space")]) {
     await top.scrollIntoViewIfNeeded();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
     await activate();

@@ -86,7 +86,8 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     );
 
     await page.goto("/#forgot-password");
-    await page.getByLabel("Địa chỉ Email", { exact: true }).fill("customer@example.com");
+    const longEmail = `${"a".repeat(64)}@example.test`;
+    await page.getByLabel("Địa chỉ Email", { exact: true }).fill(longEmail);
     await page.getByRole("button", { name: "Gửi mã OTP" }).click();
     await expect(page).toHaveURL(/#verify-otp/);
 
@@ -108,8 +109,75 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(boxes.nth(4)).toHaveText("2");
     await expect(boxes.nth(5)).toHaveText("1");
     if (isMobile) await page.screenshot({ path: testInfo.outputPath("verify-otp-mobile.png"), fullPage: true });
+
+    const recipient = page.getByText(longEmail, { exact: true });
+    await expect(recipient).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 769, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      const fits = await recipient.evaluate(element => {
+        const card = element.closest(".auth-card").getBoundingClientRect();
+        const container = element.closest(".otp-target-email").getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = [...range.getClientRects()];
+        return lines.length > 0 && lines.every(line =>
+          line.left >= Math.max(card.left, container.left) - 1
+          && line.right <= Math.min(card.right, container.right) + 1
+          && line.top >= Math.max(card.top, container.top) - 1
+          && line.bottom <= Math.min(card.bottom, container.bottom) + 1);
+      });
+      expect(fits, `entire OTP recipient is visible at ${width}px`).toBe(true);
+    }
   });
 
+  test("forgot-password placeholder and empty input boundary meet contrast thresholds", async ({ page, isMobile }, testInfo) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#forgot-password");
+    const input = page.getByLabel("Địa chỉ Email", { exact: true });
+    const captureSize = isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 };
+    await page.setViewportSize(captureSize);
+    await expect(input).toBeVisible();
+    await input.blur();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: testInfo.outputPath("forgot-password-evidence.png"), fullPage: true, scale: "css" });
+    for (const width of [320, 390, 769, 1366]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const focused of [false, true]) {
+        if (focused) await input.focus();
+        else await input.blur();
+        const ratios = await input.evaluate(element => {
+          const luminance = color => {
+            const channels = color.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(Number);
+            const linear = channels.map(channel => {
+              const srgb = channel / 255;
+              return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+          };
+          const contrast = (a, b) => {
+            const values = [luminance(a), luminance(b)];
+            return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+          };
+          const field = getComputedStyle(element);
+          const placeholder = getComputedStyle(element, "::placeholder");
+          const panel = getComputedStyle(element.closest(".auth-content"));
+          const opaque = color => color.startsWith("rgb(");
+          return {
+            placeholder: contrast(placeholder.color, field.backgroundColor),
+            border: Math.min(contrast(field.borderTopColor, panel.backgroundColor),
+              contrast(field.borderTopColor, field.backgroundColor)),
+            opaque: Number(placeholder.opacity) === 1
+              && [placeholder.color, field.borderTopColor, field.backgroundColor, panel.backgroundColor].every(opaque),
+          };
+        });
+        const state = `${width}px, ${focused ? "focused" : "resting"}`;
+        expect.soft(ratios.opaque, state).toBe(true);
+        expect.soft(ratios.placeholder, state).toBeGreaterThanOrEqual(4.5);
+        expect.soft(ratios.border, state).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
   test("Reset password validates password match and renders success state", async ({ page, isMobile }, testInfo) => {
     await page.route(/\/api\/v1\/auth\/verify-reset-token/, route =>
       route.fulfill({

@@ -78,12 +78,32 @@ test("shared footer presents LECKER contact details and working navigation", asy
     scale: "css",
     style: ".site-header { visibility: hidden; }",
   });
+  for (const [width, height] of [[540, 800], [541, 800], [880, 700], [881, 700], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const clipped = await footer.locator(".footer-columns > div").evaluateAll(columns => columns.flatMap(column => {
+      const bounds = column.getBoundingClientRect();
+      return [...column.querySelectorAll("h2, p, figcaption, nav a")].filter(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].some(line =>
+          line.left < bounds.left - 1 || line.right > bounds.right + 1);
+      }).map(element => element.textContent);
+    }));
+    expect(clipped, `clipped footer text at ${width}×${height}`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width at ${width}px`).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
   await footer.getByRole("link", { name: "Về chúng tôi" }).click();
   await expect(page).toHaveURL(/#about$/);
   const backToTop = footer.getByRole("button", { name: "Về đầu trang", exact: true });
   await backToTop.scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await backToTop.press("Enter");
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.locator("#top")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  await backToTop.scrollIntoViewIfNeeded();
+  await backToTop.press("Space");
   await expect(page).toHaveURL(/#about$/);
   await expect(page.locator("#top")).toBeFocused();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
