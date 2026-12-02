@@ -48,6 +48,7 @@ export default function AdminDashboard({ onNavigate }) {
         </div>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "8px", padding: "24px" }}>
           <h3 style={{ color: "var(--gold)", margin: "0 0 8px" }}>🪑 Quản lý Bàn phục vụ</h3>
+          <a href="#admin-tables">Mở quản lý bàn</a>
           <p style={{ color: "var(--muted)", fontSize: "13px", lineHeight: "1.5" }}>Sơ đồ bàn, trạng thái bàn trống, kích hoạt bàn và phiên phục vụ.</p>
         </div>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "8px", padding: "24px" }}>
