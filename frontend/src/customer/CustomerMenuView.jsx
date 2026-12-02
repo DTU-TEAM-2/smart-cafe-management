@@ -16,7 +16,7 @@ export default function CustomerMenuView() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [firstPageAttempt, setFirstPageAttempt] = useState(0);
-  const filterGeneration = useRef(0);
+  const filterRequest = useRef(null);
 
   const PAGE_SIZE = 20;
 
@@ -37,8 +37,8 @@ export default function CustomerMenuView() {
 
   // Load items (page 0) whenever category, keyword or available filter changes
   useEffect(() => {
-    filterGeneration.current += 1;
-    let mounted = true;
+    const controller = new AbortController();
+    filterRequest.current = controller;
     setLoading(true);
     setItems([]);
     setTotalElements(0);
@@ -54,9 +54,10 @@ export default function CustomerMenuView() {
         availableOnly,
         page: 0,
         size: PAGE_SIZE,
+        signal: controller.signal,
       })
         .then((data) => {
-          if (mounted) {
+          if (!controller.signal.aborted) {
             setTotalElements(data.totalElements);
             setItems(data.content);
             setLoading(false);
@@ -64,7 +65,7 @@ export default function CustomerMenuView() {
           }
         })
         .catch((err) => {
-          if (mounted) {
+          if (!controller.signal.aborted) {
             setError(err.message || "Không thể tải thực đơn. Vui lòng thử lại.");
             setLoading(false);
             setLoadingMore(false);
@@ -73,7 +74,7 @@ export default function CustomerMenuView() {
     }, delay);
 
     return () => {
-      mounted = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [activeCategoryId, keyword, availableOnly, firstPageAttempt]);
@@ -81,7 +82,8 @@ export default function CustomerMenuView() {
   // Load next page: only advance after success; retry exact failed page on error
   const handleLoadMore = useCallback(() => {
     if (loadingMore || loading) return;
-    const requestGeneration = filterGeneration.current;
+    const signal = filterRequest.current?.signal;
+    if (!signal || signal.aborted) return;
     setLoadingMore(true);
     setError(null);
     fetchMenuItems({
@@ -90,20 +92,21 @@ export default function CustomerMenuView() {
       availableOnly,
       page: nextPage,
       size: PAGE_SIZE,
+      signal,
     })
       .then((data) => {
-        if (requestGeneration !== filterGeneration.current) return;
+        if (signal.aborted) return;
         setTotalElements(data.totalElements);
         setNextPage(nextPage + 1);
         setItems((prev) => {
-          const existingIds = new Set(prev.map((it) => it.id));
-          const nonDuplicates = data.content.filter((it) => !existingIds.has(it.id));
+          const existingIds = new Set(prev.map(it => String(it.id)));
+          const nonDuplicates = data.content.filter(it => !existingIds.has(String(it.id)));
           return [...prev, ...nonDuplicates];
         });
         setLoadingMore(false);
       })
       .catch((err) => {
-        if (requestGeneration !== filterGeneration.current) return;
+        if (signal.aborted) return;
         setError(err.message || "Không thể tải thêm món. Vui lòng bấm thử lại.");
         setLoadingMore(false);
       });

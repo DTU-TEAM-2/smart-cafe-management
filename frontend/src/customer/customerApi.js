@@ -90,7 +90,7 @@ export async function fetchCategories() {
   return res.json();
 }
 
-export async function fetchMenuItems({ categoryId, keyword, availableOnly, page = 0, size = 20 } = {}) {
+export async function fetchMenuItems({ categoryId, keyword, availableOnly, page = 0, size = 20, signal } = {}) {
   const params = new URLSearchParams();
   if (categoryId) params.set("categoryId", categoryId);
   if (keyword && keyword.trim()) params.set("keyword", keyword.trim());
@@ -98,14 +98,24 @@ export async function fetchMenuItems({ categoryId, keyword, availableOnly, page 
   params.set("page", String(page));
   params.set("size", String(size));
 
-  const res = await fetch(`/api/v1/customer/menu/items?${params.toString()}`, {
-    headers: { Accept: "application/json" },
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "Không thể tải danh sách món ăn.");
+  const timeout = AbortSignal.timeout(12000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let res;
+  let data;
+  try {
+    res = await fetch(`/api/v1/customer/menu/items?${params.toString()}`, {
+      headers: { Accept: "application/json" },
+      signal: requestSignal,
+    });
+    data = await res.json().catch(() => null);
+    requestSignal.throwIfAborted();
+  } catch (error) {
+    if (signal?.aborted || !timeout.aborted) throw error;
+    throw new Error("Tải thực đơn quá lâu. Vui lòng thử lại.", { cause: error });
   }
-  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.detail || "Không thể tải danh sách món ăn.");
+  }
   if (!Array.isArray(data?.content) || data.page !== page || !isCount(data.totalElements)
       || !data.content.every(item => isId(item?.id) && typeof item.name === "string" && isDecimal(item.price))) {
     throw new Error("Phản hồi thực đơn không hợp lệ. Vui lòng thử lại.");
@@ -181,12 +191,16 @@ export async function createOrder({ sessionId, token, items, idempotencyKey, csr
     throw error;
   }
   const order = normalizeOrder(data, res, sessionId);
-  const expectedMenuIds = new Set(items.map(item => String(item.menuItemId ?? item.id)));
+  const expectedPrices = new Map(items.map(item => [String(item.menuItemId ?? item.id), item.expectedUnitPrice]));
   const actualMenuIds = new Set(order.items.map(item => item.menuItemId));
   const batchTotal = order.items.reduce((sum, item) =>
     item.status === "CANCELLED" ? sum : sum + BigInt(item.lineTotal), 0n);
-  if (order.items.length !== expectedMenuIds.size || actualMenuIds.size !== expectedMenuIds.size
-      || !order.items.every(item => expectedMenuIds.has(item.menuItemId))
+  if (order.items.length !== expectedPrices.size || actualMenuIds.size !== expectedPrices.size
+      || !order.items.every(item => {
+        if (!expectedPrices.has(item.menuItemId)) return false;
+        const price = expectedPrices.get(item.menuItemId);
+        return price == null || (isDecimal(price) && BigInt(item.unitPrice) === BigInt(price));
+      })
       || new Set(order.items.map(item => item.id)).size !== order.items.length
       || BigInt(order.totalAmount) !== batchTotal || BigInt(order.sessionTotalAmount) < batchTotal) {
     throw new Error("Chưa xác minh được đơn món. Vui lòng thử lại.");

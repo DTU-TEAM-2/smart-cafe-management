@@ -350,8 +350,9 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  for (const firstResponse of ["invalid-body", "invalid-item", "wrong-menu-item", "wrong-batch-total", "wrong-session-total", "network-error", "rejected-retry", "readded-item"]) {
-    test(`recovers a pending order after ${firstResponse} and an empty cart`, async ({ page }) => {
+  for (const firstResponse of ["invalid-body", "invalid-item", "wrong-menu-item", "wrong-price", "wrong-batch-total", "wrong-session-total", "network-error", "rejected-retry", "readded-item"]) {
+    const cartState = firstResponse === "wrong-price" ? "the original cart" : "an empty cart";
+    test(`recovers a pending order after ${firstResponse} with ${cartState}`, async ({ page }) => {
       const attempts = [];
       await page.route("**/api/v1/customer/sessions/10/orders", (route) => {
         attempts.push({
@@ -369,13 +370,16 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
           return route.fulfill({ status: 403, json: { detail: "Yêu cầu chưa qua kiểm tra phiên." } });
         }
         const first = attempts.length === 1;
+        const unitPrice = first && firstResponse === "wrong-price" ? "1000" : "45000";
+        const alreadyEdited = !first && firstResponse === "wrong-price";
+        const lineTotal = alreadyEdited ? "90000" : unitPrice;
         return route.fulfill({ json: {
           id: "1002", sessionId: "10",
-          totalAmount: first && firstResponse === "wrong-batch-total" ? "1" : "45000",
-          sessionTotalAmount: first && firstResponse === "wrong-session-total" ? "1" : "45000",
+          totalAmount: first && firstResponse === "wrong-batch-total" ? "1" : lineTotal,
+          sessionTotalAmount: first && firstResponse === "wrong-session-total" ? "1" : lineTotal,
           editableUntil: new Date(Date.now() + 180000).toISOString(),
-          items: [{ id: "501", menuItemId: first && firstResponse === "wrong-menu-item" ? "102" : "101", name: "Caramel Latte", unitPrice: "45000",
-            lineTotal: "45000", quantity: 1, version: "0", status: "SUBMITTED" }],
+          items: [{ id: "501", menuItemId: first && firstResponse === "wrong-menu-item" ? "102" : "101", name: "Caramel Latte", unitPrice,
+            lineTotal, quantity: alreadyEdited ? 2 : 1, version: alreadyEdited ? "1" : "0", status: alreadyEdited ? "PREPARING" : "SUBMITTED" }],
         } });
       });
 
@@ -390,10 +394,11 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
         await expect(page.locator(".c-result-title")).toHaveText("Đặt món thất bại");
       }
       await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
-      await page.getByRole("button", { name: "Xóa Caramel Latte khỏi giỏ" }).click();
+      if (firstResponse !== "wrong-price") await page.getByRole("button", { name: "Xóa Caramel Latte khỏi giỏ" }).click();
       await page.reload();
       await page.getByRole("button", { name: /Giỏ hàng/ }).click();
-      await expect(page.getByRole("heading", { name: "Giỏ hàng trống" })).toBeVisible();
+      if (firstResponse === "wrong-price") await expect(page.locator(".c-summary-total-price")).toHaveText("45.000 đ");
+      else await expect(page.getByRole("heading", { name: "Giỏ hàng trống" })).toBeVisible();
       if (firstResponse === "readded-item") {
         await page.getByRole("button", { name: "Thực đơn", exact: true }).click();
         await page.getByLabel("Thêm Caramel Latte vào giỏ hàng").click();
@@ -815,90 +820,106 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     expect(pages).toEqual([0, 1, 2, 0, 1, 2]);
   });
 
-  test("11. Menu pagination: handles 503 retry without skipping pages and preserves filter switch", async ({ page }) => {
-    // Generate 55 mock items
-    const all55Items = Array.from({ length: 55 }, (_, i) => ({
-      id: String(200 + i),
-      code: `CF${i + 1}`,
-      name: `Món cà phê số ${i + 1}`,
-      price: "40000",
-      available: true,
-      categoryId: i < 30 ? "1" : "2",
-      categoryName: i < 30 ? "Cà phê" : "Trà & Trái cây",
-    }));
+  for (const failure of ["503", "timeout"]) {
+    test(`11. Menu pagination: handles ${failure} retry without skipping pages and preserves filter switch`, async ({ page }) => {
+      // Generate 55 mock items
+      const all55Items = Array.from({ length: 55 }, (_, i) => ({
+        id: String(200 + i),
+        code: `CF${i + 1}`,
+        name: `Món cà phê số ${i + 1}`,
+        price: "40000",
+        available: true,
+        categoryId: i < 30 ? "1" : "2",
+        categoryName: i < 30 ? "Cà phê" : "Trà & Trái cây",
+      }));
 
-    let page1Attempts = 0;
+      let page1Attempts = 0;
+      let releaseSlowPage;
+      const slowPage = new Promise(resolve => { releaseSlowPage = resolve; });
 
-    await page.route(/\/api\/v1\/customer\/menu\/items(\?.*)?$/, (route) => {
-      const url = new URL(route.request().url());
-      const pageIndex = Number(url.searchParams.get("page") || "0");
-      const pageSize = Number(url.searchParams.get("size") || "20");
-      const categoryId = url.searchParams.get("categoryId");
+      await page.route(/\/api\/v1\/customer\/menu\/items(\?.*)?$/, async (route) => {
+        const url = new URL(route.request().url());
+        const pageIndex = Number(url.searchParams.get("page") || "0");
+        const pageSize = Number(url.searchParams.get("size") || "20");
+        const categoryId = url.searchParams.get("categoryId");
 
-      // Simulate temporary 503 on first try of page 1
-      if (pageIndex === 1 && categoryId === null && page1Attempts === 0) {
-        page1Attempts += 1;
+        if (pageIndex === 1 && categoryId === null && ++page1Attempts === 1) {
+          if (failure === "timeout") {
+            await slowPage;
+            await route.abort().catch(() => {});
+            return;
+          }
+          return route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ detail: "Dịch vụ tạm thời bận. Vui lòng thử lại." }),
+          });
+        }
+
+        let filtered = all55Items;
+        if (categoryId) {
+          filtered = filtered.filter((it) => it.categoryId === categoryId);
+        }
+
+        const start = pageIndex * pageSize;
+        const slice = filtered.slice(start, start + pageSize);
+
         return route.fulfill({
-          status: 503,
+          status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ detail: "Dịch vụ tạm thời bận. Vui lòng thử lại." }),
+          body: JSON.stringify({
+            content: slice,
+            totalElements: filtered.length,
+            page: pageIndex,
+            size: pageSize,
+          }),
         });
-      }
-
-      let filtered = all55Items;
-      if (categoryId) {
-        filtered = filtered.filter((it) => it.categoryId === categoryId);
-      }
-
-      const start = pageIndex * pageSize;
-      const slice = filtered.slice(start, start + pageSize);
-
-      return route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          content: slice,
-          totalElements: filtered.length,
-          page: pageIndex,
-          size: pageSize,
-        }),
       });
+
+      await page.goto("/#customer");
+      if (failure === "timeout") await page.evaluate(() => {
+        const original = AbortSignal.timeout.bind(AbortSignal);
+        AbortSignal.timeout = ms => original(ms === 12000 ? 400 : ms);
+      });
+
+      // Page 0: Displays 20 of 55 items
+      await expect(page.getByText("Hiển thị: 20/55 món")).toBeVisible();
+      await expect(page.getByText("Món cà phê số 1", { exact: true })).toBeVisible();
+
+      try {
+        await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
+        await expect(page.getByText(failure === "timeout" ? /tải thực đơn quá lâu/i : /Dịch vụ tạm thời bận/)).toBeVisible({ timeout: 3000 });
+        await expect(page.getByText("Hiển thị: 20/55 món")).toBeVisible();
+      } finally {
+        releaseSlowPage();
+      }
+
+      // Click load more AGAIN to retry page 1 -> succeeds!
+      await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
+      await expect(page.getByText("Hiển thị: 40/55 món")).toBeVisible();
+      expect(page1Attempts).toBe(2);
+      // Confirms items 21-40 were NOT skipped:
+      await expect(page.getByText("Món cà phê số 21")).toBeVisible();
+
+      // Click load more -> loads page 2 (items 41-55)
+      await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
+      await expect(page.getByText("Hiển thị: 55/55 món")).toBeVisible();
+      await expect(page.getByText("Món cà phê số 51")).toBeVisible();
+
+      // Button disappears when all 55 items are loaded
+      await expect(page.getByRole("button", { name: /XEM THÊM MÓN/ })).toHaveCount(0);
+
+      // Switch category filter to Trà & Trái cây (25 items)
+      await page.getByRole("tab", { name: /Trà & Trái cây/ }).click();
+      await expect(page.getByText("Hiển thị: 20/25 món")).toBeVisible();
+      await expect(page.getByText("Món cà phê số 31")).toBeVisible();
+
+      // Load more button for new category is NOT locked
+      await expect(page.getByRole("button", { name: /XEM THÊM MÓN/ })).toBeEnabled();
+      await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
+      await expect(page.getByText("Hiển thị: 25/25 món")).toBeVisible();
     });
-
-    await page.goto("/#customer");
-
-    // Page 0: Displays 20 of 55 items
-    await expect(page.getByText("Hiển thị: 20/55 món")).toBeVisible();
-    await expect(page.getByText("Món cà phê số 1", { exact: true })).toBeVisible();
-
-    // Click load more -> page 1 fails with 503
-    await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
-    await expect(page.getByText(/Dịch vụ tạm thời bận/)).toBeVisible();
-
-    // Click load more AGAIN to retry page 1 -> succeeds!
-    await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
-    await expect(page.getByText("Hiển thị: 40/55 món")).toBeVisible();
-    // Confirms items 21-40 were NOT skipped:
-    await expect(page.getByText("Món cà phê số 21")).toBeVisible();
-
-    // Click load more -> loads page 2 (items 41-55)
-    await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
-    await expect(page.getByText("Hiển thị: 55/55 món")).toBeVisible();
-    await expect(page.getByText("Món cà phê số 51")).toBeVisible();
-
-    // Button disappears when all 55 items are loaded
-    await expect(page.getByRole("button", { name: /XEM THÊM MÓN/ })).toHaveCount(0);
-
-    // Switch category filter to Trà & Trái cây (25 items)
-    await page.getByRole("tab", { name: /Trà & Trái cây/ }).click();
-    await expect(page.getByText("Hiển thị: 20/25 món")).toBeVisible();
-    await expect(page.getByText("Món cà phê số 31")).toBeVisible();
-
-    // Load more button for new category is NOT locked
-    await expect(page.getByRole("button", { name: /XEM THÊM MÓN/ })).toBeEnabled();
-    await page.getByRole("button", { name: /XEM THÊM MÓN/ }).click();
-    await expect(page.getByText("Hiển thị: 25/25 món")).toBeVisible();
-  });
+  }
 
   test("12. Clears a rejected order attempt before submitting a different cart", async ({ page }) => {
     const keys = [];
