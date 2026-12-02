@@ -125,6 +125,13 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(page).toHaveURL(/#customer$/);
     await expect(page.locator(".c-table-badge")).toContainText("BÀN 04");
     await expect(page.getByText("Caramel Latte")).toBeVisible();
+
+    await page.getByRole("button", { name: "Về trang chủ" }).click();
+    await expect(page).toHaveURL(/#top$/);
+    await page.getByRole("contentinfo").getByRole("link", { name: "Menu", exact: true }).click();
+    await expect(page).toHaveURL(/#customer$/);
+    await expect(page.locator(".c-table-badge")).toContainText("BÀN 04");
+    await expect(page.getByText("Caramel Latte")).toBeVisible();
   });
 
   test("2. Adds item to cart via item detail modal and verifies cart badge", async ({ page }) => {

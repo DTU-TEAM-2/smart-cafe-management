@@ -446,6 +446,99 @@ test("dirty editor protects cancel and browser back navigation", async ({ page }
   await expect(page.getByRole("heading", { name: "Quản lý tin tức", exact: true })).toBeVisible();
 });
 
+test("footer scroll keeps a dirty or saving news draft and preserves the home navigation guard", async ({ page }) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let releaseSave;
+  const pendingSave = new Promise(resolve => { releaseSave = resolve; });
+  await page.route("**/api/v1/news", async route => {
+    await pendingSave;
+    await route.fulfill({ status: 201, json: fixture, headers: { ETag: '"0"' } });
+  });
+  const prompts = [];
+  page.on("dialog", async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
+  await page.goto("/#news/new");
+  const title = page.getByLabel("Tiêu đề");
+  const content = page.getByLabel("Nội dung");
+  await title.fill("Bản đang viết");
+  await content.fill("Nội dung cần giữ");
+  const top = page.getByRole("contentinfo").getByText("Về đầu trang", { exact: true });
+
+  for (const activate of [() => top.click(), () => top.press("Enter"), () => top.press("Space")]) {
+    await top.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    await activate();
+    expect(prompts).toEqual([]);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(title).toHaveValue("Bản đang viết");
+    await expect(content).toHaveValue("Nội dung cần giữ");
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  }
+
+  await page.getByRole("contentinfo").getByRole("link", { name: "LECKER Coffee Cafe Về trang chủ" }).click();
+  expect(prompts).toEqual([expect.stringContaining("thay đổi chưa lưu")]);
+  await expect(page).toHaveURL(/#news\/new$/);
+  await expect(content).toHaveValue("Nội dung cần giữ");
+
+  try {
+    await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
+    await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Đang lưu…" })).toBeDisabled();
+    await top.click();
+    expect(prompts).toHaveLength(1);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(page.getByRole("main")).toBeFocused();
+    await expect(content).toHaveValue("Nội dung cần giữ");
+  } finally {
+    releaseSave();
+  }
+});
+
+for (const [name, destination] of [["Menu", /#customer$/], ["Tin tức", /#news$/]]) {
+  test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
+    await setup(page);
+    await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({ json: { content: [], totalElements: 0 } }));
+    await page.goto("/");
+    const footer = page.getByRole("contentinfo");
+    await footer.getByRole("link", { name: "Tin tức", exact: true }).click();
+    await expect(page).toHaveURL(/#news$/);
+    const newsHeading = page.getByRole("heading", { name: "Quản lý tin tức", exact: true });
+    await expect(newsHeading).toBeVisible();
+
+    await page.getByRole("link", { name: "Viết tin mới" }).click();
+    await expect(page).toHaveURL(/#news\/new$/);
+    const title = page.getByLabel("Tiêu đề");
+    const content = page.getByLabel("Nội dung");
+    await title.fill("Bản đang viết");
+    await content.fill("Nội dung chưa lưu");
+
+    const prompts = [];
+    let discard = false;
+    page.on("dialog", async dialog => {
+      prompts.push({ type: dialog.type(), message: dialog.message() });
+      if (discard) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    const link = footer.getByRole("link", { name, exact: true });
+    const warning = { type: "confirm", message: expect.stringContaining("thay đổi chưa lưu") };
+    await link.click();
+    expect(prompts).toEqual([warning]);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(title).toHaveValue("Bản đang viết");
+    await expect(content).toHaveValue("Nội dung chưa lưu");
+
+    discard = true;
+    await link.click();
+    await expect(page).toHaveURL(destination);
+    await expect(title).toHaveCount(0);
+    if (name === "Tin tức") await expect(newsHeading).toBeVisible();
+    else await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+    expect(prompts).toEqual([warning, warning]);
+  });
+}
+
 test("archive confirmation traps focus, restores it and sends the current version", async ({ page }) => {
   await setup(page);
   let archived = false;

@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/useAuth.js";
 import { getCurrentUserApi } from "../auth/authApi.js";
 import NewsImage from "./NewsImage.jsx";
 import NewsEditor from "./NewsEditor.jsx";
-import { audienceNames, hasNewsVersion, isNewsDetail, isNewsPage, matchesNewsScope, newsDate, isUncertainNewsWrite, newsError, newsRequest, statusNames } from "./newsApi.js";
+import { audienceNames, hasNewsVersion, isNewsDetail, isNewsPage, matchesNewsScope, newsDate, isUncertainNewsWrite, NewsApiError, newsError, newsRequest, statusNames } from "./newsApi.js";
 import "./news.css";
 
 const newsPageSize = 6;
 
-export default function NewsPage({ authorization, account, identityStatus, route, revision, connection, setNavigationGuard }) {
+export default function NewsPage({ authorization, account, suspendedAccount, getVerifiedAccount, identityStatus, route, revision, connection, setNavigationGuard }) {
   const { captureSession, isCurrentSession, expireSession } = useAuth();
   const verification = useRef(null);
+  const access = useRef(null);
+  useLayoutEffect(() => {
+    access.current = account ? captureSession() : null;
+    return () => { access.current = null; };
+  }, [account, captureSession]);
   const checkAccess = useCallback(async (snapshot) => {
     if (!snapshot.token || !isCurrentSession(snapshot)) return;
     if (verification.current?.generation === snapshot.generation) return;
@@ -24,6 +29,9 @@ export default function NewsPage({ authorization, account, identityStatus, route
     }
   }, [isCurrentSession, expireSession]);
   const request = useCallback(async (path, options) => {
+    if (!getVerifiedAccount() || !isCurrentSession(access.current)) {
+      throw new NewsApiError(403, "Vui lòng xác minh lại phiên đăng nhập.");
+    }
     const snapshot = captureSession();
     try {
       return await newsRequest(path, authorization, options);
@@ -31,8 +39,14 @@ export default function NewsPage({ authorization, account, identityStatus, route
       if ([401, 403].includes(error.status) && authorization === `Bearer ${snapshot.token}`) void checkAccess(snapshot);
       throw error;
     }
-  }, [authorization, captureSession, checkAccess]);
+  }, [authorization, captureSession, checkAccess, getVerifiedAccount, isCurrentSession]);
 
+  const match = /^#news\/([0-9]+)(\/edit)?$/.exec(route);
+  const editorAccount = account ?? suspendedAccount;
+  if ((route === "#news/new" || match?.[2]) && editorAccount?.role === "ADMIN") {
+    return <NewsEditor key={`${editorAccount.id}:ADMIN:${route}`} id={match?.[1]} accountId={editorAccount.id}
+      paused={!account} verificationFailed={identityStatus === "error"} request={request} authorization={authorization} setNavigationGuard={setNavigationGuard} />;
+  }
   if (identityStatus === "loading") return <section className="news-page"><div className="news-empty" role="status">Đang kiểm tra phiên đăng nhập…</div></section>;
   if (identityStatus === "error") return <section className="news-page" aria-labelledby="news-title">
     <NewsBanner title="Tin tức LECKER" />
@@ -42,12 +56,10 @@ export default function NewsPage({ authorization, account, identityStatus, route
       <a className="news-button primary" href="#login">Đăng nhập <span aria-hidden="true">→</span></a>
     </NewsBanner>
   </section>;
-  const match = /^#news\/([0-9]+)(\/edit)?$/.exec(route);
-  const scope = `${account.id}:${account.role}`;
   if (route === "#news/new" || match?.[2]) {
-    if (account.role !== "ADMIN") return <section className="news-page news-empty"><h1>Bạn không có quyền quản lý tin tức</h1><a href="#news">Về danh sách tin tức</a></section>;
-    return <NewsEditor key={`${scope}:${route}`} id={match?.[1]} accountId={account.id} request={request} authorization={authorization} setNavigationGuard={setNavigationGuard} />;
+    return <section className="news-page news-empty"><h1>Bạn không có quyền quản lý tin tức</h1><a href="#news">Về danh sách tin tức</a></section>;
   }
+  const scope = `${account.id}:${account.role}`;
   if (match) return <NewsDetail key={`${scope}:${match[1]}`} id={match[1]} request={request} authorization={authorization} role={account.role} revision={revision} />;
   return <NewsList key={scope} request={request} authorization={authorization} role={account.role} revision={revision} connection={account.role === "STAFF" ? connection : null} />;
 }

@@ -12,6 +12,10 @@ const messages = {
   INVALID_PASSWORD: "Mật khẩu mới không đáp ứng chính sách mật khẩu.",
   PASSWORD_CONFLICT: "Mật khẩu đã thay đổi ở phiên khác. Vui lòng xác thực lại.",
   PROFILE_UNAVAILABLE: "Dịch vụ hồ sơ tạm thời chưa khả dụng. Vui lòng thử lại sau.",
+  PROFILE_SCOPE_MISMATCH: "Chưa xác minh được hồ sơ của phiên hiện tại. Vui lòng tải lại hồ sơ.",
+  PROFILE_OUTCOME_UNKNOWN: "Chưa xác nhận được kết quả cập nhật. Tải lại hồ sơ để kiểm tra trước khi sửa tiếp.",
+  PROFILE_VERSION_CHANGED: "Hồ sơ trên máy chủ đã thay đổi. Bạn có thể sao chép bản nháp trước khi bỏ bản nháp và dùng hồ sơ mới.",
+  PROFILE_RELOADED_UNCERTAIN: "Đã tải lại hồ sơ. Kết quả lần lưu trước chưa được xác nhận. Bạn có thể sao chép bản nháp trước khi dùng hồ sơ đã tải.",
 };
 const fields = { CURRENT_PASSWORD_INCORRECT: "currentPassword", PASSWORD_MISMATCH: "confirmNewPassword",
   PASSWORD_REUSED: "newPassword", INVALID_PASSWORD: "newPassword" };
@@ -31,9 +35,10 @@ async function request(token, method, path, body, signal) {
     });
     let data;
     try { data = await response.json(); } catch { /* Never show raw responses or sensitive server details. */ }
-    if (!response.ok) throw accountError(response.status === 401 ? "UNAUTHORIZED"
+    if (!response.ok && !(path === "/password" && (response.status === 408 || response.status >= 500))) throw accountError(response.status === 401 ? "UNAUTHORIZED"
       : response.status === 403 ? "FORBIDDEN" : response.status === 503 ? "PROFILE_UNAVAILABLE" : data?.code, response.status);
-    if (!data || (path === "/password" ? typeof data.token !== "string" || !data.token || !passwordStatusFrom(data)
+    if (!response.ok) throw accountError("INVALID_RESPONSE");
+    if (!data || (path === "/password" ? typeof data.token !== "string" || !data.token || data.token.length > 2048 || !passwordStatusFrom(data)
       : typeof data.id !== "string" || !/^[1-9]\d*$/.test(data.id)
         || typeof data.version !== "string" || !/^(0|[1-9]\d{0,18})$/.test(data.version)
         || BigInt(data.version) > 9223372036854775807n || typeof data.name !== "string"

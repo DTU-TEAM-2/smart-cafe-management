@@ -6,12 +6,11 @@ const labels = { name: "Họ và tên", address: "Địa chỉ", phone: "Điện
 
 export function ProfileIdentity({ profile }) {
   return <aside className="personnel-identity" aria-label="Tài khoản hiện tại">
+    <div className="personnel-brand" aria-hidden="true">LECKER<span>COFFEE CAFE</span></div>
     <div className="personnel-avatar"><AccountAvatar name={profile.name} url={profile.avatarUrl} /></div>
     <span className="personnel-role">{roles[profile.role]}</span>
     <h2>{profile.name}</h2>
     <p className="personnel-username">@{profile.username}</p>
-    <div className="personnel-identity-note"><span className="personnel-seal" aria-hidden="true">L</span>
-      <p>Một đội ngũ.<br /><strong>Cùng tạo nên LECKER.</strong></p></div>
   </aside>;
 }
 
