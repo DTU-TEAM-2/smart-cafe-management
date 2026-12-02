@@ -4,7 +4,7 @@
 
 - Trong lượt xử lý review [PR #35](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/35), người dùng xác nhận địa chỉ, điện thoại, email và giờ mở cửa đang hiển thị trong footer LECKER đã được duyệt công khai và yêu cầu giữ nguyên.
 - Footer chung hiển thị ở Trang chủ. Các màn xác thực và tài khoản trong PR #35 dùng quy tắc hiển thị ghi tại [bàn giao đăng nhập](dt2-1-login-ui.md#hành-vi-hiện-tại).
-- [PR #33](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/33) đang mở tại thời điểm đối chiếu và cũng sửa HomeShell, SiteLayout, AccountPage và CSS chung. Khi tích hợp, đối chiếu bố cục footer và kiểm tra lại guard phiên đăng nhập và bản nháp tin tức.
+- Khi tích hợp [PR #33](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/33) từ `develop`, giữ luồng xác minh phiên, hồ sơ và cảnh báo bản nháp Tin tức của nhánh đích. Header và nút khám phá trên Trang chủ mở thực đơn khách. Menu trong footer mở thực đơn tại bàn khi có phiên bàn hoặc cuộn đến Món mới nhất khi chưa có phiên bàn, theo yêu cầu kiểm thử của PR #35.
 
 Owner: Duy Mạnh / NV-DuyManh. Cập nhật 09/11/2026. Bàn giao review trên nhánh feature/dt2-1-home-review; chưa merge hoặc chuyển Jira Done.
 

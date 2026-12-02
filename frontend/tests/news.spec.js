@@ -319,7 +319,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
     await expect(page).toHaveURL(/#news\/new$/);
     await expect(title).toHaveValue("Bản đang viết");
     await expect(content).toHaveValue("Nội dung cần giữ");
-    await expect(page.locator("#top")).toBeFocused();
+    await expect(page.getByRole("main")).toBeFocused();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
   }
 
@@ -335,7 +335,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
     await top.click();
     expect(prompts).toHaveLength(1);
     await expect(page).toHaveURL(/#news\/new$/);
-    await expect(page.locator("#top")).toBeFocused();
+    await expect(page.getByRole("main")).toBeFocused();
     await expect(content).toHaveValue("Nội dung cần giữ");
   } finally {
     releaseSave();
