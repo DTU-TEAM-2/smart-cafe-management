@@ -1,18 +1,16 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { mkdir } from "node:fs/promises";
 import { productMocks, loginFromPage, profileFromHeader, staffProfile, passwordStatus } from "./account-fixtures.js";
+import { expectFieldContrast } from "./field-contrast.js";
 
-const evidence = new URL("../../docs/handover/evidence/dt2-28/", import.meta.url);
 async function screenshot(page, name) {
-  await mkdir(evidence, { recursive: true });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(async () => {
     await document.fonts.ready;
     window.scrollTo({ top: 0, behavior: "instant" });
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  await page.screenshot({ path: new URL(name, evidence).pathname.replace(/^\/(\w:)/, "$1"), fullPage: true });
+  await page.screenshot({ path: test.info().outputPath(name), fullPage: true });
 }
 async function open(page, overrides) {
   const api = await productMocks(page, overrides);
@@ -170,7 +168,7 @@ test("raw large Auth ID survives login, reload and password rotation", async ({ 
 for (const role of ["ADMIN", "STAFF"]) test(`${role} profile uses one layout and only allows inline name/address/phone`, async ({ page }, info) => {
   const api = await open(page, { role });
   await expect(page.getByRole("banner")).toHaveCount(1);
-  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await expect(page.locator(".personnel-fields")).toContainText("8.500.000");
   await expect(page.locator(".personnel-fields")).toContainText("15/03/1998");
   await expect(page.locator(".personnel-fields")).not.toContainText("synthetic@example.test");
@@ -660,7 +658,33 @@ test("loading, nullable fields, unavailable and retry are explicit", async ({ pa
   await expect(page.locator(".personnel-fields")).toContainText("Nguyễn Minh An");
 });
 
+test("editable profile and change-password fields have sufficient boundary contrast", async ({ page, isMobile }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+  await open(page);
+  await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
+  for (const state of ["profile-edit", "change-password"]) {
+    if (state === "change-password") {
+      await page.getByRole("button", { name: "Hủy thay đổi" }).click();
+      await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+    }
+    const fields = page.locator(".personnel-card input");
+    await expect(fields).toHaveCount(3);
+    for (const field of await fields.all()) {
+      await expect(field).toBeEditable();
+      await field.blur();
+      await expectFieldContrast(field, ".personnel-grid");
+      await field.focus();
+      await expectFieldContrast(field, ".personnel-grid");
+    }
+    await fields.last().blur();
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath(`${state}-evidence.png`), fullPage: true, scale: "css" });
+  }
+});
+
 test("responsive layouts and axe checks cover view/edit/password states", async ({ page }, info) => {
+  test.setTimeout(90000);
   const errors = [];
   const consoleErrors = [];
   const guestDenials = new Map();
@@ -671,18 +695,36 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
   });
   page.on("console", message => { if (message.type() === "error") consoleErrors.push({ text: message.text(), url: message.location().url }); });
   await open(page);
-  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1024,768], [768,1024], [390,844]] : [[390,844]];
+  const sizes = info.project.name === "desktop" ? [[1920,1080], [1440,900], [1366,768], [1025,768], [1024,768], [881,768], [768,1024], [390,844]] : [[390,844]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `profile at ${width}×${height}`).toBeLessThanOrEqual(width);
     await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
+    if (width === 1025) await expect(page.getByRole("button", { name: "Điều hướng" })).toBeHidden();
+    if (width === 1024) {
+      const toggle = page.getByRole("button", { name: "Điều hướng" });
+      await toggle.press("Enter");
+      await expect(page.getByRole("navigation", { name: "Điều hướng chính" })
+        .getByRole("link", { name: "Quản lý hóa đơn" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(toggle).toBeFocused();
+    }
     if (info.project.name === "desktop") await screenshot(page, `profile-${width}x${height}.png`);
   }
   for (const state of ["view", "edit", "password"]) {
     if (state === "edit") await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
     if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const actions = page.locator(".personnel-form-actions").getByRole(state === "view" ? "link" : "button");
+    const firstAction = actions.first();
+    const primary = page.locator(".personnel-form-actions .hero-cta");
+    expect((await firstAction.boundingBox()).y).toBeLessThan((await primary.boundingBox()).y);
+    await firstAction.focus();
+    await page.keyboard.press("Tab");
+    await expect(primary).toBeFocused();
+    if (info.project.name === "mobile") await screenshot(page, `account-${state}-mobile.png`);
   }
   expect(errors).toEqual([]);
   expect(guestDenials.size).toBe(1);
