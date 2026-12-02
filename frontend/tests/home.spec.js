@@ -60,7 +60,7 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest: [], mostOrdered: [] } }));
   await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
   await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({
-    json: { content: [{ id: "1", name: "Bạc xỉu", price: "35000", available: true }], totalElements: 1 },
+    json: { content: [{ id: "1", name: "Bạc xỉu", price: "35000", available: true }], totalElements: 1, page: 0, size: 20 },
   }));
   await page.goto("/#about");
   if (isMobile) await page.getByRole("button", { name: "Điều hướng" }).click();
