@@ -58,6 +58,7 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
     private final long heartbeatIntervalMs;
     private final ConcurrentHashMap<String, Client> clients = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor delivery;
+    private final ThreadPoolExecutor heartbeat;
     private volatile boolean stopping;
     private final ScheduledExecutorService expiry = Executors.newScheduledThreadPool(2, task -> {
         var thread = new Thread(task, "news-socket-maintenance");
@@ -98,6 +99,12 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
         delivery = new ThreadPoolExecutor(4, 4, 0, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(maxConnections), task -> {
                     var thread = new Thread(task, "news-socket-delivery");
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
+        heartbeat = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(maxConnections), task -> {
+                    var thread = new Thread(task, "news-socket-heartbeat");
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
@@ -312,7 +319,7 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
         if (clock.instant().isBefore(client.lastActivity().get().plusMillis(heartbeatIntervalMs))) return;
         if (!client.heartbeatQueued().compareAndSet(false, true)) return;
         try {
-            delivery.execute(() -> sendHeartbeat(id, client));
+            heartbeat.execute(() -> sendHeartbeat(id, client));
         } catch (RejectedExecutionException full) {
             client.heartbeatQueued().set(false);
         }
@@ -358,6 +365,7 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
     void shutdown() {
         stopping = true;
         expiry.shutdownNow();
+        heartbeat.shutdownNow();
         delivery.shutdownNow();
         clients.forEach((id, client) -> close(id, client, CloseStatus.GOING_AWAY));
     }

@@ -250,6 +250,46 @@ class NewsSocketBudgetTest {
         assertThat(connections()).isZero();
     }
 
+    @Test
+    void stalledHeartbeatsNeverBlockOrDropNewsChangedDelivery() throws Exception {
+        socket.shutdown(); meters.clear();
+        socket = new NewsSocket(authenticator, meters, clock, 4, 4, 4, 4, 25_000L);
+        var heartbeatEntered = new CountDownLatch(2);
+        var releaseHeartbeats = new CountDownLatch(1);
+        var heartbeatsExited = new CountDownLatch(2);
+        var stalled = new ArrayList<WebSocketSession>();
+        for (int i = 0; i < 2; i++) {
+            var session = establish(admit(source(i)));
+            socket.handleMessage(session, new TextMessage("Bearer staff"));
+            doAnswer(call -> {
+                heartbeatEntered.countDown();
+                try {
+                    releaseHeartbeats.await(10, TimeUnit.SECONDS);
+                } finally {
+                    heartbeatsExited.countDown();
+                }
+                return null;
+            }).when(session).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
+            stalled.add(session);
+        }
+        var healthy = establish(admit(source(2)));
+        socket.handleMessage(healthy, new TextMessage("Bearer staff"));
+        clearInvocations(healthy);
+
+        try {
+            clock.advance(Duration.ofSeconds(25));
+            socket.revalidateClients();
+            assertThat(heartbeatEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            // Even while heartbeat workers are blocked, NEWS_CHANGED delivers on its isolated delivery pool with zero drops.
+            socket.changed(new NewsChanged("1", "UPDATED", 1, true));
+            verify(healthy, timeout(2000)).sendMessage(new TextMessage("{\"type\":\"NEWS_CHANGED\"}"));
+            assertThat(meters.find("news.websocket.delivery.dropped").counter()).isNull();
+        } finally {
+            releaseHeartbeats.countDown();
+            assertThat(heartbeatsExited.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {64, 256})
     void slowSubscribersDoNotBlockTheCommitThread(int subscribers) throws Exception {

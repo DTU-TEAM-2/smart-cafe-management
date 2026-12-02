@@ -13,11 +13,16 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
   useEffect(() => {
     if (account?.role !== "STAFF" || !authorization) return;
     let socket, timer, readyTimer, livenessTimer, stopped = false, awaitingIdentity = false;
-    let lastFrameAt = null;
+    let lastFrameMono = null, lastFrameWall = null;
     let heartbeatMs = null;
     const report = status => setConnection({ account, authorization, status });
+    function markFrame() {
+      lastFrameMono = performance.now();
+      lastFrameWall = Date.now();
+    }
     function retire() {
-      lastFrameAt = null;
+      lastFrameMono = null;
+      lastFrameWall = null;
       heartbeatMs = null;
       clearTimeout(readyTimer);
       clearTimeout(livenessTimer);
@@ -70,7 +75,7 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
           const type = frame?.type;
           if (type === "READY" && !ready) {
             ready = true;
-            lastFrameAt = performance.now();
+            markFrame();
             heartbeatMs = Number.isSafeInteger(frame.heartbeatIntervalMs)
               && frame.heartbeatIntervalMs >= minHeartbeatMs
               && frame.heartbeatIntervalMs <= maxHeartbeatMs
@@ -81,10 +86,10 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
             report("ready");
             setRevision(value => value + 1);
           } else if (type === "HEARTBEAT" && ready) {
-            lastFrameAt = performance.now();
+            markFrame();
             armLiveness();
           } else if (type === "NEWS_CHANGED" && ready) {
-            lastFrameAt = performance.now();
+            markFrame();
             armLiveness();
             setRevision(value => value + 1);
           }
@@ -104,9 +109,10 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       report("offline");
     }
     function onResume() {
-      if (document.visibilityState !== "visible" || !navigator.onLine || lastFrameAt === null) return;
+      if (document.visibilityState !== "visible" || !navigator.onLine || lastFrameMono === null) return;
       const staleAfterMs = heartbeatMs !== null ? heartbeatMs + heartbeatGraceMs : resumeReconnectAfterMs;
-      if (performance.now() - lastFrameAt < staleAfterMs) return;
+      // Compare both monotonic and wall-clock time because monotonic clocks can pause during device sleep.
+      if (performance.now() - lastFrameMono < staleAfterMs && Date.now() - lastFrameWall < staleAfterMs) return;
       // The connection can look open after the network path stopped forwarding frames.
       retire();
       report("offline");

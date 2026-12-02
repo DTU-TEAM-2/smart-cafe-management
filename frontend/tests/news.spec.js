@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 // UI-only HTTP fixtures; the local end-to-end report separately exercises the real issuer and MySQL.
@@ -1199,6 +1200,7 @@ test("a half-open visible socket recovers after missed heartbeats and reloads mi
   await setup(page, "STAFF");
   await page.clock.install();
   const sockets = [];
+  const releaseReconnect = Promise.withResolvers();
   let title = fixture.title, accountChecks = 0, revokeSecond = false;
   await page.route("**/api/v1/home/account", route => {
     accountChecks++;
@@ -1210,8 +1212,11 @@ test("a half-open visible socket recovers after missed heartbeats and reloads mi
     json: { content: [{ ...fixture, title }], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 },
   }));
   await page.routeWebSocket("**/api/v1/news/events", socket => {
-    sockets.push(socket);
-    socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
+    const attempt = sockets.push(socket);
+    socket.onMessage(async () => {
+      if (attempt === 2) await releaseReconnect.promise;
+      socket.send('{"type":"READY","heartbeatIntervalMs":25000}');
+    });
   });
   await page.goto("/#news");
   const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
@@ -1231,6 +1236,7 @@ test("a half-open visible socket recovers after missed heartbeats and reloads mi
 
   await page.clock.fastForward(1100);
   await expect.poll(() => sockets.length).toBe(2);
+  releaseReconnect.resolve();
   await expect(ready).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
@@ -1448,4 +1454,99 @@ test("list, detail, archive dialog and editor avoid overflow, overlap and clippi
   await page.setViewportSize({ width: 320, height: 900 });
   await expect(page.getByText(longSlug)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "recovery slug overflow at 320px").toBe(true);
+});
+
+test("waking from device sleep where monotonic time paused still reconnects a stale socket", async ({ page }) => {
+  await setup(page, "STAFF");
+  let sockets = 0, title = fixture.title;
+  await page.addInitScript(() => {
+    const baseWall = Date.now();
+    const baseMono = performance.now();
+    window.__wallOffsetMs = 0;
+    Date.now = () => baseWall + window.__wallOffsetMs;
+    performance.now = () => baseMono + 50;
+  });
+  await page.route("**/api/v1/news?*", route => route.fulfill({
+    json: { content: [{ ...fixture, title }], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 },
+  }));
+  await page.routeWebSocket("**/api/v1/news/events", socket => {
+    sockets++;
+    socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
+  });
+  await page.goto("/#news");
+  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
+  expect(sockets).toBe(1);
+
+  title = "Tin mới sau khi thiết bị thức dậy";
+  await page.evaluate(() => {
+    window.__wallOffsetMs = 40000;
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect.poll(() => sockets).toBe(2);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+});
+
+test("archive error focuses the alert and uncertain edit guards navigation even when unchanged", async ({ page }) => {
+  await setup(page);
+  await page.route(`**/api/v1/news/${fixture.id}`, route => {
+    if (route.request().method() === "DELETE") return route.fulfill({ status: 412, json: {} });
+    if (route.request().method() === "PUT") return route.abort("connectionreset");
+    return route.fulfill({ json: fixture, headers: { ETag: '"0"' } });
+  });
+
+  // 1. Archive failure moves focus to the alert instead of dropping focus when the trigger disables.
+  await page.goto(`/#news/${fixture.id}`);
+  await page.getByRole("button", { name: "Lưu trữ tin", exact: true }).click();
+  await page.getByRole("button", { name: "Xác nhận lưu trữ" }).click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Phiên bản bài viết đã thay đổi");
+  await expect(alert).toBeFocused();
+
+  // 2. Submitting an unchanged edit whose PUT drops still guards navigation to protect recovery state.
+  await page.goto(`/#news/${fixture.id}/edit`);
+  await expect(page.getByLabel("Tiêu đề")).toHaveValue(fixture.title);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
+  const prompts = [];
+  page.once("dialog", async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
+  await page.getByRole("link", { name: "Hủy và quay lại" }).click();
+  expect(prompts).toEqual([expect.stringContaining("thay đổi chưa lưu")]);
+  await expect(page).toHaveURL(new RegExp(`#news/${fixture.id}/edit$`));
+});
+
+test("customer and admin news lists have zero WCAG 2A/2AA axe violations", async ({ page }) => {
+  await setup(page, "CUSTOMER");
+  await page.goto("/#news");
+  await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
+  const customerFeedAxe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(customerFeedAxe.violations, "customer feed a11y").toEqual([]);
+
+  await setup(page, "ADMIN");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Quản lý tin tức" })).toBeVisible();
+  const adminListAxe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(adminListAxe.violations, "admin list a11y").toEqual([]);
+});
+
+test("news detail, archive dialog and editor validation have zero WCAG 2A/2AA axe violations", async ({ page }) => {
+  await setup(page, "ADMIN");
+  await page.goto(`/#news/${fixture.id}`);
+  await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
+  const detailAxe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(detailAxe.violations, "detail a11y").toEqual([]);
+
+  await page.getByRole("button", { name: "Lưu trữ tin", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  const dialogAxe = await new AxeBuilder({ page }).include("dialog").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(dialogAxe.violations, "archive dialog a11y").toEqual([]);
+  await page.keyboard.press("Escape");
+
+  await page.goto("/#news/new");
+  await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  const editorAxe = await new AxeBuilder({ page }).include("main").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(editorAxe.violations, "editor validation a11y").toEqual([]);
 });

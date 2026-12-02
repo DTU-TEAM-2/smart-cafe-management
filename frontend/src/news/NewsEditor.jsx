@@ -45,6 +45,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
   const [draft, setDraft] = useState(emptyDraft), [original, setOriginal] = useState(() => JSON.stringify(emptyDraft()));
   const [etag, setEtag] = useState(null), [state, setState] = useState(id ? "loading" : "ready");
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [error, setError] = useState("");
+  const [errorFocus, setErrorFocus] = useState(0);
   const [invalid, setInvalid] = useState({}), [conflict, setConflict] = useState(false);
   const controller = useRef(null), errorRef = useRef(null), blocked = useRef(false);
   const storageKey = `lecker_news_pending:${accountId}`;
@@ -111,20 +112,23 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     }
   }, [id, paused, loadPost]);
   useEffect(() => {
-    blocked.current = dirty || busy || uploading;
+    blocked.current = dirty || busy || uploading || Boolean(editUncertain);
     const guard = () => !blocked.current || window.confirm("Bạn có thay đổi chưa lưu. Rời khỏi trang và bỏ các thay đổi này?");
     setNavigationGuard?.(guard);
     function beforeUnload(event) { if (blocked.current) { event.preventDefault(); event.returnValue = ""; } }
     window.addEventListener("beforeunload", beforeUnload);
     return () => { setNavigationGuard?.(null); window.removeEventListener("beforeunload", beforeUnload); };
-  }, [dirty, busy, uploading, setNavigationGuard]);
+  }, [dirty, busy, uploading, editUncertain, setNavigationGuard]);
   function reloadPost(confirmDiscard) {
     if (operation.current || !controller.current) return;
     if (confirmDiscard && !window.confirm("Tải bản mới sẽ thay nội dung bạn đang soạn. Bạn đã sao chép phần cần giữ chưa?")) return;
     void loadPost(controller.current.signal);
   }
   function field(key, value) { setDraft(current => ({ ...current, [key]: value })); setInvalid(current => ({ ...current, [key]: null })); }
-  function showError(message) { setError(message); requestAnimationFrame(() => errorRef.current?.focus()); }
+  function showError(message) { setError(message); setErrorFocus(value => value + 1); }
+  useEffect(() => {
+    if (errorFocus > 0 && error && !paused) errorRef.current?.focus();
+  }, [errorFocus, error, paused]);
   function openPost(post) {
     setOriginal(JSON.stringify(draft));
     blocked.current = false;
@@ -386,7 +390,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
           <label htmlFor="news-slug">Đường dẫn riêng</label><input id="news-slug" disabled={fieldsLocked} value={shownDraft.slug} aria-invalid={!!invalid.slug} onChange={e => field("slug", e.target.value)} aria-describedby="news-slug-help" placeholder="Tự tạo từ tiêu đề" />
           <p className={invalid.slug ? "news-field-error" : "news-field-help"} id="news-slug-help">{invalid.slug || "Tùy chọn. Chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự sau chuẩn hóa."}</p>
           <button type="submit" className="news-button primary news-save" disabled={saveDisabled} aria-describedby={saveDisabled ? "news-save-help" : undefined}>{busy ? "Đang lưu…" : id ? "Lưu thay đổi" : shownDraft.status === "PUBLISHED" ? "Đăng tin" : "Lưu bản nháp"}<span aria-hidden="true">↗</span></button>
-          {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra kết quả lần lưu trước." : editUncertain ? "Cần đối chiếu phiên bản trên máy chủ." : conflict ? "Cần tải bản mới trước khi lưu tiếp." : uploading ? "Đang tải ảnh lên." : "Đang lưu tin tức."}</p>}
+          {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra kết quả lần lưu trước." : editUncertain ? "Cần đối chiếu phiên bản trên máy chủ." : conflict ? "Cần tải bản mới trước khi lưu tiếp." : uploading ? "Đang tải ảnh lên." : state === "loading" ? "Đang tải nội dung bài viết." : busy ? "Đang lưu tin tức." : "Chưa sẵn sàng để lưu."}</p>}
           <a className="news-cancel" href={id ? `#news/${id}` : "#news"}>Hủy và quay lại</a>
           <p className="news-editor-note">{dirty ? "Bạn có thay đổi chưa lưu." : "Mọi thay đổi sẽ được lưu khi bạn xác nhận."}</p>
         </section></aside></div>

@@ -149,7 +149,11 @@ function NewsDetail({ id, request, authorization, role, revision }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [archiveNeedsReload, setArchiveNeedsReload] = useState(false);
   const archiving = useRef(false);
-  const dialog = useRef(null), operation = useRef(null);
+  const archiveFailed = useRef(false);
+  const dialog = useRef(null), archiveButton = useRef(null), operation = useRef(null), errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   useEffect(() => {
     const controller = new AbortController(); operation.current = controller;
     return () => controller.abort();
@@ -177,6 +181,7 @@ function NewsDetail({ id, request, authorization, role, revision }) {
       if (!signal.aborted) {
         const uncertain = isUncertainNewsWrite(e);
         const staleVersion = [412, 428].includes(e.status);
+        archiveFailed.current = true;
         setArchiveNeedsReload(uncertain || staleVersion);
         setError(uncertain ? "Chưa xác nhận được kết quả lưu trữ. Tải bản mới để kiểm tra trạng thái."
           : staleVersion ? "Phiên bản bài viết đã thay đổi. Tải bản mới trước khi lưu trữ." : newsError(e));
@@ -192,8 +197,8 @@ function NewsDetail({ id, request, authorization, role, revision }) {
     {view.state === "loading" ? <p role="status">Đang tải bài viết…</p> : <div role="alert"><h1>Chưa mở được bài viết</h1><p>{view.error}</p><button type="button" className="news-button" onClick={() => setAttempt(v => v + 1)}>Thử lại</button></div>}</section>;
   const post = view.data;
   return <article className="news-page news-detail"><div className="news-detail-bar"><a className="news-text-link" href="#news">← Danh sách tin tức</a>
-    {admin && <div className="news-actions"><a className="news-button" href={`#news/${id}/edit`}>Chỉnh sửa</a>{post.status !== "ARCHIVED" && <button type="button" disabled={archiveNeedsReload} className="news-button danger" onClick={() => dialog.current.showModal()}>Lưu trữ tin</button>}</div>}</div>
-    {error && <div className="news-error" role="alert"><p>{error}</p><div className="news-actions"><button type="button" className="news-button" onClick={() => { setAttempt(v => v + 1); setError(""); }}>Tải bản mới</button></div></div>}
+    {admin && <div className="news-actions"><a className="news-button" href={`#news/${id}/edit`}>Chỉnh sửa</a>{post.status !== "ARCHIVED" && <button ref={archiveButton} type="button" disabled={archiveNeedsReload} className="news-button danger" onClick={() => { archiveFailed.current = false; dialog.current.showModal(); }}>Lưu trữ tin</button>}</div>}</div>
+    {error && <div className="news-error" role="alert" tabIndex={-1} ref={errorRef}><p>{error}</p><div className="news-actions"><button type="button" className="news-button" onClick={() => { setAttempt(v => v + 1); setError(""); }}>Tải bản mới</button></div></div>}
     <header className="news-article-header">{admin && <p className={`news-badge ${post.status.toLowerCase()}`}>{statusNames[post.status]}</p>}
       <h1>{post.title}</h1>{post.summary && <p className="news-article-summary">{post.summary}</p>}
       <div className="news-article-byline"><span>{post.authorName}</span><span aria-hidden="true">·</span><time dateTime={post.publishedAt || post.createdAt}>{newsDate(post.publishedAt || post.createdAt)}</time></div>
@@ -201,7 +206,7 @@ function NewsDetail({ id, request, authorization, role, revision }) {
     {post.images.length > 0 && <div className="news-gallery">{post.images.map((image, index) => <NewsImage request={request} key={image.mediaId} url={image.secureUrl} authorization={authorization} alt={`Ảnh ${index + 1} của bài viết ${post.title}`} />)}</div>}
     <div className="news-article-body">{post.body}</div>
     <div className="news-article-end"><a className="news-button" href="#news">← Về bảng tin</a></div>
-    <dialog className="news-dialog" ref={dialog} aria-labelledby="archive-title" onCancel={e => { if (busy) e.preventDefault(); }} onKeyDown={event => {
+    <dialog className="news-dialog" ref={dialog} aria-labelledby="archive-title" onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => { if (!archiveFailed.current) archiveButton.current?.focus(); }} onKeyDown={event => {
       if (event.key !== "Tab") return;
       const buttons = [...event.currentTarget.querySelectorAll("button:not(:disabled)")];
       if (!buttons.length) { event.preventDefault(); return; }
