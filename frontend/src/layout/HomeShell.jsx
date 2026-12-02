@@ -20,7 +20,6 @@ import useNewsSocket from "../news/useNewsSocket.js";
 import { readCustomerSession } from "../customer/customerSession.js";
 
 const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
-const TableManagement = lazy(() => import("../tables/TableManagementPreview.jsx"));
 const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
 
 const roles = { ADMIN: "Quản trị viên", STAFF: "Nhân viên phục vụ", CUSTOMER: "Khách hàng thân thiết" };
@@ -338,17 +337,16 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
 
   if (onCustomerPage) return <CustomerApp onNavigateHome={() => handleNavigate("#top")} />;
   const tableMenuHref = readCustomerSession() ? "#customer" : undefined;
-  if (onMenuAdminPage || hash === "#admin-tables") {
-    const managementName = onMenuAdminPage ? "thực đơn" : "bàn";
+  if (onMenuAdminPage) {
     if (identityStatus === "loading") return <main><p role="status">Đang xác minh tài khoản…</p></main>;
     if (identityStatus === "error") return <main><p role="alert">Chưa xác minh được tài khoản.</p>
       <button onClick={retryIdentity}>Thử lại</button></main>;
-    if (account?.role !== "ADMIN" || !authorization) return <main><h1>Quản lý {managementName}</h1>
-      <p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý {managementName}.</p>
+    if (account?.role !== "ADMIN" || !authorization) return <main><h1>Quản lý thực đơn</h1>
+      <p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý thực đơn.</p>
       <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a></main>;
-    return <Suspense fallback={<main><p role="status">Đang tải quản lý {managementName}…</p></main>}>
+    return <Suspense fallback={<main><p role="status">Đang tải quản lý thực đơn…</p></main>}>
       <PasswordExpiryNotice status={auth.passwordStatus} />
-      {hash === "#admin-tables" ? <TableManagement key={authorization} authorization={authorization} /> : <MenuAdmin authorization={authorization} />}
+      <MenuAdmin authorization={authorization} />
     </Suspense>;
   }
   if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
