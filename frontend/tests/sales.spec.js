@@ -432,12 +432,13 @@ test("requires CSRF and durable storage before sending and separates accounts", 
 });
 
 test("a stale table response cannot show a verified payment as pending", async ({ page }) => {
-  let paid = false;
+  let currentBillStatus = "PENDING";
   let paymentCount = 0;
   let detail = bill("PENDING");
   await setup(page, "ADMIN", async (route, url) => {
     if (url.pathname.endsWith("/1/services")) {
-      await route.fulfill({ json: services("1", "SESSION-OLD", "Cà phê", 1, { id: "91", status: paid ? "PAID" : "PENDING" }) });
+      await route.fulfill({ json: services("1", "SESSION-OLD", "Cà phê", 1,
+        currentBillStatus ? { id: "91", status: currentBillStatus } : null) });
     } else if (url.pathname.endsWith("/bills/91")) {
       await route.fulfill({ json: detail });
     } else if (url.pathname.endsWith("/bills/91/payments")) {
@@ -478,14 +479,30 @@ test("a stale table response cannot show a verified payment as pending", async (
   await viewBill.click();
   await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Xác nhận thu tiền|Đối soát thu tiền/ })).toHaveCount(0);
-  paid = true;
+  detail = bill("VOID");
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toContainText("Phản hồi hóa đơn không hợp lệ");
+  await expect(invoice.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đặt lại bàn" })).toHaveCount(0);
+  currentBillStatus = "PAID";
   await page.clock.runFor(8500);
   await expect(page.getByRole("button", { name: "Đặt lại bàn" })).toBeEnabled();
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toContainText("Phản hồi hóa đơn không hợp lệ");
+  await expect(invoice.locator(".sale-total strong")).toHaveText(/91\.000/);
+  await expect(invoice.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
+  await expect(page.getByText("Hóa đơn đã thanh toán.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Xác nhận thu tiền|Đối soát thu tiền/ })).toHaveCount(0);
   detail = bill("PAID");
   await viewBill.click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
   expect(paymentCount).toBe(1);
+  currentBillStatus = null;
+  await page.clock.runFor(8500);
+  await expect(viewBill).toHaveCount(0);
+  await expect(invoice).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Đặt lại bàn" })).toHaveCount(0);
 });
 
 test("new session during polling invalidates an open reset confirmation", async ({ page }) => {

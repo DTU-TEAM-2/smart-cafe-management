@@ -178,8 +178,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
         })}>Xem hóa đơn hiện tại</button>}
       {isAdmin && paid && <button type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
     </div>
-    {bill && <p className="sale-muted">{paymentConfirmed ? "Hóa đơn đã thanh toán."
-      : currentSnapshot?.status === "VOID" ? "Hóa đơn đã hủy." : "Phiên đã có hóa đơn chờ xử lý."}</p>}
+    {bill && <p className="sale-muted">{paymentConfirmed ? "Hóa đơn đã thanh toán." : "Phiên đã có hóa đơn chờ xử lý."}</p>}
     {busy && <p role="status">Đang xử lý…</p>}
     {error && !visibleDialog && <p role="alert" className="sale-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}

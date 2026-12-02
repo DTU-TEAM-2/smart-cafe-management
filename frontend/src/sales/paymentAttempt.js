@@ -64,8 +64,9 @@ export function clearRejectedPayment(key, rejectedKey) {
 }
 
 function validBillSnapshot(bill, billId, sessionCode) {
+  // Sales looks up the current bill, which excludes VOID in the backend contract.
   if (!id(bill?.id) || bill.id !== billId || bill.sessionCode !== sessionCode
-      || !["PENDING", "PAID", "VOID"].includes(bill.status)
+      || !["PENDING", "PAID"].includes(bill.status)
       || !timestamp(bill.createdAt) || (bill.status === "PAID"
         ? !timestamp(bill.paidAt) || Date.parse(bill.paidAt) < Date.parse(bill.createdAt) : bill.paidAt != null)
       || !amount(bill.totalAmount) || BigInt(bill.totalAmount) === 0n
