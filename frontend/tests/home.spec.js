@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 
 const newest = [
   { id: "7", name: "Caramel Latte", price: "45000" },
@@ -34,9 +35,9 @@ test("shows the Figma homepage structure and server-provided ranked lists", asyn
   await expect(page.locator(".ranking-list img")).toHaveCount(0);
   const footer = page.getByRole("contentinfo");
   const visit = footer.getByRole("region", { name: "Ghé LECKER" });
-  await expect(visit.getByText("295 Nguyễn Tất Thành", { exact: true })).toBeVisible();
+  await expect(visit.getByText("295 Nguyễn Tất Thành")).toBeVisible();
   await expect(visit.getByRole("link", { name: "0934678320" })).toHaveAttribute("href", "tel:0934678320");
-  await expect(visit.getByRole("link", { name: "lecker@gmail.com" })).toHaveAttribute("href", "mailto:lecker@gmail.com");
+  await expect(visit.getByRole("link", { name: "duymanh@gmail.com" })).toHaveAttribute("href", "mailto:duymanh@gmail.com");
   await expect(visit.getByRole("link", { name: "Gọi cho LECKER" })).toHaveAttribute("href", "tel:0934678320");
   await expect(footer.getByRole("heading", { name: "Giờ mở cửa" })).toBeVisible();
   await expect(footer.getByRole("navigation", { name: "Khám phá" })).toBeVisible();
@@ -52,7 +53,7 @@ test("shows the Figma homepage structure and server-provided ranked lists", asyn
     await expect(nav).toHaveAttribute("aria-expanded", "false");
   }
 
-  await footer.getByRole("link", { name: "Về đầu trang", exact: true }).click();
+  await footer.getByRole("button", { name: "Về đầu trang", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(1);
 });
 
@@ -75,8 +76,11 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
 
   await page.getByRole("button", { name: "Về trang chủ" }).click();
-  await page.getByRole("navigation", { name: "Khám phá" }).getByRole("link", { name: "Thực đơn", exact: true }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Menu", exact: true }).click();
+  await expect(page).toHaveURL(/#customer$/);
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();
+  await expect(page.getByText("Quét mã QR tại bàn", { exact: false })).toBeVisible();
 });
 
 for (const role of [null, "CUSTOMER", "STAFF", "ADMIN"]) test(`header actions stay inside the viewport for ${role ?? "guests"} across breakpoints`, async ({ page }, info) => {
@@ -268,6 +272,57 @@ test("keeps the header pinned and ranked dishes readable at 320 pixels", async (
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await expect.poll(async () => (await header.boundingBox()).y).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test("shared footer presents LECKER contact details and working navigation", async ({ page, isMobile }, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+  await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest, mostOrdered } }));
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByText("295 Nguyễn Tất Thành")).toBeVisible();
+  await expect(footer.getByText("08:00 – 23:00")).toBeVisible();
+  await expect(footer.getByRole("link", { name: "Gọi cho LECKER" })).toHaveAttribute("href", "tel:0934678320");
+  await expect(footer.getByRole("link", { name: "duymanh@gmail.com" })).toHaveAttribute("href", "mailto:duymanh@gmail.com");
+  await footer.scrollIntoViewIfNeeded();
+  const pictures = footer.locator("img");
+  await expect(pictures).toHaveCount(2);
+  await expect.poll(() => pictures.evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0))).toBe(true);
+  expect((await new AxeBuilder({ page }).include(".site-footer").analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await footer.screenshot({
+    path: testInfo.outputPath("lecker-footer.png"),
+    scale: "css",
+    style: ".site-header { visibility: hidden; }",
+  });
+  for (const [width, height] of [[540, 800], [541, 800], [880, 700], [881, 700], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const clipped = await footer.locator(".footer-columns > *").evaluateAll(columns => columns.flatMap(column => {
+      const bounds = column.getBoundingClientRect();
+      return [...column.querySelectorAll("h2, p, figcaption, nav a")].filter(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()].some(line =>
+          line.left < bounds.left - 1 || line.right > bounds.right + 1);
+      }).map(element => element.textContent);
+    }));
+    expect(clipped, `clipped footer text at ${width}×${height}`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width at ${width}px`).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
+  await footer.getByRole("link", { name: "Về chúng tôi" }).click();
+  await expect(page).toHaveURL(/#about$/);
+  const backToTop = footer.getByRole("button", { name: "Về đầu trang", exact: true });
+  await backToTop.scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await backToTop.press("Enter");
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.locator("#top")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  await backToTop.scrollIntoViewIfNeeded();
+  await backToTop.press("Space");
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.locator("#top")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
 });
 
 test("opens the real account seam and limits a notification feed to its recipient and staff roles", async ({ page }) => {

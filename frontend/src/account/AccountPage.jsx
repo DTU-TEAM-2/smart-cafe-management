@@ -56,10 +56,8 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
   }
 
   return <section className="personnel-page" aria-labelledby="personnel-title">
-    <div className="personnel-breadcrumb"><a href="#top">Trang chủ</a><span aria-hidden="true">/</span><span>Tài khoản của tôi</span></div>
-    <div className="personnel-heading"><div><p className="eyebrow">LECKER • Không gian của bạn</p>
+    <div className="personnel-heading">
       <h1 id="personnel-title">{changingPassword ? "Đổi mật khẩu" : "Thông tin cá nhân"}</h1>
-      <p>Cập nhật thông tin và giữ tài khoản của bạn luôn an toàn.</p></div>
       <a className="personnel-back" href={changingPassword ? "#account" : "#top"}>← {changingPassword ? "Về hồ sơ" : "Về trang chủ"}</a></div>
     {(success || auth.accountNotice) && <div className="account-feedback account-feedback-success" role="status">
       <span className="personnel-check" aria-hidden="true">✓</span><span>{success || auth.accountNotice}</span>
@@ -72,10 +70,10 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
     </div> : <div className="personnel-grid">
       <ProfileIdentity profile={profile} />
       <section className="personnel-card" aria-labelledby="profile-section-title">
-        <div className="personnel-card-heading"><div><p className="personnel-kicker">{changingPassword ? "Bảo mật tài khoản" : "Hồ sơ nhân sự"}</p>
+        <div className="personnel-card-heading">
           <h2 id="profile-section-title">{changingPassword ? "Thiết lập mật khẩu mới" : account.snapshot ? "Cập nhật thông tin" : "Thông tin tài khoản"}</h2>
-          <p>{changingPassword ? "Nhập mật khẩu hiện tại để xác nhận thay đổi." : account.snapshot ? "Bạn có thể chỉnh sửa họ tên, địa chỉ và điện thoại." : "Thông tin được đồng bộ từ hồ sơ của bạn tại LECKER."}</p></div>
-          {!changingPassword && <span className="personnel-mode">{account.snapshot ? "Đang chỉnh sửa" : "Chế độ xem"}</span>}</div>
+          {account.snapshot && <p>Bạn có thể chỉnh sửa họ tên, địa chỉ và điện thoại.</p>}
+        </div>
         {changingPassword ? <ChangePasswordForm account={account} onCancel={() => { account.clearErrors(); returnToProfile(); }} onSuccess={afterPasswordChange} onDirtyChange={onDirtyChange} />
           : <form noValidate onSubmit={save} aria-busy={account.saving}>
             <AccountIssue issue={account.issue} /><ErrorSummary errors={account.errors} prefix="profile" />

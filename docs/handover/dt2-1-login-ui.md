@@ -4,7 +4,8 @@ Ngày 07/11/2026 chủ repo yêu cầu bỏ demo và chỉ chuẩn bị UI. Ngà
 
 ## Hành vi hiện tại
 
-- Header mở `#login`, dùng chung Header/Footer và phong cách LECKER. Form có tên đăng nhập/email, mật khẩu, hiện/ẩn mật khẩu, trạng thái chờ và lỗi có thể tiếp cận bằng bàn phím.
+- Header chung mở `#login` và dùng phong cách LECKER. Form có tên đăng nhập/email, mật khẩu, hiện/ẩn mật khẩu, trạng thái chờ và lỗi có thể tiếp cận bằng bàn phím.
+- Cập nhật 02/12/2026 theo yêu cầu trực tiếp của người dùng cho [PR #35](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/35): footer chung hiển thị ở Trang chủ. Đăng nhập, thông báo đăng ký, quên mật khẩu, xác minh OTP, đặt lại mật khẩu và các màn hồ sơ, cập nhật thông tin, đổi mật khẩu dùng Header chung và không hiển thị footer. Quyết định này thay mô tả Header/Footer trên màn đăng nhập ở bản bàn giao cũ.
 - Submit gọi `POST /api/v1/auth/login` thật. Token trả về phải được `/api/v1/home/account` xác minh trước khi lưu vào sessionStorage `smart_cafe_token` và mở `#news`. Không lấy role từ response login để tự cấp quyền.
 - Không lưu mật khẩu; hủy request khi rời form để tránh giữ phiên từ response đến muộn. Không có demo account, role selector hoặc auth provider tự dựng.
 - Đăng xuất xác nhận khi có bản soạn chưa lưu, xóa credential ứng dụng khỏi cả sessionStorage và localStorage cũ, phát `smart-cafe-auth-change`. Đây là đăng xuất tại trình duyệt, không tuyên bố thu hồi token trên các thiết bị khác.
