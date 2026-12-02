@@ -71,7 +71,13 @@ class StaffHttpReportTest {
                 DELETE p FROM staff_profiles p JOIN users u ON u.id = p.user_id
                 WHERE u.username REGEXP ?
                 """, fixtureNames);
+        jdbc.update("""
+                DELETE o FROM auth_otp_challenges o JOIN users u ON u.id = o.user_id
+                WHERE u.username REGEXP ?
+                """, fixtureNames);
         jdbc.update("DELETE FROM users WHERE username REGEXP ?", fixtureNames);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username REGEXP ?", Integer.class, fixtureNames))
+                .isZero();
     }
 
     private String token(String username, String role) throws Exception {
