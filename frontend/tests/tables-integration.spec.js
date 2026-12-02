@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+
+async function signIn(page, role = "ADMIN") {
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "fixture-table-token"));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "1", username: "fixture", fullName: "Fixture", role } }));
+  await page.route("**/api/v1/home/account", route => route.fulfill({ json: { id: "1", username: "fixture", name: "Fixture", role } }));
+  await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: "1", items: [] } }));
+}
+
+test("production denies STAFF without requesting table management data", async ({ page }) => {
+  await signIn(page, "STAFF");
+  let calls = 0;
+  await page.route("**/api/v1/admin/tables**", route => { calls++; return route.fulfill({ status: 403, json: {} }); });
+  await page.goto("http://127.0.0.1:15174/#admin-tables");
+  await expect(page.getByRole("alert")).toContainText("Chỉ quản trị viên");
+  expect(calls).toBe(0);
+});
+
+test("existing UI loads, persists, searches and reports server conflicts", async ({ page }) => {
+  await signIn(page);
+  let rows = [];
+  let conflict = false;
+  await page.route("**/api/v1/admin/tables**", async route => {
+    const request = route.request(); const url = new URL(request.url());
+    expect(request.headers().authorization).toBe("Bearer fixture-table-token");
+    if (request.method() === "POST") {
+      expect(request.postDataJSON()).toEqual({ code: "TB001", state: "Tốt" });
+      rows = [{ id: "101", code: "TB001", name: "Bàn TB001", state: "Tốt", status: "ACTIVE", empty: true, version: 0 }];
+      return route.fulfill({ status: 201, json: rows[0] });
+    }
+    if (request.method() === "PATCH") {
+      expect(url.pathname).toBe("/api/v1/admin/tables/101");
+      expect(request.postDataJSON()).toEqual({ state: "Lỗi", expectedVersion: 0 });
+      rows[0] = { ...rows[0], state: "Lỗi", version: 1 };
+      return route.fulfill({ json: rows[0] });
+    }
+    if (request.method() === "DELETE") {
+      expect(url.searchParams.get("expectedVersion")).toBe("1");
+      if (conflict) return route.fulfill({ status: 409, json: { detail: "Bàn còn phiên mở hoặc đang thanh toán." } });
+      rows = []; return route.fulfill({ status: 204 });
+    }
+    const keyword = url.searchParams.get("keyword");
+    const found = keyword && keyword !== "tb001" ? [] : rows;
+    return route.fulfill({ json: { items: found, total: found.length, page: 0, size: 10 } });
+  });
+  await page.goto("http://127.0.0.1:15174/#admin-tables");
+  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await page.getByLabel("ID *", { exact: true }).fill("TB001");
+  await page.getByLabel("State *", { exact: true }).fill("Tốt");
+  await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
+  await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
+  await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("cell", { name: "Lỗi", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("tables-populated.png"), fullPage: true });
+  await page.getByRole("searchbox").fill("tb001");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
+  conflict = true;
+  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Bàn còn phiên mở");
+  await page.getByRole("button", { name: "Hủy xóa", exact: true }).click();
+  conflict = false;
+  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Không tìm thấy bàn", exact: true })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("tables-integrated.png"), fullPage: true });
+});

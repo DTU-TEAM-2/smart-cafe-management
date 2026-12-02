@@ -1,5 +1,24 @@
 # Các quyết định cần chốt lại
 
+## DT2-11 — cập nhật câu trả lời 02/12/2026
+
+Các câu hỏi nghiệp vụ phía dưới là lịch sử. Đã đọc Answer tại QA No.24–29, ghi nguyên văn trong [snapshot QA](../handover/dt2-11-source/qa-answers-2026-12-02.md), và triển khai theo [API contract](../api/dt2-11-table-management.md): code dạng TB001, tên tự tạo, Tốt/Lỗi, occupancy theo phiên, ADMIN quản lý, khóa sửa/xóa khi OPEN/CHECKOUT, xóa mềm giữ lịch sử và mã, tìm code chuỗi con không phân biệt hoa/thường. Không coi Status `Not Yet Started` là phủ nhận nội dung Answer đã có; nguồn để trống người/ngày trả lời nên không tự gán.
+
+Còn cần QA xác nhận nghiệm thu layout/prototype (AC riêng trên Jira), và chủ DB xác định môi trường triển khai tương thích verified DDL trước vận hành thật. Quyền mở/reset phiên, nhiều thiết bị, QR issuer/TTL vẫn thuộc module và QA-02 hiện hành, không được quyết định thêm trong CRUD bàn. Xác nhận xóa mềm No.27 không phải quyền đổi schema.
+
+## DT2-11 — đối chiếu nguồn Word ngày 30/11/2026 (lịch sử)
+
+Đã nhận [Word, trích xuất và ảnh gốc](../handover/dt2-11-source/README.md), đọc lại Jira DT2-11/74/75. Nguồn mới làm rõ Edit chỉ sửa trạng thái; ảnh có mã dạng TB001, trạng thái Tốt/Lỗi và cột Trống dạng công tắc. Các câu hỏi ngày 17/11 dưới đây vẫn chưa có câu trả lời được ghi nhận.
+
+Cần chủ repo/QA xác nhận trước các thao tác ghi backend:
+
+1. ID ánh xạ `code` hay `table_number`? Hai trường bắt buộc có phải code và trạng thái? `name` bắt buộc trong DDL lấy từ đâu, nếu giao diện không nhập tên?
+2. Tốt/Lỗi có ánh xạ ACTIVE/OUT_OF_SERVICE không? Cột Trống là giá trị dẫn xuất từ không có phiên OPEN/CHECKOUT hay là một thao tác riêng? CRUD bàn không tự mở/reset phiên.
+3. Remove có chuyển ARCHIVED và từ chối khi có phiên OPEN/CHECKOUT để giữ lịch sử hay chính sách khác? Điều kiện sửa State khi đang phục vụ là gì?
+4. Quyền quản lý CRUD có phải chỉ ADMIN? ID/State tìm chính xác hay chứa từ khóa?
+
+Đã gửi câu hỏi trong chat ngày 30/11; chưa coi đề xuất ánh xạ là quyết định được duyệt. Tiếp tục phần đối chiếu nguồn/schema và chuẩn bị tiêu chí; không đổi FE, thêm schema hoặc tick nghiệm thu chưa kiểm chứng.
+
 ## DT2-11 — ID, State/On và xóa bàn, 17/11/2026
 
 Nguồn: [DT2-11](https://duymanhdnvn20092005.atlassian.net/browse/DT2-11), các task con DT2-73/74/75 và trao đổi trực tiếp ngày 17/11/2026. Người dùng chọn **làm giao diện độc lập và lưu lại câu hỏi**, chưa chốt các phương án nghiệp vụ dưới đây. PO/mentor xác nhận nghiệp vụ; chủ repo/người phụ trách DB xác nhận ánh xạ và DDL.
