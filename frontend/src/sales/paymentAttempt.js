@@ -63,17 +63,48 @@ export function clearRejectedPayment(key, rejectedKey) {
   sessionStorage.removeItem(key);
 }
 
-export function verifiedPaymentBill(receipt, billId, sessionCode, command, expectedAmount) {
-  const { bill, payment } = receipt ?? {};
-  if (bill?.id !== billId || bill.sessionCode !== sessionCode || bill.status !== "PAID"
-      || !timestamp(bill.paidAt) || !amount(bill.totalAmount)
-      || BigInt(bill.totalAmount) !== BigInt(expectedAmount)
-      || ![bill.billCode, bill.tableName, bill.creatorName].every(value => typeof value === "string")
+function validBillSnapshot(bill, billId, sessionCode) {
+  if (!id(bill?.id) || bill.id !== billId || bill.sessionCode !== sessionCode
+      || !["PENDING", "PAID", "VOID"].includes(bill.status)
+      || !timestamp(bill.createdAt) || (bill.status === "PAID"
+        ? !timestamp(bill.paidAt) || Date.parse(bill.paidAt) < Date.parse(bill.createdAt) : bill.paidAt != null)
+      || !amount(bill.totalAmount) || BigInt(bill.totalAmount) === 0n
+      || ![bill.billCode, bill.tableCode, bill.tableName, bill.creatorName].every(value => typeof value === "string")
       || !Array.isArray(bill.items) || !bill.items.length || !bill.items.every(item =>
-        item && id(item.orderItemId) && typeof item.itemName === "string" && amount(item.unitPrice)
+        item && id(item.orderItemId) && typeof item.itemCode === "string" && typeof item.itemName === "string" && amount(item.unitPrice)
         && Number.isSafeInteger(item.quantity) && item.quantity > 0 && amount(item.lineTotal)
         && BigInt(item.unitPrice) * BigInt(item.quantity) === BigInt(item.lineTotal))
-      || bill.items.reduce((total, item) => total + BigInt(item.lineTotal), 0n) !== BigInt(bill.totalAmount)
+      || new Set(bill.items.map(item => item.orderItemId)).size !== bill.items.length) return false;
+  return bill.items.reduce((total, item) => total + BigInt(item.lineTotal), 0n) === BigInt(bill.totalAmount);
+}
+
+function matchesBillSnapshot(bill, previous) {
+  if (!previous) return true;
+  if (BigInt(bill.totalAmount) !== BigInt(previous.totalAmount)
+      || !["billCode", "tableCode", "tableName", "creatorName", "createdAt"].every(field => bill[field] === previous[field])
+      || (bill.status === "PAID" && previous.status === "PAID" && bill.paidAt !== previous.paidAt)
+      || bill.items.length !== previous.items.length) return false;
+  const previousItems = new Map(previous.items.map(item => [item.orderItemId, item]));
+  return bill.items.every(item => {
+    const prior = previousItems.get(item.orderItemId);
+    return prior && item.itemCode === prior.itemCode && item.itemName === prior.itemName
+      && item.quantity === prior.quantity && BigInt(item.unitPrice) === BigInt(prior.unitPrice);
+  });
+}
+
+export function checkedBillSnapshot(bill, billId, sessionCode, previous = null, expectedAmount = null) {
+  if (!validBillSnapshot(bill, billId, sessionCode)
+      || !matchesBillSnapshot(bill, previous)
+      || (expectedAmount != null && BigInt(bill.totalAmount) !== BigInt(expectedAmount))) {
+    throw new Error("Phản hồi hóa đơn không hợp lệ. Vui lòng thử lại.");
+  }
+  return bill;
+}
+
+export function verifiedPaymentBill(receipt, billId, sessionCode, command, expectedAmount, previous) {
+  const { bill, payment } = receipt ?? {};
+  if (!validBillSnapshot(bill, billId, sessionCode) || bill.status !== "PAID"
+      || BigInt(bill.totalAmount) !== BigInt(expectedAmount) || !matchesBillSnapshot(bill, previous)
       || !id(payment?.id) || payment.method !== command.method
       || payment.referenceCode !== normalizePaymentReference(command.method, command.referenceCode)
       || payment.amount !== bill.totalAmount || !timestamp(payment.receivedAt)) {

@@ -5,12 +5,14 @@ const table = (id, name, operationalStatus = "ACTIVE", occupancy = "OCCUPIED") =
 const item = (name, quantity = 1) => ({ id: "1", orderItemId: "1", itemName: name, quantity, unitPrice: "25000", lineTotal: String(25000 * quantity) });
 const services = (id, code, name, quantity = 1, currentBill = null, activeRequests = []) => ({ tableId: id,
   sessionCode: code, items: name ? [item(name, quantity)] : [], totalAmount: name ? String(25000 * quantity) : "0", activeRequests, currentBill });
-const bill = (status = "PENDING") => ({ id: "91", billCode: "HD-91", sessionCode: "SESSION-OLD", tableName: "Bàn snapshot",
-  creatorName: "Quản lý kiểm thử", totalAmount: "91000", status, items: [{ ...item("Món snapshot"), unitPrice: "91000", lineTotal: "91000" }] });
+const bill = (status = "PENDING") => ({ id: "91", billCode: "HD-91", sessionCode: "SESSION-OLD", tableCode: "T01", tableName: "Bàn snapshot",
+  creatorName: "Quản lý kiểm thử", totalAmount: "91000", status, createdAt: "2026-11-10T00:00:00Z",
+  paidAt: status === "PAID" ? "2026-11-10T00:10:00Z" : null,
+  items: [{ ...item("Món snapshot"), itemCode: "CF01", unitPrice: "91000", lineTotal: "91000" }] });
 const receipt = command => {
-  const paidAt = new Date().toISOString();
-  return { bill: { ...bill("PAID"), paidAt }, payment: {
-    id: "1", method: command.method, referenceCode: command.referenceCode, amount: "91000", receivedAt: paidAt,
+  const paidBill = bill("PAID");
+  return { bill: paidBill, payment: {
+    id: "1", method: command.method, referenceCode: command.referenceCode, amount: "91000", receivedAt: paidBill.paidAt,
   } };
 };
 
@@ -378,7 +380,9 @@ test("requires CSRF and durable storage before sending and separates accounts", 
     };
   });
   await setup(page, "ADMIN", async (route, url) => {
-    if (url.pathname.endsWith("/home/account")) {
+    if (url.pathname.endsWith("/auth/me")) {
+      await route.fulfill({ json: { id: accountId, username: `admin-${accountId}`, role: "ADMIN" } });
+    } else if (url.pathname.endsWith("/home/account")) {
       await route.fulfill({ json: { id: accountId, role: "ADMIN", name: "Quản lý" } });
     } else if (url.pathname.endsWith("/1/services")) {
       await route.fulfill({ json: services("1", "SESSION-OLD", "Cà phê", 1, { id: "91", status: "PENDING" }) });
@@ -430,11 +434,12 @@ test("requires CSRF and durable storage before sending and separates accounts", 
 test("a stale table response cannot show a verified payment as pending", async ({ page }) => {
   let paid = false;
   let paymentCount = 0;
+  let detail = bill("PENDING");
   await setup(page, "ADMIN", async (route, url) => {
     if (url.pathname.endsWith("/1/services")) {
       await route.fulfill({ json: services("1", "SESSION-OLD", "Cà phê", 1, { id: "91", status: paid ? "PAID" : "PENDING" }) });
     } else if (url.pathname.endsWith("/bills/91")) {
-      await route.fulfill({ json: bill("PENDING") });
+      await route.fulfill({ json: detail });
     } else if (url.pathname.endsWith("/bills/91/payments")) {
       paymentCount++;
       await route.fulfill({ json: receipt(route.request().postDataJSON()) });
@@ -446,17 +451,40 @@ test("a stale table response cannot show a verified payment as pending", async (
   await page.getByRole("button", { name: /Bàn 01/ }).click();
   const viewBill = page.getByRole("button", { name: "Xem hóa đơn hiện tại" });
   await viewBill.click();
+  await expect(page.getByRole("button", { name: "Xác nhận thu tiền" })).toBeVisible();
+  detail = { id: "91", sessionCode: "SESSION-OLD", status: "PAID" };
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toContainText("Phản hồi hóa đơn không hợp lệ", { timeout: 3000 });
+  await expect(page.getByRole("button", { name: "In hóa đơn" })).toHaveCount(0);
   await page.getByRole("button", { name: "Xác nhận thu tiền" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận", exact: true }).click();
   await expect(page.getByText("Hóa đơn đã thanh toán.")).toBeVisible({ timeout: 3000 });
   await expect(page.getByText("Phiên đã có hóa đơn chờ xử lý.")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Đặt lại bàn" })).toHaveCount(0);
+  const wrongReceipt = receipt({ method: "CASH", referenceCode: null }).bill;
+  wrongReceipt.totalAmount = "1";
+  wrongReceipt.items[0] = { ...wrongReceipt.items[0], unitPrice: "1", lineTotal: "1" };
+  detail = wrongReceipt;
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toContainText("Phản hồi hóa đơn không hợp lệ");
+  const invoice = page.getByRole("region", { name: "Nội dung hóa đơn" });
+  await expect(invoice.locator(".sale-total strong")).toHaveText(/91\.000/);
+  detail = bill("PAID");
+  detail.items[0] = { ...detail.items[0], quantity: 2, unitPrice: "45500" };
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toContainText("Phản hồi hóa đơn không hợp lệ");
+  await expect(invoice.locator("tbody td").first()).toHaveText("1");
+  detail = bill("PENDING");
   await viewBill.click();
   await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Xác nhận thu tiền|Đối soát thu tiền/ })).toHaveCount(0);
   paid = true;
   await page.clock.runFor(8500);
   await expect(page.getByRole("button", { name: "Đặt lại bàn" })).toBeEnabled();
+  detail = bill("PAID");
+  await viewBill.click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
   expect(paymentCount).toBe(1);
 });
 
