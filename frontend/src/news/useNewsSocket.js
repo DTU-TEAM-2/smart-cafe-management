@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 const readyTimeoutMs = 15000;
 const resumeReconnectAfterMs = 60000;
+const minHeartbeatMs = 5000;
+const maxHeartbeatMs = 300000;
+const heartbeatGraceMs = 10000;
 
 export default function useNewsSocket(authorization, account, onUnauthorized) {
   const [revision, setRevision] = useState(0);
@@ -9,12 +12,15 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
   const retry = useRef({ failures: 0, after: 0 });
   useEffect(() => {
     if (account?.role !== "STAFF" || !authorization) return;
-    let socket, timer, readyTimer, stopped = false, awaitingIdentity = false;
-    let readyAt = null;
+    let socket, timer, readyTimer, livenessTimer, stopped = false, awaitingIdentity = false;
+    let lastFrameAt = null;
+    let heartbeatMs = null;
     const report = status => setConnection({ account, authorization, status });
     function retire() {
-      readyAt = null;
+      lastFrameAt = null;
+      heartbeatMs = null;
       clearTimeout(readyTimer);
+      clearTimeout(livenessTimer);
       if (!socket) return;
       socket.onopen = socket.onmessage = socket.onclose = null;
       if (socket.readyState < WebSocket.CLOSING) socket.close();
@@ -46,6 +52,11 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       socket = current;
       const ownsSocket = () => !stopped && socket === current;
       let ready = false;
+      function armLiveness() {
+        clearTimeout(livenessTimer);
+        if (heartbeatMs === null) return;
+        livenessTimer = setTimeout(() => { if (ownsSocket()) disconnected(); }, heartbeatMs * 2 + heartbeatGraceMs);
+      }
       readyTimer = setTimeout(() => { if (ownsSocket()) disconnected(); }, readyTimeoutMs);
       current.onopen = () => {
         if (!ownsSocket()) return;
@@ -55,15 +66,28 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       current.onmessage = event => {
         if (!ownsSocket()) return;
         try {
-          const { type } = JSON.parse(event.data);
+          const frame = JSON.parse(event.data);
+          const type = frame?.type;
           if (type === "READY" && !ready) {
             ready = true;
-            readyAt = performance.now();
+            lastFrameAt = performance.now();
+            heartbeatMs = Number.isSafeInteger(frame.heartbeatIntervalMs)
+              && frame.heartbeatIntervalMs >= minHeartbeatMs
+              && frame.heartbeatIntervalMs <= maxHeartbeatMs
+              ? frame.heartbeatIntervalMs : null;
             clearTimeout(readyTimer);
+            armLiveness();
             retry.current = { failures: 0, after: 0 };
             report("ready");
             setRevision(value => value + 1);
-          } else if (type === "NEWS_CHANGED" && ready) setRevision(value => value + 1);
+          } else if (type === "HEARTBEAT" && ready) {
+            lastFrameAt = performance.now();
+            armLiveness();
+          } else if (type === "NEWS_CHANGED" && ready) {
+            lastFrameAt = performance.now();
+            armLiveness();
+            setRevision(value => value + 1);
+          }
         } catch { /* Unknown server frames carry no UI authority. */ }
       };
       current.onclose = event => { if (ownsSocket()) disconnected(event.code); };
@@ -80,8 +104,9 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       report("offline");
     }
     function onResume() {
-      if (document.visibilityState !== "visible" || !navigator.onLine || readyAt === null ||
-        performance.now() - readyAt < resumeReconnectAfterMs) return;
+      if (document.visibilityState !== "visible" || !navigator.onLine || lastFrameAt === null) return;
+      const staleAfterMs = heartbeatMs !== null ? heartbeatMs + heartbeatGraceMs : resumeReconnectAfterMs;
+      if (performance.now() - lastFrameAt < staleAfterMs) return;
       // The connection can look open after the network path stopped forwarding frames.
       retire();
       report("offline");

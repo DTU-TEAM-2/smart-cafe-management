@@ -1159,3 +1159,293 @@ test("restoring archived news publishes the chosen status with the loaded ETag",
   expect(saved.body.status).toBe("PUBLISHED");
   expect(saved.etag).toBe('"2"');
 });
+
+test("a quiet socket receiving heartbeats stays connected without extra REST reads", async ({ page }) => {
+  await setup(page, "STAFF");
+  await page.clock.install();
+  let connection, sockets = 0, reads = 0, title = fixture.title;
+  await page.route("**/api/v1/news?*", route => {
+    reads++;
+    return route.fulfill({ json: { content: [{ ...fixture, title }], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 } });
+  });
+  await page.routeWebSocket("**/api/v1/news/events", socket => {
+    connection = socket;
+    sockets++;
+    socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
+  });
+  await page.goto("/#news");
+  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  await expect(ready).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const before = reads;
+  for (let tick = 0; tick < 24; tick++) {
+    await page.clock.fastForward(25000);
+    connection.send('{"type":"HEARTBEAT"}');
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.clock.runFor(50);
+  await expect(ready).toBeVisible();
+  expect(reads).toBe(before);
+  expect(sockets).toBe(1);
+
+  title = "Tin mới sau khi nhận heartbeat";
+  connection.send('{"type":"NEWS_CHANGED"}');
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  expect(reads).toBe(before + 1);
+  expect(sockets).toBe(1);
+});
+
+test("a half-open visible socket recovers after missed heartbeats and reloads missed news", async ({ page }) => {
+  await setup(page, "STAFF");
+  await page.clock.install();
+  const sockets = [];
+  let title = fixture.title, accountChecks = 0, revokeSecond = false;
+  await page.route("**/api/v1/home/account", route => {
+    accountChecks++;
+    return route.fulfill(revokeSecond
+      ? { status: 403, json: {} }
+      : { json: { id: "1", name: "Staff fixture", role: "STAFF" } });
+  });
+  await page.route("**/api/v1/news?*", route => route.fulfill({
+    json: { content: [{ ...fixture, title }], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 },
+  }));
+  await page.routeWebSocket("**/api/v1/news/events", socket => {
+    sockets.push(socket);
+    socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
+  });
+  await page.goto("/#news");
+  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  const reconnecting = page.getByText(/Đang kết nối cập nhật tin tức/);
+  await expect(ready).toBeVisible();
+  await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
+
+  // Frames stop arriving while the socket stays OPEN and the tab stays visible.
+  title = "Tin mới khi đường truyền nửa mở";
+  await page.clock.fastForward(59000);
+  await expect(ready).toBeVisible();
+  expect(sockets).toHaveLength(1);
+
+  await page.clock.fastForward(1100);
+  await expect(reconnecting).toBeVisible();
+  await expect(ready).toHaveCount(0);
+
+  await page.clock.fastForward(1100);
+  await expect.poll(() => sockets.length).toBe(2);
+  await expect(ready).toBeVisible();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+
+  // Recovery still respects 1008 policy close and stops when the session is revoked.
+  const checksBefore = accountChecks;
+  revokeSecond = true;
+  sockets[1].close({ code: 1008, reason: "Session revoked" });
+  await expect.poll(() => accountChecks).toBeGreaterThan(checksBefore);
+  await expect(page.getByText("Đăng nhập để xem những tin tức dành cho bạn.")).toBeVisible();
+  await page.clock.fastForward(65000);
+  expect(sockets).toHaveLength(2);
+});
+
+test("two clients (ADMIN and STAFF) synchronize live updates and recover from a dropped path", async ({ browser, baseURL }) => {
+  const posts = [fixture];
+  let nextId = 2;
+  let staffSocket = null;
+  let dropFrames = false;
+
+  const adminContext = await browser.newContext({ baseURL });
+  const staffContext = await browser.newContext({ baseURL });
+  const adminPage = await adminContext.newPage();
+  const staffPage = await staffContext.newPage();
+  try {
+    await setup(adminPage, "ADMIN");
+    await setup(staffPage, "STAFF");
+    await staffPage.clock.install();
+
+    await adminPage.route("**/api/v1/news", async route => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const body = route.request().postDataJSON();
+      const created = {
+        ...fixture,
+        id: String(nextId++),
+        title: body.title,
+        summary: body.summary,
+        body: body.body,
+        slug: body.slug ?? `tin-${nextId}`,
+        status: body.status,
+        audiences: body.audiences,
+        images: [],
+        version: 0,
+      };
+      posts.unshift(created);
+      await route.fulfill({ status: 201, json: created, headers: { ETag: '"0"' } });
+      if (!dropFrames && staffSocket && created.status === "PUBLISHED" && created.audiences.includes("STAFF")) {
+        staffSocket.send('{"type":"NEWS_CHANGED"}');
+      }
+    });
+    await adminPage.route("**/api/v1/news/*", route => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const postId = route.request().url().split("/").pop();
+      const found = posts.find(item => item.id === postId) ?? posts[0];
+      return route.fulfill({ json: found, headers: { ETag: `"${found.version}"` } });
+    });
+
+    await staffPage.route("**/api/v1/news?*", route => {
+      const visible = posts.filter(item => item.status === "PUBLISHED" && item.audiences.includes("STAFF"));
+      return route.fulfill({
+        json: { content: visible, totalElements: visible.length, totalPages: 1, last: true, page: 0, size: 6 },
+      });
+    });
+    await staffPage.routeWebSocket("**/api/v1/news/events", ws => {
+      staffSocket = ws;
+      ws.onMessage(() => ws.send('{"type":"READY","heartbeatIntervalMs":25000}'));
+    });
+
+    await staffPage.goto("/#news");
+    await expect(staffPage.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+    await expect(staffPage.getByRole("heading", { name: fixture.title })).toBeVisible();
+
+    // 1. Live delivery: ADMIN publishes -> STAFF updates immediately.
+    await adminPage.goto("/#news/new");
+    await adminPage.getByLabel("Tiêu đề").fill("Tin đồng bộ tức thời");
+    await adminPage.getByLabel("Nội dung").fill("Nội dung thông báo ca sáng.");
+    await adminPage.getByLabel("Trạng thái", { exact: true }).selectOption("PUBLISHED");
+    await adminPage.getByRole("checkbox", { name: /Nhân viên/ }).check();
+    await adminPage.getByRole("button", { name: "Đăng tin", exact: true }).click();
+    await expect(adminPage).toHaveURL(/#news\/2$/);
+    await expect(staffPage.getByRole("heading", { name: "Tin đồng bộ tức thời" })).toBeVisible();
+
+    // 2. Half-open drop: STAFF misses frames while ADMIN publishes -> STAFF detects missed heartbeat and reconciles.
+    dropFrames = true;
+    await adminPage.goto("/#news/new");
+    await adminPage.getByLabel("Tiêu đề").fill("Tin phục hồi sau rớt gói");
+    await adminPage.getByLabel("Nội dung").fill("Nội dung đồng bộ sau reconnect.");
+    await adminPage.getByLabel("Trạng thái", { exact: true }).selectOption("PUBLISHED");
+    await adminPage.getByRole("checkbox", { name: /Nhân viên/ }).check();
+    await adminPage.getByRole("button", { name: "Đăng tin", exact: true }).click();
+    await expect(adminPage).toHaveURL(/#news\/3$/);
+    await expect(staffPage.getByRole("heading", { name: "Tin phục hồi sau rớt gói" })).toHaveCount(0);
+
+    await staffPage.clock.fastForward(60500);
+    await expect(staffPage.getByText(/Đang kết nối cập nhật tin tức/)).toBeVisible();
+    dropFrames = false;
+    await staffPage.clock.fastForward(1100);
+    await expect(staffPage.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+    await expect(staffPage.getByRole("heading", { name: "Tin phục hồi sau rớt gói" })).toBeVisible();
+  } finally {
+    await adminContext.close();
+    await staffContext.close();
+  }
+});
+
+test("list, detail, archive dialog and editor avoid overflow, overlap and clipping across breakpoints", async ({ page }) => {
+  await setup(page);
+  const longTitle = `Tin-tuc-dai-khong-khoang-trang-${"a".repeat(80)}`;
+  const longSlug = `duong-dan-doi-soat-${"b".repeat(140)}`;
+  const longArticle = {
+    ...fixture,
+    title: longTitle,
+    summary: `Tom-tat-rat-dai-${"c".repeat(120)}`,
+    body: `Noi-dung-rat-dai-${"d".repeat(160)}`,
+  };
+  await page.route("**/api/v1/news?*", route => route.fulfill({
+    json: { content: [longArticle], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 },
+  }));
+  await page.route(`**/api/v1/news/${fixture.id}`, route => route.fulfill({ json: longArticle, headers: { ETag: '"0"' } }));
+
+  const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+  const breakpoints = [320, 390, 619, 620, 621, 768, 899, 900, 901, 1440];
+
+  // 1. Admin list + toolbar + long card title.
+  await page.goto("/#news");
+  await expect(page.getByRole("heading", { name: longTitle })).toBeVisible();
+  for (const width of breakpoints) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `list overflow at ${width}px`).toBe(true);
+    const boxes = await page.evaluate(() => {
+      const rect = selector => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+      };
+      return {
+        status: rect("#news-filter-status"),
+        sort: rect("#news-filter-sort"),
+        refresh: rect(".news-toolbar .news-button"),
+        title: rect("#news-title"),
+        create: rect(".news-heading .news-button"),
+      };
+    });
+    for (const [name, box] of Object.entries(boxes)) {
+      expect(box, `${name} box at ${width}px`).not.toBeNull();
+      expect(box.left, `${name} left at ${width}px`).toBeGreaterThanOrEqual(-1);
+      expect(box.right, `${name} right at ${width}px`).toBeLessThanOrEqual(width + 1);
+    }
+    expect(boxes.status.width, `status select width at ${width}px`).toBeGreaterThanOrEqual(100);
+    expect(boxes.sort.width, `sort select width at ${width}px`).toBeGreaterThanOrEqual(100);
+    expect(overlaps(boxes.status, boxes.sort), `status/sort overlap at ${width}px`).toBe(false);
+    expect(overlaps(boxes.sort, boxes.refresh), `sort/refresh overlap at ${width}px`).toBe(false);
+    expect(overlaps(boxes.title, boxes.create), `title/create overlap at ${width}px`).toBe(false);
+  }
+
+  // 2. Detail + archive dialog geometry & Escape focus return.
+  await page.goto(`/#news/${fixture.id}`);
+  await expect(page.getByRole("heading", { name: longTitle })).toBeVisible();
+  for (const width of [320, 619, 620, 621, 899, 900, 901, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `detail overflow at ${width}px`).toBe(true);
+    const archiveButton = page.getByRole("button", { name: "Lưu trữ tin", exact: true });
+    await archiveButton.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const dialogMetrics = await dialog.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      const buttons = [...el.querySelectorAll("button")].map(btn => btn.getBoundingClientRect());
+      return {
+        left: box.left, right: box.right,
+        first: { left: buttons[0].left, right: buttons[0].right, top: buttons[0].top, bottom: buttons[0].bottom },
+        second: { left: buttons[1].left, right: buttons[1].right, top: buttons[1].top, bottom: buttons[1].bottom },
+      };
+    });
+    expect(dialogMetrics.left, `dialog left at ${width}px`).toBeGreaterThanOrEqual(0);
+    expect(dialogMetrics.right, `dialog right at ${width}px`).toBeLessThanOrEqual(width + 1);
+    expect(overlaps(dialogMetrics.first, dialogMetrics.second), `dialog buttons overlap at ${width}px`).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await expect(archiveButton).toBeFocused();
+  }
+
+  // 3. Editor layout + slug aria-invalid + long recovery slug wrapping.
+  await page.goto("/#news/new");
+  const slugInput = page.getByLabel("Đường dẫn riêng", { exact: true });
+  await page.getByLabel("Tiêu đề").fill("Tiêu đề hợp lệ");
+  await page.getByLabel("Nội dung").fill("Nội dung hợp lệ");
+  await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
+  await slugInput.fill("Khong hop le!");
+  await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
+  await expect(slugInput).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#news-slug-help")).toContainText("Đường dẫn chỉ gồm chữ thường");
+  await slugInput.fill("hop-le-123");
+  await expect(slugInput).toHaveAttribute("aria-invalid", "false");
+
+  for (const width of breakpoints) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `editor overflow at ${width}px`).toBe(true);
+    const grid = await page.evaluate(() => {
+      const main = document.querySelector(".news-editor-main").getBoundingClientRect();
+      const side = document.querySelector(".news-editor-sidebar").getBoundingClientRect();
+      return {
+        main: { left: main.left, right: main.right, top: main.top, bottom: main.bottom },
+        side: { left: side.left, right: side.right, top: side.top, bottom: side.bottom },
+      };
+    });
+    expect(overlaps(grid.main, grid.side), `editor main/sidebar overlap at ${width}px`).toBe(false);
+    if (width <= 620) expect(grid.side.top, `editor stacked at ${width}px`).toBeGreaterThanOrEqual(grid.main.bottom - 1);
+    else expect(grid.side.left, `editor side-by-side at ${width}px`).toBeGreaterThanOrEqual(grid.main.right - 1);
+  }
+
+  // Long unbroken pending slug in recovery alert does not overflow 320px.
+  await page.evaluate(slug => sessionStorage.setItem("lecker_news_pending:1", JSON.stringify({ slug, body: null })), longSlug);
+  await page.reload();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect(page.getByText(longSlug)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "recovery slug overflow at 320px").toBe(true);
+});

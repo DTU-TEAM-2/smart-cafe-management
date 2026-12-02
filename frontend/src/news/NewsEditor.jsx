@@ -94,15 +94,22 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
       if (operation.current === signal) operation.current = null;
     }
   }, [id, request]);
+  const initialLoaded = useRef(false);
   useEffect(() => {
     const abort = new AbortController();
     controller.current = abort;
-    if (id) void loadPost(abort.signal);
+    initialLoaded.current = false;
     return () => {
       abort.abort();
       if (operation.current === abort.signal) operation.current = null;
     };
   }, [id, loadPost]);
+  useEffect(() => {
+    if (id && !paused && !initialLoaded.current && controller.current && !controller.current.signal.aborted) {
+      initialLoaded.current = true;
+      void loadPost(controller.current.signal);
+    }
+  }, [id, paused, loadPost]);
   useEffect(() => {
     blocked.current = dirty || busy || uploading;
     const guard = () => !blocked.current || window.confirm("Bạn có thay đổi chưa lưu. Rời khỏi trang và bỏ các thay đổi này?");
@@ -181,17 +188,16 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     const title = stripJavaText(draft.title);
     const summary = stripJavaText(draft.summary);
     const content = stripJavaText(draft.body);
+    const slug = stripJavaText(draft.slug).toLowerCase();
     const errors = {};
     if (!title || length(title) > 200) errors.title = "Nhập tiêu đề từ 1 đến 200 ký tự.";
     if (length(summary) > 500) errors.summary = "Tóm tắt tối đa 500 ký tự.";
     if (!content) errors.body = "Nhập nội dung bài viết.";
     if (!draft.audiences.length) errors.audiences = "Chọn ít nhất một nhóm người nhận.";
-    if (Object.keys(errors).length) { setInvalid(errors); showError("Vui lòng kiểm tra các trường được đánh dấu."); return; }
-    const slug = stripJavaText(draft.slug).toLowerCase();
     if (slug && (slug.length > 180 || !slugPattern.test(slug))) {
-      showError("Đường dẫn chỉ gồm chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự.");
-      return;
+      errors.slug = "Đường dẫn chỉ gồm chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự.";
     }
+    if (Object.keys(errors).length) { setInvalid(errors); showError("Vui lòng kiểm tra các trường được đánh dấu."); return; }
     const creationSlug = id ? null : slug || autoSlug(title);
     const body = { title, summary: summary || null, body: content,
       slug: creationSlug || slug || null, status: draft.status, audiences: draft.audiences,
@@ -322,9 +328,11 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     {pending && !busy && <div className="news-error">
       <p role="status">Chưa xác nhận được kết quả lần lưu trước. Kiểm tra bài có đường dẫn <strong>{pending.slug}</strong>.</p>
       {pending.body != null && !recoveryBody && <p>Không thể hiển thị nội dung đối soát. Bạn vẫn có thể tải bản sao JSON.</p>}
-      <button type="button" className="news-button" onClick={resolvePending}>Kiểm tra bài đã lưu</button>
-      <button type="button" className="news-button subtle" onClick={() => downloadRecovery(pending)}>Tải bản sao JSON</button>
-      <button type="button" className="news-button subtle" onClick={discardRecovery}>Bỏ đối soát và soạn bài khác</button>
+      <div className="news-actions">
+        <button type="button" className="news-button" onClick={resolvePending}>Kiểm tra bài đã lưu</button>
+        <button type="button" className="news-button subtle" onClick={() => downloadRecovery(pending)}>Tải bản sao JSON</button>
+        <button type="button" className="news-button subtle" onClick={discardRecovery}>Bỏ đối soát và soạn bài khác</button>
+      </div>
       {found && <p>Tìm thấy “{found.title}”. <button type="button" className="news-button" onClick={() => {
         if (window.confirm("Xác nhận bài tìm thấy là bài cần khôi phục và mở bài đó?")) {
           clearPending();
@@ -333,16 +341,18 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
       }}>Mở bài tìm thấy</button></p>}
     </div>}
     {editUncertain && <div className="news-error">
-      <button type="button" className="news-button" disabled={fieldsLocked || uploading} onClick={checkEdit}>Kiểm tra phiên bản máy chủ</button>{" "}
-      <button type="button" className="news-button subtle" onClick={() => downloadRecovery({
-        formatVersion: 1, operation: "UPDATE", postId: id, baseEtag: etag,
-        expected: { ...editUncertain, snapshot: JSON.parse(editUncertain.snapshot) }, currentDraft: draft,
-      })}>Tải bản sao JSON</button>{" "}
-      <button type="button" className="news-button subtle" disabled={fieldsLocked || uploading} onClick={() => reloadPost(true)}>Tải bản mới</button>{" "}
-      <a href={`#news/${id}`}>Mở bài hiện tại</a>
+      <div className="news-actions">
+        <button type="button" className="news-button" disabled={fieldsLocked || uploading} onClick={checkEdit}>Kiểm tra phiên bản máy chủ</button>
+        <button type="button" className="news-button subtle" onClick={() => downloadRecovery({
+          formatVersion: 1, operation: "UPDATE", postId: id, baseEtag: etag,
+          expected: { ...editUncertain, snapshot: JSON.parse(editUncertain.snapshot) }, currentDraft: draft,
+        })}>Tải bản sao JSON</button>
+        <button type="button" className="news-button subtle" disabled={fieldsLocked || uploading} onClick={() => reloadPost(true)}>Tải bản mới</button>
+        <a className="news-text-link" href={`#news/${id}`}>Mở bài hiện tại</a>
+      </div>
     </div>}
     {state === "loading" && <p role="status">Đang tải nội dung biên tập…</p>}
-    {state === "error" && !conflict && !editUncertain && <button className="news-button" onClick={() => reloadPost(dirty)}>Thử lại</button>}
+    {state === "error" && !conflict && !editUncertain && <button type="button" className="news-button" onClick={() => reloadPost(dirty)}>Thử lại</button>}
     {(state === "ready" || etag) && <form onSubmit={submit} noValidate aria-busy={busy || uploading || state === "loading"}>
         <div className="news-editor-grid"><div className="news-editor-main"><section className="news-form-panel"><h2>Nội dung bài viết</h2>
           <label htmlFor="news-title-input">Tiêu đề <span aria-hidden="true">*</span></label>
@@ -373,8 +383,8 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
             {[["STAFF", "Nhân viên", "Thông tin nội bộ của quán"], ["CUSTOMER", "Khách hàng", "Câu chuyện dành cho khách"]].map(([value, label, hint]) => <label className="news-audience-option" key={value}>
               <input type="checkbox" checked={shownDraft.audiences.includes(value)} onChange={e => field("audiences", e.target.checked ? [...draft.audiences, value] : draft.audiences.filter(a => a !== value))} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
           </fieldset><p id="news-audience-help" className={invalid.audiences ? "news-field-error" : "news-field-help"}>{invalid.audiences || "Chọn một hoặc cả hai nhóm."}</p>
-          <label htmlFor="news-slug">Đường dẫn riêng</label><input id="news-slug" disabled={fieldsLocked} value={shownDraft.slug} onChange={e => field("slug", e.target.value)} aria-describedby="news-slug-help" placeholder="Tự tạo từ tiêu đề" />
-          <p className="news-field-help" id="news-slug-help">Tùy chọn. Chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự sau chuẩn hóa.</p>
+          <label htmlFor="news-slug">Đường dẫn riêng</label><input id="news-slug" disabled={fieldsLocked} value={shownDraft.slug} aria-invalid={!!invalid.slug} onChange={e => field("slug", e.target.value)} aria-describedby="news-slug-help" placeholder="Tự tạo từ tiêu đề" />
+          <p className={invalid.slug ? "news-field-error" : "news-field-help"} id="news-slug-help">{invalid.slug || "Tùy chọn. Chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự sau chuẩn hóa."}</p>
           <button type="submit" className="news-button primary news-save" disabled={saveDisabled} aria-describedby={saveDisabled ? "news-save-help" : undefined}>{busy ? "Đang lưu…" : id ? "Lưu thay đổi" : shownDraft.status === "PUBLISHED" ? "Đăng tin" : "Lưu bản nháp"}<span aria-hidden="true">↗</span></button>
           {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra kết quả lần lưu trước." : editUncertain ? "Cần đối chiếu phiên bản trên máy chủ." : conflict ? "Cần tải bản mới trước khi lưu tiếp." : uploading ? "Đang tải ảnh lên." : "Đang lưu tin tức."}</p>}
           <a className="news-cancel" href={id ? `#news/${id}` : "#news"}>Hủy và quay lại</a>

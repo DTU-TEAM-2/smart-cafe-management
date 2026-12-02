@@ -79,7 +79,9 @@ Upload tạo media độc lập để form dùng khi lưu bài. Hủy form có t
 
 Bộ lọc bearer dùng chung khớp cả collection path và subpath của các nhóm API được bảo vệ, gồm `/api/v1/staff`, `/api/v1/bills`, `/api/v1/statistics/revenue`. Quyền truy cập từng endpoint do SecurityFilterChain và module sở hữu xác định. Public highlights/menu khách/QR/login và handshake `/api/v1/news/events` đi theo contract riêng; handshake xác minh bearer ở frame đầu.
 
-WebSocket native /api/v1/news/events, cùng origin. HTTP upgrade được allowlist riêng; chưa cấp quyền nhận dữ liệu. Frame text đầu trong 10 giây là Bearer <token>. Server kiểm chữ ký/expiry và DB role STAFF, ACTIVE, auth_version khớp token rồi trả {"type":"READY"}. CUSTOMER và ADMIN bị đóng 1008; quyền quản lý REST của ADMIN không bị ảnh hưởng. Không có token trong URL/cookie.
+WebSocket native /api/v1/news/events, cùng origin. HTTP upgrade được allowlist riêng; chưa cấp quyền nhận dữ liệu. Frame text đầu trong 10 giây là Bearer <token>. Server kiểm chữ ký/expiry và DB role STAFF, ACTIVE, auth_version khớp token rồi trả {"type":"READY","heartbeatIntervalMs":25000} (hoặc {"type":"READY"} nếu tắt heartbeat bằng cấu hình 0). CUSTOMER và ADMIN bị đóng 1008; quyền quản lý REST của ADMIN không bị ảnh hưởng. Không có token trong URL/cookie.
+
+Sau khi xác thực, tác vụ tái kiểm quyền STAFF định kỳ (mỗi 5 giây) đồng thời gửi {"type":"HEARTBEAT"} qua delivery executor khi kết nối rảnh quá `smartcafe.news.socket.heartbeat-interval-ms` (mặc định 25000 ms, hợp lệ 0 hoặc 5000–300000 ms). `HEARTBEAT` không chứa dữ liệu bài viết, luôn tái kiểm quyền STAFF trước khi gửi và đóng kết nối lỗi để giải phóng slot. Client dùng `heartbeatIntervalMs` để phát hiện đường truyền nửa mở trong tab đang hiển thị mà không ngắt kết nối chỉ vì không có `NEWS_CHANGED`.
 
 Sau transaction commit, chỉ khi thay đổi ảnh hưởng danh sách STAFF (bài PUBLISHED có audience_staff=1 ở trước hoặc sau thay đổi), server gửi {"type":"NEWS_CHANGED"}. Không gửi ID, title, body hoặc nhóm nhận tin trong payload socket. Nháp, thay đổi bài chỉ dành CUSTOMER và rollback không gây thông báo. Khi bài bỏ nhóm STAFF, chuyển nháp hoặc ARCHIVED, STAFF được báo để reload và bỏ bài khỏi danh sách.
 
@@ -132,6 +134,7 @@ WebSocket giữ chỗ nguyên tử **trước HTTP upgrade**, tính cả upgrade
 | smartcafe.news.socket.max-pending | 64 | Upgrade/socket chưa xác thực, không vượt tổng |
 | smartcafe.news.socket.max-per-source | 16 | Theo IP peer thực tế, gồm cả chưa xác thực, không vượt tổng |
 | smartcafe.news.socket.max-per-account | 4 | STAFF cùng username chuẩn từ DB; không vượt tổng |
+| smartcafe.news.socket.heartbeat-interval-ms | 25000 | Chu kỳ gửi khung `HEARTBEAT` khi kênh rảnh; 0 (tắt) hoặc 5000–300000 ms |
 
 Đây là cấu hình vận hành, không phải enum/schema hoặc yêu cầu nghiệp vụ mới. Cấp qua cấu hình Spring ngoài repo/JVM system properties theo môi trường, không đặt secret vào Git. Cấu hình không hợp lệ làm startup thất bại thay vì tắt bảo vệ. Chạm quota trước upgrade trả HTTP 429 + Retry-After: 10; chạm quota tài khoản sau bearer đóng 1013. Pending có deadline 10 giây và được quét mỗi giây; bearer đến muộn bị từ chối trước truy vấn DB. HTTP lỗi/transport lỗi/đóng socket/shutdown giải phóng chỗ; chưa hoàn tất upgrade cũng hết hạn. Tái kiểm quyền STAFF vẫn mỗi 5 giây, chỉ áp dụng các kết nối đã được nhận trong budget.
 

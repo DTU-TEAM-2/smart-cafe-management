@@ -116,8 +116,10 @@ function NewsList({ request, authorization, role, revision, connection }) {
     <div aria-busy={view.state === "loading"}>
       {view.state === "loading" ? <div className="news-empty" role="status">Đang tải tin tức…</div>
         : view.state === "error" ? <div className="news-empty" role="alert"><h2>Chưa tải được tin tức</h2><p>{view.error}</p>
-          <button className="news-button" onClick={() => setAttempt(v => v + 1)}>Thử lại</button>
-          {page > 0 && <button className="news-button" onClick={() => { setPage(0); heading.current?.focus(); }}>Về trang đầu</button>}
+          <div className="news-actions">
+            <button type="button" className="news-button" onClick={() => setAttempt(v => v + 1)}>Thử lại</button>
+            {page > 0 && <button type="button" className="news-button" onClick={() => { setPage(0); heading.current?.focus(); }}>Về trang đầu</button>}
+          </div>
         </div>
           : !view.data.content.length ? <div className="news-empty">
             <span className="news-empty-mark" aria-hidden="true">≡</span>
@@ -135,8 +137,8 @@ function NewsList({ request, authorization, role, revision, connection }) {
                   <div className="news-card-bottom">{admin ? <span>{post.audiences.map(a => audienceNames[a]).join(" · ") || "Chưa chọn người nhận"}</span> : <span>{post.authorName}</span>}
                     <a href={admin ? `#news/${post.id}/edit` : `#news/${post.id}`} className="news-text-link" aria-label={`${admin ? "Chỉnh sửa" : "Đọc tin"}: ${post.title}`}>{admin ? "Chỉnh sửa" : "Đọc câu chuyện"} <span aria-hidden="true">↗</span></a></div>
                 </div></li>)}</ul>
-              {view.data.totalPages > 1 && <nav className="news-pagination" aria-label="Phân trang tin tức"><button className="news-button" disabled={page === 0} onClick={() => { setPage(v => v - 1); heading.current?.focus(); }}>← Trang trước</button>
-                <span>Trang {page + 1} / {view.data.totalPages}</span><button className="news-button" disabled={view.data.last} onClick={() => { setPage(v => v + 1); heading.current?.focus(); }}>Trang sau →</button></nav>}</>}
+              {view.data.totalPages > 1 && <nav className="news-pagination" aria-label="Phân trang tin tức"><button type="button" className="news-button" disabled={page === 0} onClick={() => { setPage(v => v - 1); heading.current?.focus(); }}>← Trang trước</button>
+                <span>Trang {page + 1} / {view.data.totalPages}</span><button type="button" className="news-button" disabled={view.data.last} onClick={() => { setPage(v => v + 1); heading.current?.focus(); }}>Trang sau →</button></nav>}</>}
     </div>
   </section>;
 }
@@ -187,11 +189,11 @@ function NewsDetail({ id, request, authorization, role, revision }) {
     }
   }
   if (view.state !== "ready") return <section className="news-page news-empty"><a className="news-text-link" href="#news">← Danh sách tin tức</a>
-    {view.state === "loading" ? <p role="status">Đang tải bài viết…</p> : <div role="alert"><h1>Chưa mở được bài viết</h1><p>{view.error}</p><button className="news-button" onClick={() => setAttempt(v => v + 1)}>Thử lại</button></div>}</section>;
+    {view.state === "loading" ? <p role="status">Đang tải bài viết…</p> : <div role="alert"><h1>Chưa mở được bài viết</h1><p>{view.error}</p><button type="button" className="news-button" onClick={() => setAttempt(v => v + 1)}>Thử lại</button></div>}</section>;
   const post = view.data;
   return <article className="news-page news-detail"><div className="news-detail-bar"><a className="news-text-link" href="#news">← Danh sách tin tức</a>
-    {admin && <div className="news-actions"><a className="news-button" href={`#news/${id}/edit`}>Chỉnh sửa</a>{post.status !== "ARCHIVED" && <button disabled={archiveNeedsReload} className="news-button danger" onClick={() => dialog.current.showModal()}>Lưu trữ tin</button>}</div>}</div>
-    {error && <div className="news-error" role="alert"><p>{error}</p><button className="news-button" onClick={() => { setAttempt(v => v + 1); setError(""); }}>Tải bản mới</button></div>}
+    {admin && <div className="news-actions"><a className="news-button" href={`#news/${id}/edit`}>Chỉnh sửa</a>{post.status !== "ARCHIVED" && <button type="button" disabled={archiveNeedsReload} className="news-button danger" onClick={() => dialog.current.showModal()}>Lưu trữ tin</button>}</div>}</div>
+    {error && <div className="news-error" role="alert"><p>{error}</p><div className="news-actions"><button type="button" className="news-button" onClick={() => { setAttempt(v => v + 1); setError(""); }}>Tải bản mới</button></div></div>}
     <header className="news-article-header">{admin && <p className={`news-badge ${post.status.toLowerCase()}`}>{statusNames[post.status]}</p>}
       <h1>{post.title}</h1>{post.summary && <p className="news-article-summary">{post.summary}</p>}
       <div className="news-article-byline"><span>{post.authorName}</span><span aria-hidden="true">·</span><time dateTime={post.publishedAt || post.createdAt}>{newsDate(post.publishedAt || post.createdAt)}</time></div>
@@ -207,7 +209,7 @@ function NewsDetail({ id, request, authorization, role, revision }) {
       else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
     }}>
       <h2 id="archive-title">Lưu trữ tin tức?</h2><p>“{post.title}” sẽ được ẩn với người đọc. Bạn có thể khôi phục bằng cách chỉnh sửa tin đã lưu trữ.</p>
-      <div className="news-actions"><button autoFocus className="news-button" disabled={busy} onClick={() => dialog.current.close()}>Giữ lại</button><button className="news-button danger" disabled={busy} onClick={archive}>{busy ? "Đang lưu trữ…" : "Xác nhận lưu trữ"}</button></div>
+      <div className="news-actions"><button type="button" autoFocus className="news-button" disabled={busy} onClick={() => dialog.current.close()}>Giữ lại</button><button type="button" className="news-button danger" disabled={busy} onClick={archive}>{busy ? "Đang lưu trữ…" : "Xác nhận lưu trữ"}</button></div>
     </dialog>
   </article>;
 }

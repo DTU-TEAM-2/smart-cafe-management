@@ -1,31 +1,33 @@
-# Minh chứng Round 4 của PR #34
+# Minh chứng kiểm thử và giao diện của PR #34
 
-Frontend `bugfix/cf-22_news-reliability`. Mốc trước Round 4 là `64edf6b`, base `develop@be2306d`.
+Nhánh `bugfix/cf-22_news-reliability`, đã đồng bộ chính thức với `develop@6e1ac52` (bao gồm PR #33 và PR #35 đã merge).
 
 ## Giao diện
 
 | Màn hình | Điều được kiểm tra |
 | --- | --- |
-| [Bảng tin desktop](01-bang-tin-desktop.jpg) | Banner, danh sách thật từ REST, sắp xếp và ảnh giữ chỗ của bài chưa có ảnh. |
-| [Chi tiết bài trên mobile](02-chi-tiet-mobile.jpg) | Nội dung bài dành cho khách hàng và bố cục hẹp. |
-| [Trình soạn desktop](03-trinh-soan-desktop.jpg) | ADMIN đọc bài có sẵn, thấy nội dung, trạng thái, nhóm nhận tin và khu vực ảnh. |
+| [Bảng tin desktop](01-bang-tin-desktop.jpg) | Banner, danh sách thật từ REST, sắp xếp, ảnh giữ chỗ của bài chưa có ảnh và header/footer chính thức trên `develop`. |
+| [Chi tiết bài trên mobile](02-chi-tiet-mobile.jpg) | Nội dung bài dành cho khách hàng và bố cục hẹp 390px với footer chính thức trên `develop`. |
+| [Trình soạn desktop](03-trinh-soan-desktop.jpg) | ADMIN đọc bài có sẵn, thấy nội dung, trạng thái, nhóm nhận tin, đường dẫn riêng và khu vực ảnh. |
 
-Các ảnh được chụp trên Chromium từ bản ghép thử cục bộ của #34 và #33, với header và footer mới của #33. Màn hình Tin tức đọc từ Spring Boot và MySQL 8.0 trong schema riêng có hậu tố `_test`. Tài khoản và hai bài viết là dữ liệu tổng hợp. Ảnh giữ chỗ minh họa bài chưa có ảnh đại diện.
+Các ảnh được chụp độc lập trên Chromium từ chính HEAD của PR #34 sau khi đồng bộ `develop@6e1ac52` (không dùng bản ghép thử từ PR mở). Màn hình Tin tức đọc từ Spring Boot và MySQL 8.0.44 trong schema cô lập có hậu tố `_test`. Tài khoản và hai bài viết là dữ liệu tổng hợp. Ảnh giữ chỗ minh họa bài chưa có ảnh đại diện.
 
-## Kiểm thử Round 4
+## Khắc phục các điểm review (34-F01 đến 34-F04)
 
-**34-F01 · WebSocket sau READY.** Test mới giữ tab mở và mô phỏng 10 phút không nhận frame, trong khi dữ liệu REST đã thay đổi. Client giữ một socket và cập nhật đúng một lần khi nhận `NEWS_CHANGED`. Các ca mất mạng, tab quay lại, chưa nhận READY, kết nối thất bại và close 1008 tiếp tục chạy. [Kiểm thử Tin tức](../../../../frontend/tests/news.spec.js).
-
-Bộ quét backend kiểm tra lại quyền STAFF mỗi 5 giây. Ping/pong ở tầng giao thức không xuất hiện trong API JavaScript. Cấu hình timeout của reverse proxy triển khai và SLA phát hiện kết nối treo vẫn chưa được xác minh. Round 4 bổ sung test và giữ giao thức hiện tại. [WHATWG WebSockets](https://websockets.spec.whatwg.org/#ping-and-pong-frames).
+- **34-F01 · WebSocket heartbeat & phát hiện đường truyền nửa mở sau READY.** `NewsSocket` thông báo `heartbeatIntervalMs` (mặc định 25000 ms, cấu hình `smartcafe.news.socket.heartbeat-interval-ms`, hợp lệ `0` hoặc `5000..300000`) trong khung `READY` và gửi `{"type":"HEARTBEAT"}` qua `delivery` executor khi kênh rảnh (luôn tái kiểm quyền `STAFF` trước khi gửi, đóng kết nối lỗi để giải phóng slot). `useNewsSocket` giữ nguyên 1 socket và không tải lại REST khi nhận `HEARTBEAT` định kỳ; khi đường truyền nửa mở ngừng chuyển khung quá `2 * heartbeatIntervalMs + 10s` trên tab đang hiển thị, client chuyển khỏi trạng thái sẵn sàng, kết nối lại theo backoff (giữ nguyên xác minh 1008) và tải lại REST khi nhận `READY` mới.
+- **34-F02 · Minh chứng UI độc lập.** Cả 3 ảnh ở trên được chụp trực tiếp từ PR #34 sau khi đồng bộ `develop@6e1ac52`.
+- **34-F03 · Kiểm thử responsive và trường hợp biên.** Bổ sung kiểm tra overflow, overlap, clipping, toolbar đọc được, hộp thoại lưu trữ (Escape trả focus), tiêu đề/slug dài và `aria-invalid` cho trường đường dẫn riêng tại đủ các mốc `320, 390, 619, 620, 621, 768, 899, 900, 901, 1440`px.
+- **34-F04 · Đồng bộ `develop` (PR #33 + #35).** Giữ trọn cơ chế tạm ẩn `NewsEditor` theo phiên, chặn request khi phiên chưa xác minh, giữ nháp qua recheck, kiểm tra audience/phân trang/ETag/operation lock và hành vi footer/login mới.
 
 ## Kết quả chạy local
 
 | Lệnh | Môi trường | Kết quả |
 | --- | --- | --- |
-| `npm run lint` và `npm run build` | Node 22.19, Vite production | Đạt. |
-| `npm run test:unit` | Node 22.19 | 23 đạt. |
-| `npx playwright test news.spec.js login.spec.js` | Chromium desktop và mobile giả lập | 114 đạt, 0 lỗi. |
-| `mvnw.cmd -B -ntp "-Dtest=**/news/*Test.java" verify` | Java 21, MySQL 8.0 riêng, UTC | 89 đạt, 0 lỗi, 0 skip. |
-| Kiểm tra UI trên bản ghép thử với API và DB thực | Hai tài khoản tổng hợp CUSTOMER và ADMIN trong schema riêng | Mở bảng tin, chi tiết và trình soạn thành công. Cả ba màn hình đều hiển thị footer mới với mục Ghé LECKER và hai ảnh. |
+| `node scripts/skills.mjs check <develop-sha>`, `skills.test.mjs`, `git-flow.test.mjs`, `git diff --check` | Node 22.19 | Đạt (17 skills, 16 routes, 169 file inherited OK; 9 + 8 test đạt). |
+| `npm run lint`, `npm run test:unit`, `npm run build` | Node 22.19, Vite production | 0 cảnh báo/lỗi lint, 36/36 unit đạt, build thành công. |
+| `npx playwright test tests/news.spec.js tests/login.spec.js tests/home-news-shell.spec.js` | Chromium desktop & mobile | 146/146 đạt, 0 lỗi (gồm heartbeat 10 phút, half-open recovery, 2 máy khách ADMIN/STAFF và 10 mốc breakpoint). |
+| `npx playwright test tests/header.spec.js tests/home.spec.js tests/menu.spec.js tests/menu-admin.spec.js tests/menu-regression.spec.js` | Chromium desktop & mobile | 149 đạt, 5 skip desktop-only ở mobile, 0 lỗi. |
+| `mvnw.cmd -o -B -ntp "-Dtest=**/news/*Test.java" verify` | Java 21, MySQL 8.0.44 cô lập (`*_test`, UTC) | 91/91 đạt, 0 lỗi, 0 skip (gồm 14 `NewsSocketBudgetTest` và 24 `NewsReviewMySqlTest`). |
+| Smoke 2 máy khách live (Chromium ADMIN + STAFF + Vite preview + Spring Boot + MySQL 8.0.44 `*_test`) | `heartbeat-interval-ms=5000` | STAFF nhận `READY` kèm `heartbeatIntervalMs`, nhận `HEARTBEAT` thực từ server trên 1 socket, sau đó ADMIN đăng tin và STAFF nhận `NEWS_CHANGED` tự cập nhật bài mới không cần tải lại thủ công. |
 
-CI của bản cập nhật được ghi trực tiếp trên [trang kiểm tra PR #34](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/34/checks).
+Ghi chú giới hạn môi trường: cấu hình timeout của reverse proxy triển khai thực tế vẫn cần đối chiếu theo môi trường hạ tầng khi rollout. CI của bản cập nhật được ghi trực tiếp trên [trang kiểm tra PR #34](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/34/checks).

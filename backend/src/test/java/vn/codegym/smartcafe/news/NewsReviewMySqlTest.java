@@ -433,8 +433,8 @@ class NewsReviewMySqlTest {
                 String token = bearer(902, "review-staff");
                 ws1.sendText(token, true).get(5, TimeUnit.SECONDS);
                 ws2.sendText(token, true).get(5, TimeUnit.SECONDS);
-                assertThat(first.messages.poll(5, TimeUnit.SECONDS)).contains("READY");
-                assertThat(second.messages.poll(5, TimeUnit.SECONDS)).contains("READY");
+                assertThat(first.messages.poll(5, TimeUnit.SECONDS)).isEqualTo("{\"type\":\"READY\",\"heartbeatIntervalMs\":25000}");
+                assertThat(second.messages.poll(5, TimeUnit.SECONDS)).isEqualTo("{\"type\":\"READY\",\"heartbeatIntervalMs\":25000}");
 
                 // Fail after the event is registered and after the writes, before transaction commit.
                 doThrow(new org.springframework.dao.DataAccessResourceFailureException("private details"))
@@ -521,6 +521,15 @@ class NewsReviewMySqlTest {
                     .header("Origin", "https://untrusted.example.invalid")
                     .buildAsync(URI.create("ws://127.0.0.1:" + port + "/api/v1/news/events"), new SocketClient())
                     .get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(java.net.http.WebSocketHandshakeException.class);
+            var extraFrameListener = new SocketClient();
+            var extraFrameSocket = connect(http, extraFrameListener);
+            try {
+                extraFrameSocket.sendText(bearer(902, "review-staff"), true).get(5, TimeUnit.SECONDS);
+                assertThat(extraFrameListener.messages.poll(5, TimeUnit.SECONDS))
+                        .isEqualTo("{\"type\":\"READY\",\"heartbeatIntervalMs\":25000}");
+                extraFrameSocket.sendText("{\"type\":\"PING\"}", true).get(5, TimeUnit.SECONDS);
+                assertThat(extraFrameListener.closed.get(5, TimeUnit.SECONDS)).isEqualTo(1008);
+            } finally { extraFrameSocket.abort(); }
         }
     }
 

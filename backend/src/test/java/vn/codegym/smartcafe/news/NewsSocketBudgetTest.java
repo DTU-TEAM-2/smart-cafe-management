@@ -186,6 +186,68 @@ class NewsSocketBudgetTest {
         assertThat(connections()).isZero();
         assertThatIllegalArgumentException().isThrownBy(() -> new NewsSocket(authenticator, meters, clock, 0, 1, 1, 1));
         assertThatIllegalArgumentException().isThrownBy(() -> new NewsSocket(authenticator, meters, clock, 4, 5, 1, 1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new NewsSocket(authenticator, meters, clock, 4, 4, 4, 4, -1));
+        assertThatIllegalArgumentException().isThrownBy(() -> new NewsSocket(authenticator, meters, clock, 4, 4, 4, 4, 4999));
+        assertThatIllegalArgumentException().isThrownBy(() -> new NewsSocket(authenticator, meters, clock, 4, 4, 4, 4, 300001));
+    }
+
+    @Test
+    void heartbeatAnnouncesIntervalSendsWhenIdleResetsOnChangeAndReclaimsDeadSocket() throws Exception {
+        var session = establish(admit(source(1)));
+        socket.handleMessage(session, new TextMessage("Bearer staff"));
+        verify(session).sendMessage(new TextMessage("{\"type\":\"READY\",\"heartbeatIntervalMs\":25000}"));
+        clearInvocations(session);
+
+        clock.advance(Duration.ofSeconds(20));
+        socket.revalidateClients();
+        verify(session, after(150).never()).sendMessage(any());
+
+        clock.advance(Duration.ofSeconds(5));
+        socket.revalidateClients();
+        verify(session, timeout(2000)).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
+        clearInvocations(session);
+
+        // A NEWS_CHANGED delivery refreshes activity so an extra heartbeat is not sent prematurely.
+        clock.advance(Duration.ofSeconds(15));
+        socket.changed(new NewsChanged("1", "UPDATED", 1, true));
+        verify(session, timeout(2000)).sendMessage(new TextMessage("{\"type\":\"NEWS_CHANGED\"}"));
+        clearInvocations(session);
+
+        clock.advance(Duration.ofSeconds(15));
+        socket.revalidateClients();
+        verify(session, after(150).never()).sendMessage(any());
+
+        // When the transport fails on heartbeat, the dead socket is closed and its slot is released.
+        doThrow(new java.io.IOException("half-open peer")).when(session).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
+        clock.advance(Duration.ofSeconds(10));
+        socket.revalidateClients();
+        verify(session, timeout(2000)).close(CloseStatus.SERVER_ERROR);
+        assertThat(connections()).isZero();
+    }
+
+    @Test
+    void disabledHeartbeatOmitsIntervalAndRevokedStaffNeverReceivesHeartbeat() throws Exception {
+        socket.shutdown(); meters.clear();
+        socket = new NewsSocket(authenticator, meters, clock, 8, 8, 8, 8, 0);
+        var disabled = establish(admit(source(1)));
+        socket.handleMessage(disabled, new TextMessage("Bearer staff"));
+        verify(disabled).sendMessage(new TextMessage("{\"type\":\"READY\"}"));
+        clearInvocations(disabled);
+        clock.advance(Duration.ofMinutes(10));
+        socket.revalidateClients();
+        verify(disabled, after(150).never()).sendMessage(any());
+
+        socket.shutdown(); meters.clear();
+        socket = new NewsSocket(authenticator, meters, clock, 8, 8, 8, 8, 25_000L);
+        var revoked = establish(admit(source(2)));
+        socket.handleMessage(revoked, new TextMessage("Bearer staff"));
+        clearInvocations(revoked);
+        when(authenticator.isCurrentStaff(staff)).thenReturn(true, false);
+        clock.advance(Duration.ofSeconds(25));
+        socket.revalidateClients();
+        verify(revoked, timeout(2000)).close(CloseStatus.POLICY_VIOLATION);
+        verify(revoked, never()).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
+        assertThat(connections()).isZero();
     }
 
     @org.junit.jupiter.params.ParameterizedTest
