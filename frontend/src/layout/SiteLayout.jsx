@@ -76,7 +76,7 @@ function SiteFooter({ links, currentPage }) {
           <p>Hẹn bạn một ly cà phê.</p>
           <h2 className="footer-explore" id="footer-explore">Khám phá</h2>
           <nav aria-labelledby="footer-explore">
-            <SiteLink href={links.menu ?? "#newest"}>Menu</SiteLink>
+            <SiteLink href={links.menu ?? customerMenuHref}>Menu</SiteLink>
             <SiteLink href={links.news}>Tin tức</SiteLink>
             <a href="#about">Về chúng tôi</a>
           </nav>

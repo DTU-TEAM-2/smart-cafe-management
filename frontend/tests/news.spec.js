@@ -342,9 +342,11 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   }
 });
 
-for (const [name, destination] of [["Menu", /#newest$/], ["Tin tức", /#news$/]]) {
+for (const [name, destination] of [["Menu", /#customer$/], ["Tin tức", /#news$/]]) {
   test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
     await setup(page);
+    await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({ json: { content: [], totalElements: 0 } }));
     await page.goto("/");
     const footer = page.getByRole("contentinfo");
     await footer.getByRole("link", { name: "Tin tức", exact: true }).click();
@@ -379,7 +381,7 @@ for (const [name, destination] of [["Menu", /#newest$/], ["Tin tức", /#news$/]
     await expect(page).toHaveURL(destination);
     await expect(title).toHaveCount(0);
     if (name === "Tin tức") await expect(newsHeading).toBeVisible();
-    else await expect(page.locator("#newest")).toBeVisible();
+    else await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
     expect(prompts).toEqual([warning, warning]);
   });
 }

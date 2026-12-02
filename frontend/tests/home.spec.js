@@ -75,6 +75,12 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await page.getByRole("link", { name: "Khám phá thực đơn" }).click();
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Về trang chủ" }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Menu", exact: true }).click();
+  await expect(page).toHaveURL(/#customer$/);
+  await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();
+  await expect(page.getByText("Quét mã QR tại bàn", { exact: false })).toBeVisible();
 });
 
 for (const role of [null, "CUSTOMER", "STAFF", "ADMIN"]) test(`header actions stay inside the viewport for ${role ?? "guests"} across breakpoints`, async ({ page }, info) => {
@@ -303,9 +309,6 @@ test("shared footer presents LECKER contact details and working navigation", asy
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `page width at ${width}px`).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 768 });
-  await footer.getByRole("link", { name: "Menu", exact: true }).click();
-  await expect(page).toHaveURL(/#newest$/);
-  await expect(page.locator("#newest li").first()).toBeInViewport();
   await footer.getByRole("link", { name: "Về chúng tôi" }).click();
   await expect(page).toHaveURL(/#about$/);
   const backToTop = footer.getByRole("button", { name: "Về đầu trang", exact: true });
