@@ -342,6 +342,48 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   }
 });
 
+for (const [name, destination] of [["Menu", /#newest$/], ["Tin tức", /#news$/]]) {
+  test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
+    await setup(page);
+    await page.goto("/");
+    const footer = page.getByRole("contentinfo");
+    await footer.getByRole("link", { name: "Tin tức", exact: true }).click();
+    await expect(page).toHaveURL(/#news$/);
+    const newsHeading = page.getByRole("heading", { name: "Quản lý tin tức", exact: true });
+    await expect(newsHeading).toBeVisible();
+
+    await page.getByRole("link", { name: "Viết tin mới" }).click();
+    await expect(page).toHaveURL(/#news\/new$/);
+    const title = page.getByLabel("Tiêu đề");
+    const content = page.getByLabel("Nội dung");
+    await title.fill("Bản đang viết");
+    await content.fill("Nội dung chưa lưu");
+
+    const prompts = [];
+    let discard = false;
+    page.on("dialog", async dialog => {
+      prompts.push({ type: dialog.type(), message: dialog.message() });
+      if (discard) await dialog.accept();
+      else await dialog.dismiss();
+    });
+    const link = footer.getByRole("link", { name, exact: true });
+    const warning = { type: "confirm", message: expect.stringContaining("thay đổi chưa lưu") };
+    await link.click();
+    expect(prompts).toEqual([warning]);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(title).toHaveValue("Bản đang viết");
+    await expect(content).toHaveValue("Nội dung chưa lưu");
+
+    discard = true;
+    await link.click();
+    await expect(page).toHaveURL(destination);
+    await expect(title).toHaveCount(0);
+    if (name === "Tin tức") await expect(newsHeading).toBeVisible();
+    else await expect(page.locator("#newest")).toBeVisible();
+    expect(prompts).toEqual([warning, warning]);
+  });
+}
+
 test("archive confirmation traps focus, restores it and sends the current version", async ({ page }) => {
   await setup(page);
   let archived = false;
