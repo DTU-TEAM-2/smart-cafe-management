@@ -49,7 +49,8 @@ test("login verifies Auth identity, opens news through navigation and logout cle
   await page.getByLabel("Mật khẩu", { exact: true }).fill("UI-fixture-password");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page).toHaveURL(/#top$/);
-  const newsLink = page.getByRole("link", { name: "Tin tức", exact: true });
+  const newsLink = page.getByRole("navigation", { name: "Điều hướng chính" })
+    .getByRole("link", { name: "Tin tức", exact: true });
   if (!(await newsLink.isVisible())) await page.getByRole("button", { name: "Điều hướng" }).click();
   await newsLink.click();
   await expect(page).toHaveURL(/#news$/);
@@ -89,7 +90,7 @@ test("leaving an in-flight login cannot establish a stale session", async ({ pag
   expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
 });
 
-test("login remains responsive and shares Header/Footer with the homepage", async ({ page }) => {
+test("login remains responsive and the footer returns on the homepage", async ({ page }) => {
   await page.goto("/#login");
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -97,7 +98,8 @@ test("login remains responsive and shares Header/Footer with the homepage", asyn
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await expect(page.getByRole("banner")).toHaveCount(1);
-  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await page.getByRole("link", { name: "← Về trang chủ", exact: true }).click();
   await expect(page.getByRole("heading", { name: "High Quality COFFEE" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("heading", { name: "Ghé LECKER" })).toBeVisible();
 });
