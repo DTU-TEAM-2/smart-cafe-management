@@ -191,14 +191,17 @@ export async function createOrder({ sessionId, token, items, idempotencyKey, csr
     throw error;
   }
   const order = normalizeOrder(data, res, sessionId);
-  const expectedPrices = new Map(items.map(item => [String(item.menuItemId ?? item.id), item.expectedUnitPrice]));
+  const requestedItems = new Map(items.map(item => [String(item.menuItemId ?? item.id), item]));
   const actualMenuIds = new Set(order.items.map(item => item.menuItemId));
   const batchTotal = order.items.reduce((sum, item) =>
     item.status === "CANCELLED" ? sum : sum + BigInt(item.lineTotal), 0n);
-  if (order.items.length !== expectedPrices.size || actualMenuIds.size !== expectedPrices.size
+  if (order.items.length !== requestedItems.size || actualMenuIds.size !== requestedItems.size
       || !order.items.every(item => {
-        if (!expectedPrices.has(item.menuItemId)) return false;
-        const price = expectedPrices.get(item.menuItemId);
+        const requested = requestedItems.get(item.menuItemId);
+        if (!requested) return false;
+        // A replay may return the current version of an edited or cancelled line.
+        if (BigInt(item.version) === 0n && (item.status !== "SUBMITTED" || item.quantity !== Number(requested.quantity))) return false;
+        const price = requested.expectedUnitPrice;
         return price == null || (isDecimal(price) && BigInt(item.unitPrice) === BigInt(price));
       })
       || new Set(order.items.map(item => item.id)).size !== order.items.length

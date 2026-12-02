@@ -346,7 +346,9 @@ for (const [name, destination] of [["Menu", /#customer$/], ["Tin tức", /#news$
   test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
     await setup(page);
     await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
-    await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({ json: { content: [], totalElements: 0 } }));
+    await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({
+      json: { content: [], totalElements: 0, page: 0, size: 20 },
+    }));
     await page.goto("/");
     const footer = page.getByRole("contentinfo");
     await footer.getByRole("link", { name: "Tin tức", exact: true }).click();
@@ -381,7 +383,11 @@ for (const [name, destination] of [["Menu", /#customer$/], ["Tin tức", /#news$
     await expect(page).toHaveURL(destination);
     await expect(title).toHaveCount(0);
     if (name === "Tin tức") await expect(newsHeading).toBeVisible();
-    else await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+    else {
+      await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Không tìm thấy món" })).toBeVisible();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    }
     expect(prompts).toEqual([warning, warning]);
   });
 }

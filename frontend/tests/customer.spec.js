@@ -357,8 +357,10 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  for (const firstResponse of ["invalid-body", "invalid-item", "wrong-menu-item", "wrong-price", "wrong-batch-total", "wrong-session-total", "network-error", "rejected-retry", "readded-item"]) {
-    const cartState = firstResponse === "wrong-price" ? "the original cart" : "an empty cart";
+  for (const firstResponse of ["invalid-body", "invalid-item", "wrong-menu-item", "wrong-price", "wrong-quantity", "cancelled-at-version-zero",
+    "wrong-batch-total", "wrong-session-total", "network-error", "rejected-retry", "readded-item"]) {
+    const keepCart = ["wrong-price", "wrong-quantity", "cancelled-at-version-zero"].includes(firstResponse);
+    const cartState = keepCart ? "the original cart" : "an empty cart";
     test(`recovers a pending order after ${firstResponse} with ${cartState}`, async ({ page }) => {
       const attempts = [];
       await page.route("**/api/v1/customer/sessions/10/orders", (route) => {
@@ -379,14 +381,18 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
         const first = attempts.length === 1;
         const unitPrice = first && firstResponse === "wrong-price" ? "1000" : "45000";
         const alreadyEdited = !first && firstResponse === "wrong-price";
-        const lineTotal = alreadyEdited ? "90000" : unitPrice;
+        const cancelled = firstResponse === "cancelled-at-version-zero";
+        const quantity = alreadyEdited || (first && firstResponse === "wrong-quantity") ? 2 : 1;
+        const lineTotal = String(BigInt(unitPrice) * BigInt(quantity));
+        const total = cancelled ? "0" : lineTotal;
         return route.fulfill({ json: {
           id: "1002", sessionId: "10",
-          totalAmount: first && firstResponse === "wrong-batch-total" ? "1" : lineTotal,
-          sessionTotalAmount: first && firstResponse === "wrong-session-total" ? "1" : lineTotal,
+          totalAmount: first && firstResponse === "wrong-batch-total" ? "1" : total,
+          sessionTotalAmount: first && firstResponse === "wrong-session-total" ? "1" : total,
           editableUntil: new Date(Date.now() + 180000).toISOString(),
           items: [{ id: "501", menuItemId: first && firstResponse === "wrong-menu-item" ? "102" : "101", name: "Caramel Latte", unitPrice,
-            lineTotal, quantity: alreadyEdited ? 2 : 1, version: alreadyEdited ? "1" : "0", status: alreadyEdited ? "PREPARING" : "SUBMITTED" }],
+            lineTotal, quantity, version: alreadyEdited || (cancelled && !first) ? "1" : "0",
+            status: cancelled ? "CANCELLED" : alreadyEdited ? "PREPARING" : "SUBMITTED" }],
         } });
       });
 
@@ -401,10 +407,10 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
         await expect(page.locator(".c-result-title")).toHaveText("Đặt món thất bại");
       }
       await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
-      if (firstResponse !== "wrong-price") await page.getByRole("button", { name: "Xóa Caramel Latte khỏi giỏ" }).click();
+      if (!keepCart) await page.getByRole("button", { name: "Xóa Caramel Latte khỏi giỏ" }).click();
       await page.reload();
       await page.getByRole("button", { name: /Giỏ hàng/ }).click();
-      if (firstResponse === "wrong-price") await expect(page.locator(".c-summary-total-price")).toHaveText("45.000 đ");
+      if (keepCart) await expect(page.locator(".c-summary-total-price")).toHaveText("45.000 đ");
       else await expect(page.getByRole("heading", { name: "Giỏ hàng trống" })).toBeVisible();
       if (firstResponse === "readded-item") {
         await page.getByRole("button", { name: "Thực đơn", exact: true }).click();
@@ -418,6 +424,11 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
       if (firstResponse === "readded-item") {
         await page.getByRole("button", { name: "TIẾP TỤC CHỌN MÓN" }).click();
         await expect(page.getByRole("button", { name: "Giỏ hàng, 1 món" })).toBeVisible();
+      } else if (keepCart) {
+        await page.reload();
+        await page.getByRole("button", { name: /Giỏ hàng/ }).click();
+        await expect(page.getByRole("heading", { name: "Giỏ hàng trống" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "GỬI LẠI ĐƠN CHỜ" })).toHaveCount(0);
       }
     });
   }
