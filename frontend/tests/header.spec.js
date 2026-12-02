@@ -52,7 +52,7 @@ test("account route shares one layout; polling deduplicates notices and logout c
   await expect(page.getByText("Đà Nẵng", { exact: true })).toBeVisible();
   await expect(page.getByText("8.000.000", { exact: false })).toBeVisible();
   await expect(page.getByRole("banner")).toHaveCount(1);
-  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await page.getByRole("button", { name: /Thông báo/ }).click();
   await expect(page.getByText("Bàn 01 vừa gọi món", { exact: true })).toHaveCount(1);
   notices = [...notices, { id: "waiter:2", message: "Bàn 02 đang gọi phục vụ" }];

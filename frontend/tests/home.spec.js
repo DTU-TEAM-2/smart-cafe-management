@@ -80,6 +80,13 @@ test("shared footer presents LECKER contact details and working navigation", asy
   });
   await footer.getByRole("link", { name: "Về chúng tôi" }).click();
   await expect(page).toHaveURL(/#about$/);
+  const backToTop = footer.getByRole("link", { name: "Về đầu trang", exact: true });
+  await backToTop.scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await backToTop.press("Enter");
+  await expect(page).toHaveURL(/#about$/);
+  await expect(page.locator("#top")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
 });
 
 test("opens the real account seam and limits a notification feed to its recipient and staff roles", async ({ page }) => {

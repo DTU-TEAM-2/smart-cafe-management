@@ -220,7 +220,8 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       isAdmin={isAdmin} expiryNotice={expiryNotice} />;
   }
   return <SiteLayout {...layout}
-    currentPage={onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : "home"} isAuthPage={isAuthPage}>
+    currentPage={onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : "home"}
+    isAuthPage={isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
     {expiryNotice}
     {identity.status === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
       <button type="button" onClick={() => setAccountAttempt(value => value + 1)}>Thử lại</button></div>}

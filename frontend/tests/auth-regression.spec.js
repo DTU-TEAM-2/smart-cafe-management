@@ -50,6 +50,7 @@ for (const [width, height] of viewports) {
         await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
         await expect(page.locator("main input, main form")).toHaveCount(0);
       } else await expect(page.locator(".auth-form")).toBeVisible();
+      await expect(page.getByRole("contentinfo")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const submit = route === "register"

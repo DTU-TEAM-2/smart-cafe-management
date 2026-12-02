@@ -28,7 +28,7 @@
 .auth-container,
 .login-page-container {
   width: 100%;
-  min-height: calc(100vh - 93px - 140px);
+  min-height: calc(100svh - var(--header-height));
   display: flex;
   justify-content: center;
   align-items: center;

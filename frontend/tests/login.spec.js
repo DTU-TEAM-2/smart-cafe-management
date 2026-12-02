@@ -90,24 +90,16 @@ test("leaving an in-flight login cannot establish a stale session", async ({ pag
   expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
 });
 
-test("login remains responsive and shares Header/Footer with the homepage", async ({ page, isMobile }) => {
+test("login remains responsive and the footer returns on the homepage", async ({ page }) => {
   await page.goto("/#login");
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("banner")).toHaveCount(1);
-  const footer = page.getByRole("contentinfo");
-  await expect(footer.getByRole("heading", { name: "Ghé LECKER" })).toBeVisible();
-  const backToTop = footer.getByRole("link", { name: "Về đầu trang", exact: true });
-  await backToTop.scrollIntoViewIfNeeded();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
-  await backToTop.press("Enter");
-  await expect(page).toHaveURL(/#login$/);
-  await expect(page.locator("#top")).toBeFocused();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await page.getByRole("link", { name: "← Về trang chủ", exact: true }).click();
   await expect(page.getByRole("heading", { name: "High Quality COFFEE" })).toBeVisible();
+  await expect(page.getByRole("contentinfo").getByRole("heading", { name: "Ghé LECKER" })).toBeVisible();
 });

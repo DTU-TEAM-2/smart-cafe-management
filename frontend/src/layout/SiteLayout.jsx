@@ -97,7 +97,7 @@ function SiteFooter({ links }) {
 }
 
 export default function SiteLayout({ children, account = null, notifications = null, links = {},
-  currentPage = "home", isAuthPage = false, notificationState = "ready", onRetryNotifications, onNotificationsOpen, onLogout, management = false }) {
+  currentPage = "home", isAuthPage = false, showFooter = true, notificationState = "ready", onRetryNotifications, onNotificationsOpen, onLogout, management = false }) {
   const [panel, setPanel] = useState(null);
   const regionId = useId();
   const menuButton = useRef(null);
@@ -192,6 +192,6 @@ export default function SiteLayout({ children, account = null, notifications = n
       </div>
     </header>
     <main id="main" tabIndex={-1}>{children}</main>
-    {!management && <SiteFooter links={links} />}
+    {!management && showFooter && <SiteFooter links={links} />}
   </>;
 }

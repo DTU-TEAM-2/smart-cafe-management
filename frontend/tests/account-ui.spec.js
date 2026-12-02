@@ -26,7 +26,7 @@ async function fillPasswords(page, current = "OldPassword1", next = "NewPassword
 for (const role of ["ADMIN", "STAFF"]) test(`${role} profile uses one layout and only allows inline name/address/phone`, async ({ page }, info) => {
   const api = await open(page, { role });
   await expect(page.getByRole("banner")).toHaveCount(1);
-  await expect(page.getByRole("contentinfo")).toHaveCount(1);
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await expect(page.locator(".personnel-fields")).toContainText("8.500.000");
   await expect(page.locator(".personnel-fields")).toContainText("15/03/1998");
   await expect(page.locator(".personnel-fields")).not.toContainText("synthetic@example.test");
@@ -227,6 +227,7 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
   for (const state of ["view", "edit", "password"]) {
     if (state === "edit") await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
     if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
+    await expect(page.getByRole("contentinfo")).toHaveCount(0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const actions = page.locator(".personnel-form-actions").getByRole(state === "view" ? "link" : "button");
