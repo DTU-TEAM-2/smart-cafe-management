@@ -293,6 +293,55 @@ test("dirty editor protects cancel and browser back navigation", async ({ page }
   await expect(page.getByRole("heading", { name: "Quản lý tin tức", exact: true })).toBeVisible();
 });
 
+test("footer scroll keeps a dirty or saving news draft and preserves the home navigation guard", async ({ page }) => {
+  await setup(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let releaseSave;
+  const pendingSave = new Promise(resolve => { releaseSave = resolve; });
+  await page.route("**/api/v1/news", async route => {
+    await pendingSave;
+    await route.fulfill({ status: 201, json: fixture, headers: { ETag: '"0"' } });
+  });
+  const prompts = [];
+  page.on("dialog", async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
+  await page.goto("/#news/new");
+  const title = page.getByLabel("Tiêu đề");
+  const content = page.getByLabel("Nội dung");
+  await title.fill("Bản đang viết");
+  await content.fill("Nội dung cần giữ");
+  const top = page.getByRole("contentinfo").getByText("Về đầu trang", { exact: true });
+
+  for (const activate of [() => top.click(), () => top.press("Enter")]) {
+    await top.scrollIntoViewIfNeeded();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    await activate();
+    expect(prompts).toEqual([]);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(title).toHaveValue("Bản đang viết");
+    await expect(content).toHaveValue("Nội dung cần giữ");
+    await expect(page.locator("#top")).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  }
+
+  await page.getByRole("contentinfo").getByRole("link", { name: "LECKER Coffee Cafe Về trang chủ" }).click();
+  expect(prompts).toEqual([expect.stringContaining("thay đổi chưa lưu")]);
+  await expect(page).toHaveURL(/#news\/new$/);
+  await expect(content).toHaveValue("Nội dung cần giữ");
+
+  try {
+    await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
+    await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Đang lưu…" })).toBeDisabled();
+    await top.click();
+    expect(prompts).toHaveLength(1);
+    await expect(page).toHaveURL(/#news\/new$/);
+    await expect(page.locator("#top")).toBeFocused();
+    await expect(content).toHaveValue("Nội dung cần giữ");
+  } finally {
+    releaseSave();
+  }
+});
+
 test("archive confirmation traps focus, restores it and sends the current version", async ({ page }) => {
   await setup(page);
   let archived = false;

@@ -1,5 +1,11 @@
 # DT2-1 — Header, Body, Footer
 
+## Cập nhật footer ngày 02/12/2026
+
+- Trong lượt xử lý review [PR #35](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/35), người dùng xác nhận địa chỉ, điện thoại, email và giờ mở cửa đang hiển thị trong footer LECKER đã được duyệt công khai và yêu cầu giữ nguyên.
+- Footer chung hiển thị ở Trang chủ. Các màn xác thực và tài khoản trong PR #35 dùng quy tắc hiển thị ghi tại [bàn giao đăng nhập](dt2-1-login-ui.md#hành-vi-hiện-tại).
+- [PR #33](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/33) đang mở tại thời điểm đối chiếu và cũng sửa HomeShell, SiteLayout, AccountPage và CSS chung. Khi tích hợp, đối chiếu bố cục footer và kiểm tra lại guard phiên đăng nhập và bản nháp tin tức.
+
 Owner: Duy Mạnh / NV-DuyManh. Cập nhật 09/11/2026. Bàn giao review trên nhánh feature/dt2-1-home-review; chưa merge hoặc chuyển Jira Done.
 
 Cập nhật theo yêu cầu trực tiếp của chủ repo: đã [thêm dữ liệu trang chủ vào smart_cafe](2026-11-06-owner-requested-home-data.md), gồm 6 món có ảnh và 1 đợt gọi đủ quan hệ FK. API hiện trả đủ 5 món mỗi danh sách. Không có seed tự chạy hoặc toolbar xem thử trong ứng dụng.

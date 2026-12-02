@@ -119,8 +119,8 @@ section { scroll-margin-top: 24px; }
 .footer-contact p { color: #f4ede2; overflow-wrap: anywhere; }
 .footer-contact p > span { display: block; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 .footer-contact-icon { display: grid; flex: 0 0 34px; height: 34px; place-items: center; border-radius: 50%; background: #d4ad3615; color: var(--footer-gold); }
-.footer-contact a, .footer-columns nav a, .footer-bottom a { text-decoration: none; }
-.footer-contact a:hover, .footer-columns nav a:hover, .footer-bottom a:hover { color: var(--footer-gold); text-decoration: underline; }
+.footer-contact a, .footer-columns nav a { text-decoration: none; }
+.footer-contact a:hover, .footer-columns nav a:hover, .footer-back-to-top:hover { color: var(--footer-gold); text-decoration: underline; }
 .footer-call { display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding-inline: 16px; margin-top: 16px; min-height: 44px; background: var(--footer-gold); color: #20170b; border-radius: 8px; font-size: 13px; font-weight: 700; text-decoration: none; }
 .footer-call:hover { background: #ead06c; }
 .footer-columns nav { display: grid; width: fit-content; font-size: 13px; }
@@ -132,7 +132,7 @@ section { scroll-margin-top: 24px; }
 .footer-gallery figcaption { color: var(--muted); font-size: 11px; line-height: 1.4; margin-top: 7px; }
 .footer-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-top: 40px; padding-top: 7px; border-top: 1px solid #d9b57326; }
 .footer-bottom small { color: var(--muted); font-size: 11px; }
-.footer-bottom a { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; font-size: 12px; }
+.footer-back-to-top { display: inline-flex; align-items: center; gap: 16px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
 .footer-bottom svg { color: var(--footer-gold); }
 
 @media (max-width: 1024px) {

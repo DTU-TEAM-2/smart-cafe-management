@@ -80,7 +80,7 @@ test("shared footer presents LECKER contact details and working navigation", asy
   });
   await footer.getByRole("link", { name: "Về chúng tôi" }).click();
   await expect(page).toHaveURL(/#about$/);
-  const backToTop = footer.getByRole("link", { name: "Về đầu trang", exact: true });
+  const backToTop = footer.getByRole("button", { name: "Về đầu trang", exact: true });
   await backToTop.scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await backToTop.press("Enter");

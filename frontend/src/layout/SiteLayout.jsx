@@ -86,11 +86,10 @@ function SiteFooter({ links }) {
       </div>
       <div className="footer-bottom">
         <small>© 2026 LECKER Coffee Cafe</small>
-        <a href="#top" onClick={event => {
-          event.preventDefault();
+        <button type="button" className="footer-back-to-top" onClick={() => {
           document.getElementById("top")?.focus({ preventScroll: true });
           window.scrollTo({ top: 0, behavior: "instant" });
-        }}>Về đầu trang <Icon name="up" /></a>
+        }}>Về đầu trang <Icon name="up" /></button>
       </div>
     </div>
   </footer>;
