@@ -1,5 +1,13 @@
 # DT2-11 — bản thử giao diện quản lý bàn
 
+## Sửa bootstrap CI — 02/12/2026
+
+CI run `46823413182`, job `143262581749` (Maven application) dừng trước khi chạy Maven/test vì `wget` không tải được Maven 3.10.0 từ Maven Central. Không có lỗi assertion hoặc compile trong log này; run `46822070254` trên cùng HEAD đã đạt trước đó.
+
+POSIX wrapper giữ bản quyền Apache và thêm tối đa 3 lần tải với khoảng chờ 2 giây, giới hạn thời gian wget/curl. Chỉ retry tải distribution, không retry Maven/test; checksum và trạng thái lỗi cuối vẫn được giữ. Không đổi phiên bản Maven, API, database hoặc phạm vi FE.
+
+Kiểm chứng: `python scripts/maven-wrapper-download.test.py` đạt 4/4 với HTTP fixture localhost và cache riêng (phục hồi 503, dừng sau 3 lỗi, chặn sai checksum, trả nguyên exit code Maven mà không retry). `sh -n backend/mvnw`, bootstrap thật `sh backend/mvnw --version` (Maven 3.10.0/Java 21) và `git diff --check` đạt. Không chạy lại API/MySQL local vì không đổi mã ứng dụng/schema; CI commit mới phải kiểm toàn bộ suite. Aikido không có công cụ scan trong phiên, không tuyên bố scan pass. Skills: `root-cause-debugging`, `git-sync-handoff` (personal skills), `cafe-quality`, `cafe-review` (`.agents/skills/`).
+
 ## Chuẩn bị PR — 27/11/2026
 
 Người dùng yêu cầu tạo PR cho phần này, thay giới hạn không push/PR trước đó. Đã merge `origin/develop@4f65894` vào nhánh task, giữ luồng AuthProvider/useAuth mới và các mục tài liệu của develop. Diff với develop chỉ gồm 7 file DT2-11; cấu hình review local và Graphify không nằm trong commit/PR. Không merge PR hoặc triển khai.
