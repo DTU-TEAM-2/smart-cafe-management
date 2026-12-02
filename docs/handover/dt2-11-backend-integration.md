@@ -1,6 +1,8 @@
 # DT2-11 — backend và tích hợp, 02/12/2026
 
-Nhánh hiện có `feature/dt2-11_table-management`, nền `eeb65af`, đã fetch đối chiếu origin/develop: HEAD chứa develop (ahead 7, behind 0 tại thời điểm bắt đầu). Người dùng yêu cầu publish PR ngày 02/12/2026: tiếp tục PR #30 đang mở, cập nhật phần backend/tích hợp cùng [ảnh minh chứng](evidence/dt2-11/README.md). Giữ nguyên các sửa đổi cấu hình review local có sẵn; không đưa chúng vào phạm vi feature. Không merge hoặc deploy.
+Người dùng yêu cầu tách FE và backend/tích hợp ngày 02/12/2026. PR #30 giữ FE trên `feature/dt2-11_table-management`: commit `92ef402` hoàn tác toàn bộ backend, cây Git giống `eeb65af`. Backend/tích hợp ở nhánh riêng `feature/dt2-11_backend-integration`, dựa trên nhánh FE; khôi phục bằng commit `bf968a0`, cây mã nguồn giống bản đã kiểm chứng `cdafe72`. Không rewrite lịch sử hoặc đưa cấu hình review local vào commit. [Ảnh minh chứng](evidence/dt2-11/README.md) thuộc phần backend/tích hợp.
+
+PR backend được mở Draft theo dạng phụ thuộc để diff chỉ chứa backend và phần nối FE. Base tạm là nhánh FE #30 để review tách biệt theo yêu cầu; **không merge vào nhánh FE**. Sau khi FE merge, cần đồng bộ/chuyển base sang `develop`, xử lý ancestry nếu FE squash, rồi kiểm lại CI/diff và lấy hai approval theo Git Flow. Không xem base tạm hoặc CI local là đáp ứng merge policy.
 
 Nguồn: Jira DT2-11 đọc lại trong phiên, [Word gốc](dt2-11-source/README.md) và [Answer QA No.24–29](dt2-11-source/qa-answers-2026-12-02.md). [API contract](../api/dt2-11-table-management.md) mô tả endpoint, payload, quyền, lỗi, phân trang, concurrency và cách tích hợp.
 
@@ -37,4 +39,4 @@ Tự review tập trung quyền backend, không tin dữ liệu trạng thái ph
 
 Skills đã đọc: cafe-requirements, cafe-spring-api, cafe-database tại `.agents/skills/<identifier>/SKILL.md`; vercel-react-best-practices tại `.agents/skills/react-best-practices/SKILL.md`, fixing-accessibility, cafe-quality, cafe-review tại `.agents/skills/<identifier>/SKILL.md`; aikido scan tại plugin cache `aikido/1.0.1/skills/scan/SKILL.md`. Tác động: ghi nguồn QA, bám DDL/transaction, giữ layout, kiểm hành vi/quyền và công bố đúng giới hạn kiểm chứng.
 
-Trước nghiệm thu vận hành: QA xác nhận layout; chủ DB xác nhận target đúng verified DDL và kiểm browser live với Auth/API/DB thật; hoàn tất scan khi Aikido sẵn sàng và quy trình PR/review của repo. Publication được ghi trên PR #30; chưa deploy hoặc cập nhật Jira Done.
+Trước nghiệm thu vận hành: QA xác nhận layout; chủ DB xác nhận target đúng verified DDL và kiểm browser live với Auth/API/DB thật; hoàn tất scan khi Aikido sẵn sàng và quy trình PR/review của repo. Publication FE và backend/tích hợp được tách riêng; chưa deploy hoặc cập nhật Jira Done.
