@@ -127,8 +127,9 @@ async function createPngBuffer(page, width = 2, height = 2) {
   return Buffer.from(b64, "base64");
 }
 
-function setupStaffMock(page, initialRows = makeDataset()) {
+function setupStaffMock(page, initialRows = makeDataset(), { expectedToken = "fixture-staff-token" } = {}) {
   let rows = initialRows.map(r => ({ ...r }));
+  let activeToken = expectedToken;
   let nextId = 100;
   let nextMediaId = 800;
   let uploads = 0;
@@ -137,15 +138,22 @@ function setupStaffMock(page, initialRows = makeDataset()) {
   let deletes = 0;
   const searchQueries = [];
   let forceListError = false;
+  let forceDetailErrorOnce = false;
   let forceUploadErrorOnce = false;
   let forceCreateConflictOnce = false;
+  let forceCreateLostAckOnce = false;
   let forceUpdateConflictOnce = false;
+  let conflictServerName = "";
+  let forceUpdateLostAckOnce = false;
+  let holdUpdatePromise = null;
 
   page.route("**/api/v1/staff**", async route => {
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
-    expect(request.headers().authorization).toBe("Bearer fixture-staff-token");
+    if (activeToken != null) {
+      expect(request.headers().authorization).toBe(`Bearer ${activeToken}`);
+    }
 
     if (path === "/api/v1/staff/csrf") {
       return route.fulfill({ json: { headerName: "X-CSRF-TOKEN", token: "staff-csrf-token" } });
@@ -247,6 +255,13 @@ function setupStaffMock(page, initialRows = makeDataset()) {
         version: "0",
       };
       rows.push(created);
+      if (forceCreateLostAckOnce) {
+        forceCreateLostAckOnce = false;
+        return route.fulfill({
+          status: 504,
+          json: { detail: "Gateway Timeout" },
+        });
+      }
       return route.fulfill({ status: 201, json: created });
     }
 
@@ -258,16 +273,31 @@ function setupStaffMock(page, initialRows = makeDataset()) {
         return route.fulfill({ status: 404, json: { detail: "Nhân viên không tồn tại." } });
       }
       if (request.method() === "GET") {
+        if (forceDetailErrorOnce) {
+          forceDetailErrorOnce = false;
+          return route.fulfill({
+            status: 503,
+            json: { detail: "Máy chủ tạm thời không khả dụng (HTTP 503)." },
+          });
+        }
         return route.fulfill({ json: rows[idx] });
       }
       if (request.method() === "PUT") {
         expect(request.headers()["x-csrf-token"]).toBe("staff-csrf-token");
+        if (holdUpdatePromise) {
+          await holdUpdatePromise;
+        }
         updates += 1;
         const body = request.postDataJSON();
         expect(body.username).toBeUndefined();
         if (forceUpdateConflictOnce) {
           forceUpdateConflictOnce = false;
-          rows[idx] = { ...rows[idx], version: String(Number(rows[idx].version) + 1) };
+          rows[idx] = {
+            ...rows[idx],
+            ...(conflictServerName ? { fullName: conflictServerName } : {}),
+            version: String(Number(rows[idx].version) + 1),
+          };
+          conflictServerName = "";
           return route.fulfill({
             status: 409,
             json: { detail: "Profile changed; reload before editing." },
@@ -291,6 +321,14 @@ function setupStaffMock(page, initialRows = makeDataset()) {
           version: String(Number(rows[idx].version) + 1),
         };
         rows[idx] = updated;
+        if (forceUpdateLostAckOnce) {
+          forceUpdateLostAckOnce = false;
+          return route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: "{\"broken-json",
+          });
+        }
         return route.fulfill({ status: 200, json: updated });
       }
       if (request.method() === "DELETE") {
@@ -312,8 +350,14 @@ function setupStaffMock(page, initialRows = makeDataset()) {
 
   return {
     getStats: () => ({ uploads, creates, updates, deletes, searchQueries, rows }),
+    setExpectedToken: val => {
+      activeToken = val;
+    },
     setListError: val => {
       forceListError = val;
+    },
+    setDetailErrorOnce: val => {
+      forceDetailErrorOnce = val;
     },
     setUploadErrorOnce: val => {
       forceUploadErrorOnce = val;
@@ -321,8 +365,18 @@ function setupStaffMock(page, initialRows = makeDataset()) {
     setCreateConflictOnce: val => {
       forceCreateConflictOnce = val;
     },
-    setUpdateConflictOnce: val => {
+    setCreateLostAckOnce: val => {
+      forceCreateLostAckOnce = val;
+    },
+    setUpdateConflictOnce: (val, nextServerName = "") => {
       forceUpdateConflictOnce = val;
+      conflictServerName = nextServerName;
+    },
+    setUpdateLostAckOnce: val => {
+      forceUpdateLostAckOnce = val;
+    },
+    setSlowUpdateGate: promise => {
+      holdUpdatePromise = promise;
     },
   };
 }
@@ -341,7 +395,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
       await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên (ADMIN)");
       await expect(page.getByRole("main").getByRole("link", { name: "Về trang chủ" })).toBeVisible();
       expect(staffCalls).toEqual([]);
-      await page.unrouteAll();
+      await page.goto("about:blank");
+      await page.unrouteAll({ behavior: "ignoreErrors" });
     }
   });
 
@@ -546,14 +601,15 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByLabel("Vai trò")).toBeDisabled();
     await page.getByRole("button", { name: "← Quay lại danh sách" }).click();
 
-    // Editing STAFF with 409 stale version -> reload -> save
+    // Editing STAFF with 409 stale version -> reload preserves draft -> save against fresh version
     await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
     await page.getByLabel(/Họ và tên/).fill("Trần Thu Hà Đã Sửa");
-    mock.setUpdateConflictOnce(true);
+    mock.setUpdateConflictOnce(true, "Trần Thu Hà Server");
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("alert").last()).toContainText("Profile changed");
     await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
-    await page.getByLabel(/Họ và tên/).fill("Trần Thu Hà Đã Sửa");
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Đã Sửa");
+    await expect(page.getByRole("status").filter({ hasText: "Đã tải dữ liệu mới nhất từ máy chủ" })).toBeVisible();
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
 
@@ -623,5 +679,279 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Bạn không có quyền quản lý nhân viên");
     await expect(page.locator("tbody tr")).toHaveCount(0);
+  });
+
+  test("409 -> GET 503 giữ nguyên draft/ảnh và lỗi trong editor -> retry GET 200 -> giữ hoặc áp dụng bản máy chủ", async ({
+    page,
+  }) => {
+    await signInAs(page, SELF_ADMIN);
+    const mock = setupStaffMock(page);
+
+    await page.goto("http://127.0.0.1:15174/#admin-staff");
+    await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
+
+    await page.getByLabel(/Họ và tên/).fill("Trần Thu Hà Bản Nháp");
+    const pngBuffer = await createPngBuffer(page);
+    await page.getByLabel(/Ảnh đại diện/).setInputFiles({
+      name: "draft-avatar.png",
+      mimeType: "image/png",
+      buffer: pngBuffer,
+    });
+    await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
+
+    // First PUT returns 409; first GET reload returns 503
+    mock.setUpdateConflictOnce(true, "Trần Thu Hà (Bản mới trên server)");
+    mock.setDetailErrorOnce(true);
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("alert").last()).toContainText("Profile changed");
+
+    await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    await expect(page.getByRole("heading", { name: "Cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("alert").last()).toContainText("HTTP 503");
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Bản Nháp");
+    await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
+
+    // Retry GET succeeds 200: draft and pending avatar stay intact, explicit apply button offered
+    await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Bản Nháp");
+    await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "phiên bản 2" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Áp dụng dữ liệu máy chủ mới" }).click();
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà (Bản mới trên server)");
+    await expect(page.getByText("Tệp mới: draft-avatar.png")).toHaveCount(0);
+  });
+
+  test("POST và PUT mất ACK khóa gửi lại để chống trùng và đối soát kết quả thật trên máy chủ", async ({
+    page,
+  }) => {
+    await signInAs(page, SELF_ADMIN);
+    const mock = setupStaffMock(page);
+
+    await page.goto("http://127.0.0.1:15174/#admin-staff");
+    await page.getByRole("button", { name: "Thêm nhân viên" }).click();
+    await page.getByLabel(/Tên tài khoản/).fill("staff_lost_ack");
+    await page.getByLabel(/Họ và tên/).fill("Lê Mất Phản Hồi");
+    await page.getByLabel(/Email/).fill("lostack@example.invalid");
+    await page.getByLabel(/Số điện thoại/).fill("0907778889");
+    await page.getByLabel(/Địa chỉ/).fill("Đà Nẵng");
+    await page.getByLabel(/Lương \(VNĐ\)/).fill("7200000");
+
+    mock.setCreateLostAckOnce(true);
+    await page.getByRole("button", { name: "THÊM NHÂN VIÊN" }).click();
+    await expect(page.getByRole("alert").last()).toContainText("Kiểm tra kết quả lưu");
+    await expect(page.getByRole("button", { name: "THÊM NHÂN VIÊN" })).toBeDisabled();
+    await expect(page.getByLabel(/Họ và tên/)).toBeDisabled();
+    expect(mock.getStats().creates).toBe(1);
+
+    await page.getByRole("button", { name: "Kiểm tra kết quả lưu" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Đã kiểm tra: nhân viên Lê Mất Phản Hồi (@staff_lost_ack)" })).toBeVisible();
+    expect(mock.getStats().creates).toBe(1);
+
+    // PUT lost ACK (broken JSON after commit) -> lock retry -> reconcile verifies version+1 & fields
+    await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
+    await page.getByLabel(/Họ và tên/).fill("Trần Thu Hà Mất ACK");
+    mock.setUpdateLostAckOnce(true);
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Kiểm tra kết quả lưu" })).toBeVisible();
+    expect(mock.getStats().updates).toBe(1);
+
+    await page.getByRole("button", { name: "Kiểm tra kết quả lưu" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Đã kiểm tra: thông tin nhân viên Trần Thu Hà Mất ACK" })).toBeVisible();
+    expect(mock.getStats().updates).toBe(1);
+  });
+
+  test("403 khi mở editor: CSRF 403 ẩn PII tạm thời rồi giữ draft cho ADMIN, thu hồi quyền thoát editor, và bỏ qua 401/403 trễ phiên cũ", async ({
+    page,
+  }) => {
+    let activeAccount = { ...SELF_ADMIN };
+    let holdRecheck = null;
+
+    await page.addInitScript(() => {
+      sessionStorage.setItem("smart_cafe_token", "fixture-staff-token");
+    });
+    await page.route("**/api/v1/auth/me", route =>
+      route.fulfill({ json: { ...activeAccount, fullName: activeAccount.fullName } }),
+    );
+    await page.route("**/api/v1/home/account", async route => {
+      if (holdRecheck) await holdRecheck;
+      await route.fulfill({ json: activeAccount });
+    });
+    await page.route("**/api/v1/home/notifications", route =>
+      route.fulfill({ json: { recipientId: activeAccount.id, items: [] } }),
+    );
+    await page.route("**/api/v1/home/highlights", route =>
+      route.fulfill({ json: { newest: [], mostOrdered: [] } }),
+    );
+
+    setupStaffMock(page);
+    await page.goto("http://127.0.0.1:15174/#admin-staff");
+    await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
+    await page.getByLabel(/Họ và tên/).fill("Draft Qua CSRF 403");
+
+    // 1) Transient CSRF 403 on PUT -> recheck pauses & hides PII in DOM, then restores draft once ADMIN confirmed
+    let releaseRecheck;
+    holdRecheck = new Promise(resolve => {
+      releaseRecheck = resolve;
+    });
+    await page.route("**/api/v1/staff/3", route => {
+      if (route.request().method() === "PUT") {
+        return route.fulfill({ status: 403, json: { detail: "Thiếu mã CSRF hợp lệ." } });
+      }
+      return route.fallback();
+    });
+
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("heading", { name: /Đang xác minh quyền quản trị/ })).toBeVisible();
+    await expect(page.locator("#staff-field-email")).toHaveCount(0);
+    await expect(page.getByText("thuha@example.invalid")).toHaveCount(0);
+    await expect(page.getByText("0908887766")).toHaveCount(0);
+    await expect(page.getByText("7500000")).toHaveCount(0);
+
+    holdRecheck = null;
+    releaseRecheck();
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Draft Qua CSRF 403");
+    await expect(page.getByRole("alert").last()).toContainText("CSRF");
+
+    // 2) True role demotion ADMIN -> STAFF -> 403 triggers recheck and permanently leaves editor without PII
+    activeAccount = { ...SELF_ADMIN, role: "STAFF" };
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên (ADMIN)");
+    await expect(page.locator("#staff-field-email")).toHaveCount(0);
+    await expect(page.getByText("thuha@example.invalid")).toHaveCount(0);
+    await expect(page.getByText("Draft Qua CSRF 403")).toHaveCount(0);
+
+    // 3) Stale late 401/403 from Session 1 ignored after Session 2 swaps in before cleanup
+    await page.goto("about:blank");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    const secondAdmin = { ...SELF_ADMIN, id: "9007199254740993", username: "admin_second", fullName: "Quản lý Thứ Hai", name: "Quản lý Thứ Hai" };
+    let session2Ready = false;
+    await page.route("**/api/v1/auth/me", route => {
+      const authHeader = route.request().headers().authorization;
+      const user = authHeader === "Bearer token-session-2" ? secondAdmin : SELF_ADMIN;
+      return route.fulfill({ json: { ...user, fullName: user.fullName } });
+    });
+    await page.route("**/api/v1/home/notifications", route =>
+      route.fulfill({ json: { recipientId: session2Ready ? secondAdmin.id : SELF_ADMIN.id, items: [] } }),
+    );
+    await page.route("**/api/v1/home/highlights", route =>
+      route.fulfill({ json: { newest: [], mostOrdered: [] } }),
+    );
+    const mock2 = setupStaffMock(page, makeDataset(), { expectedToken: null });
+    let session3AccountChecks = 0;
+    await page.route("**/api/v1/home/account", route => {
+      const authHeader = route.request().headers().authorization;
+      if (authHeader === "Bearer token-session-3") session3AccountChecks += 1;
+      const user = authHeader === "Bearer token-session-2" ? secondAdmin : SELF_ADMIN;
+      return route.fulfill({ json: user });
+    });
+    await page.goto("http://127.0.0.1:15174/#login");
+    await page.evaluate(() => {
+      sessionStorage.setItem("smart_cafe_token", "token-session-1");
+      window.dispatchEvent(new CustomEvent("smart-cafe-auth-change"));
+      window.location.hash = "#admin-staff";
+    });
+    await expect(page.locator("tbody tr")).toHaveCount(10);
+
+    // Wrap fetch so Session 1 search holds a 401 and Session 2 search holds a 403
+    await page.evaluate(() => {
+      const originalFetch = window.fetch;
+      let hold401Resolve;
+      let hold403Resolve;
+      const p401 = new Promise(resolve => {
+        hold401Resolve = resolve;
+      });
+      const p403 = new Promise(resolve => {
+        hold403Resolve = resolve;
+      });
+      window.__releaseSession1As401 = () =>
+        hold401Resolve(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }));
+      window.__releaseSession2As403 = () =>
+        hold403Resolve(new Response(JSON.stringify({ detail: "Forbidden" }), { status: 403 }));
+      window.fetch = function wrapped(input, init) {
+        const url = typeof input === "string" ? input : input.url;
+        if (url.includes("keyword=stale401")) return p401;
+        if (url.includes("keyword=stale403")) return p403;
+        return originalFetch.call(this, input, init);
+      };
+    });
+
+    // 3a) Late 401 from Session 1 ignored after Session 2 swaps in
+    await page.getByLabel("Tìm kiếm nhân viên").fill("stale401");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    session2Ready = true;
+    await page.evaluate(() => {
+      sessionStorage.setItem("smart_cafe_token", "token-session-2");
+      window.dispatchEvent(new CustomEvent("smart-cafe-auth-change"));
+    });
+    await expect(page.getByRole("button", { name: `Tài khoản ${secondAdmin.name}` })).toBeVisible();
+    await expect(page.locator("tbody tr")).toHaveCount(10);
+    await page.evaluate(() => window.__releaseSession1As401());
+    await expect(page.locator("tbody tr")).toHaveCount(10);
+    await expect(page.getByRole("button", { name: `Tài khoản ${secondAdmin.name}` })).toBeVisible();
+
+    // 3b) Late 403 from Session 2 ignored after Session 3 swaps in (no spurious recheck)
+    await page.getByLabel("Tìm kiếm nhân viên").fill("stale403");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    session2Ready = false;
+    await page.evaluate(() => {
+      sessionStorage.setItem("smart_cafe_token", "token-session-3");
+      window.dispatchEvent(new CustomEvent("smart-cafe-auth-change"));
+    });
+    await expect(page.getByRole("button", { name: `Tài khoản ${SELF_ADMIN.name}` })).toBeVisible();
+    await expect(page.locator("tbody tr")).toHaveCount(10);
+    const checksBeforeLate403 = session3AccountChecks;
+    await page.evaluate(() => window.__releaseSession2As403());
+    await expect(page.locator("tbody tr")).toHaveCount(10);
+    await expect(page.getByRole("button", { name: `Tài khoản ${SELF_ADMIN.name}` })).toBeVisible();
+    expect(session3AccountChecks).toBe(checksBeforeLate403);
+    expect(mock2.getStats().rows.length).toBe(14);
+  });
+
+  test("click lại mục sidebar Danh sách nhân viên hỏi xác nhận khi dirty và khóa khi đang PUT", async ({
+    page,
+  }) => {
+    await signInAs(page, SELF_ADMIN);
+    const mock = setupStaffMock(page);
+
+    await page.goto("http://127.0.0.1:15174/#admin-staff");
+    await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
+    await page.getByLabel(/Họ và tên/).fill("Bản nháp sidebar");
+
+    // 1) Click active sidebar item while dirty -> LeaveProfileDialog -> cancel keeps draft
+    const sidebarLink = page.getByRole("navigation", { name: "Chức năng quản trị" }).getByRole("link", {
+      name: "Danh sách nhân viên",
+    });
+    await sidebarLink.click();
+    await expect(page.getByRole("dialog")).toContainText("Rời trang đang chỉnh sửa?");
+    await page.getByRole("button", { name: "Tiếp tục chỉnh sửa" }).click();
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Bản nháp sidebar");
+    expect(mock.getStats().updates).toBe(0);
+
+    // 2) While slow PUT is in flight -> clicking sidebar item does NOT close editor or open leave dialog
+    let releasePut;
+    mock.setSlowUpdateGate(new Promise(resolve => {
+      releasePut = resolve;
+    }));
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Đang lưu thông tin nhân viên" })).toBeVisible();
+    await sidebarLink.click();
+    await expect(page.getByRole("heading", { name: "Cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    mock.setSlowUpdateGate(null);
+    releasePut();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    expect(mock.getStats().updates).toBe(1);
+
+    // 3) Dirty edit -> click sidebar item -> confirm leave returns to list without saving
+    await page.getByRole("button", { name: "Sửa Nhân viên Tổng hợp 4" }).click();
+    await page.getByLabel(/Họ và tên/).fill("Nháp bỏ đi");
+    await sidebarLink.click();
+    await expect(page.getByRole("dialog")).toContainText("Rời trang đang chỉnh sửa?");
+    await page.getByRole("button", { name: "Rời trang" }).click();
+    await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
+    expect(mock.getStats().updates).toBe(1);
   });
 });

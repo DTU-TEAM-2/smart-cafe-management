@@ -258,6 +258,8 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
           retryTimer = window.setTimeout(() => {
             if (isCurrent()) setAccountAttempt(value => value + 1);
           }, delay);
+        } else {
+          staffRecheckPending.current = false;
         }
       }
     }
@@ -385,13 +387,20 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     // Commit the screen before the next browser traversal can return to the form.
     acceptHash(target);
   }} /> : null;
-  if (onStaffAdminPage && isAdmin && authorization) {
+  const staffAdminAccount = isAdmin ? account : suspendedAccount?.role === "ADMIN" ? suspendedAccount : null;
+  if (onStaffAdminPage && staffAdminAccount && authorization) {
     return (
       <>
         <Suspense fallback={<main id="main" tabIndex={-1}><p role="status">Đang tải quản lý nhân viên…</p></main>}>
           <StaffWorkspace
+            key={staffAdminAccount.id}
             layout={layout}
             account={account}
+            suspended={!account}
+            verificationFailed={identityStatus === "error"}
+            onRetryVerification={retryIdentity}
+            recheckIdentity={recheckIdentity}
+            getVerifiedAccount={getProfileScope}
             authorization={authorization}
             expiryNotice={expiryNotice}
             onDirtyChange={onDirtyChange}

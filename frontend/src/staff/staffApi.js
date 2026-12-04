@@ -12,15 +12,20 @@ function exactDecimalString(raw, { allowZero = false } = {}) {
 }
 
 function parseStaffJson(text) {
-  if (!text) return null;
+  if (!text || !text.trim()) {
+    throw new Error("Phản hồi từ máy chủ trống hoặc không hợp lệ.");
+  }
   return parseLossless(text, (key, value) => {
     if (!isLosslessNumber(value)) {
-      if (typeof value === "string") {
-        if (POSITIVE_ID_FIELDS.has(key)) {
-          const parsed = exactDecimalString(value, { allowZero: false });
-          if (parsed === null) throw new Error("Định danh nhân viên hoặc ảnh không hợp lệ từ máy chủ.");
-          return parsed;
+      if (POSITIVE_ID_FIELDS.has(key) && value != null) {
+        if (typeof value !== "string") {
+          throw new Error("Định danh nhân viên hoặc ảnh không hợp lệ từ máy chủ.");
         }
+        const parsed = exactDecimalString(value, { allowZero: false });
+        if (parsed === null) throw new Error("Định danh nhân viên hoặc ảnh không hợp lệ từ máy chủ.");
+        return parsed;
+      }
+      if (typeof value === "string") {
         if (key === "version") {
           const parsed = exactDecimalString(value, { allowZero: true });
           if (parsed === null) throw new Error("Phiên bản dữ liệu nhân viên không hợp lệ.");
@@ -70,10 +75,116 @@ function validateStaffRecord(record) {
     typeof record.email === "string" &&
     typeof record.phone === "string" &&
     ["ADMIN", "STAFF"].includes(record.role) &&
-    ["ACTIVE", "INACTIVE"].includes(record.status) &&
+    record.status === "ACTIVE" &&
     (record.salary == null || (typeof record.salary === "string" && /^\d{1,18}$/.test(record.salary))) &&
+    (record.avatarMediaId == null || exactDecimalString(record.avatarMediaId, { allowZero: false }) !== null) &&
     [record.address, record.gender, record.birthday].every(field => field == null || typeof field === "string") &&
     isSafeAvatarUrl(record.avatarUrl)
+  );
+}
+
+function isValidStaffPage(data, requestedPage, requestedSize) {
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    !Array.isArray(data.content) ||
+    !Number.isSafeInteger(data.page) ||
+    !Number.isSafeInteger(data.size) ||
+    !Number.isSafeInteger(data.totalElements) ||
+    !Number.isSafeInteger(data.totalPages)
+  ) {
+    return false;
+  }
+  if (
+    data.page !== requestedPage ||
+    data.size !== requestedSize ||
+    data.totalElements < 0 ||
+    data.totalPages < 0
+  ) {
+    return false;
+  }
+  if (data.totalPages !== Math.ceil(data.totalElements / requestedSize)) {
+    return false;
+  }
+
+  if (data.totalElements === 0 || requestedPage >= data.totalPages) {
+    if (data.content.length !== 0) return false;
+  } else if (data.content.length > requestedSize || data.content.length > data.totalElements) {
+    return false;
+  }
+
+  const seenIds = new Set();
+  for (const record of data.content) {
+    if (!validateStaffRecord(record) || seenIds.has(record.id)) {
+      return false;
+    }
+    seenIds.add(record.id);
+  }
+  return true;
+}
+
+function readAuthHeader(authorization) {
+  if (typeof authorization === "string") return authorization;
+  return authorization?.header ?? "";
+}
+
+function notifyAuthStatus(authorization, status) {
+  if (!authorization || typeof authorization !== "object") return;
+  if (status === 401) authorization.onUnauthorized?.();
+  if (status === 403) authorization.onForbidden?.();
+}
+
+function sameSalaryValue(actualSalary, expectedSalary) {
+  if (actualSalary == null || expectedSalary == null) return false;
+  const actualText = String(actualSalary).trim();
+  const expectedText = String(expectedSalary).trim();
+  if (!/^\d{1,18}$/.test(actualText) || !/^\d{1,18}$/.test(expectedText)) return false;
+  return BigInt(actualText) === BigInt(expectedText);
+}
+
+function normalizeStaffMutationPayload(value, avatarMediaId, editing, safeVersion) {
+  return {
+    ...(editing ? {} : { username: String(value.username ?? "").trim() }),
+    fullName: String(value.fullName ?? "").trim(),
+    email: String(value.email ?? "").trim(),
+    phone: String(value.phone ?? "").trim(),
+    address: String(value.address ?? "").trim(),
+    gender: value.gender ?? null,
+    birthday: value.birthday ?? null,
+    role: value.role,
+    salary: String(value.salary ?? "").trim(),
+    avatarMediaId: avatarMediaId ?? null,
+    ...(editing ? { version: safeVersion } : {}),
+  };
+}
+
+function matchesSavedStaff(actual, pending) {
+  if (!pending || !pending.payload || !validateStaffRecord(actual)) return false;
+  if (exactDecimalString(actual.version, { allowZero: true }) === null) return false;
+
+  const { editing, id, version, expectedUsername, payload } = pending;
+  if (editing) {
+    if (actual.id !== String(id)) return false;
+    if (expectedUsername != null && actual.username !== expectedUsername) return false;
+    const prevVersion = exactDecimalString(String(version), { allowZero: true });
+    if (prevVersion === null || BigInt(actual.version) !== BigInt(prevVersion) + 1n) return false;
+  } else {
+    if (actual.username !== payload.username) return false;
+    if (BigInt(actual.version) !== 0n) return false;
+  }
+
+  return (
+    actual.status === "ACTIVE" &&
+    actual.fullName === payload.fullName &&
+    actual.email === payload.email &&
+    actual.phone === payload.phone &&
+    (actual.address ?? null) === (payload.address ?? null) &&
+    (actual.gender ?? null) === (payload.gender ?? null) &&
+    (actual.birthday ?? null) === (payload.birthday ?? null) &&
+    actual.role === payload.role &&
+    sameSalaryValue(actual.salary, payload.salary) &&
+    (actual.avatarMediaId ?? null) === (payload.avatarMediaId ?? null)
   );
 }
 
@@ -102,7 +213,20 @@ function fallbackErrorMessage(status, operation) {
   return "Không thể hoàn tất yêu cầu với máy chủ nhân sự. Vui lòng thử lại.";
 }
 
-async function requestStaff(path, authorization, { method = "GET", headers, body, signal, expectedStatus, operation = "read", timeoutMs = 15000 } = {}) {
+async function requestStaff(
+  path,
+  authorization,
+  {
+    method = "GET",
+    headers,
+    body,
+    signal,
+    expectedStatus,
+    operation = "read",
+    timeoutMs = 15000,
+    markUncertainOnTransport = method !== "GET",
+  } = {},
+) {
   const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
@@ -112,7 +236,7 @@ async function requestStaff(path, authorization, { method = "GET", headers, body
       method,
       headers: {
         Accept: "application/json",
-        Authorization: authorization.header ?? authorization,
+        Authorization: readAuthHeader(authorization),
         ...headers,
       },
       ...(body !== undefined ? { body } : {}),
@@ -123,29 +247,36 @@ async function requestStaff(path, authorization, { method = "GET", headers, body
   } catch (error) {
     if (signal?.aborted) throw error;
     const netError = new Error("Không kết nối được tới máy chủ. Kiểm tra mạng rồi thử lại.");
-    netError.uncertain = method !== "GET";
+    netError.uncertain = Boolean(markUncertainOnTransport);
     throw netError;
   }
 
   if (response.ok) {
     if (expectedStatus !== undefined && response.status !== expectedStatus) {
       throw Object.assign(new Error("Phản hồi từ API nhân sự không đúng định dạng kỳ vọng."), {
-        uncertain: method !== "GET",
+        uncertain: Boolean(markUncertainOnTransport),
       });
     }
     if (response.status === 204) return null;
-    const rawText = await response.text();
+    let rawText;
+    try {
+      rawText = await response.text();
+    } catch {
+      throw Object.assign(new Error("Không đọc được phản hồi từ máy chủ."), {
+        uncertain: Boolean(markUncertainOnTransport),
+      });
+    }
     try {
       return parseStaffJson(rawText);
     } catch (parseError) {
       throw Object.assign(new Error(parseError.message || "Không đọc được phản hồi từ máy chủ."), {
-        uncertain: method !== "GET",
+        uncertain: Boolean(markUncertainOnTransport),
       });
     }
   }
 
-  if (response.status === 401 && !signal?.aborted) {
-    authorization.onUnauthorized?.();
+  if (!signal?.aborted) {
+    notifyAuthStatus(authorization, response.status);
   }
 
   const problem = await response.json().catch(() => ({}));
@@ -160,30 +291,33 @@ async function requestStaff(path, authorization, { method = "GET", headers, body
   error.status = response.status;
   error.code = problem?.code;
   error.fields = problem?.fieldErrors;
-  error.uncertain = !signal?.aborted && response.status >= 500 && operation !== "avatar";
+  error.uncertain =
+    !signal?.aborted &&
+    Boolean(markUncertainOnTransport) &&
+    (response.status === 408 || response.status >= 500) &&
+    operation !== "avatar";
   throw error;
 }
 
 export async function listStaff({ username = "", name = "", phone = "", keyword = "", page = 0, size = STAFF_PAGE_SIZE } = {}, authorization, signal) {
+  const requestedPage = Math.max(0, Number.isSafeInteger(page) ? page : 0);
+  const requestedSize = Number.isSafeInteger(size) && size > 0 ? Math.min(size, 100) : STAFF_PAGE_SIZE;
   const params = new URLSearchParams({
-    page: String(Math.max(0, page)),
-    size: String(size || STAFF_PAGE_SIZE),
+    page: String(requestedPage),
+    size: String(requestedSize),
   });
   if (username.trim()) params.set("username", username.trim());
   if (name.trim()) params.set("name", name.trim());
   if (phone.trim()) params.set("phone", phone.trim());
   if (keyword.trim()) params.set("keyword", keyword.trim());
 
-  const data = await requestStaff(`?${params}`, authorization, { signal, expectedStatus: 200, operation: "list" });
-  if (
-    !data ||
-    !Array.isArray(data.content) ||
-    !Number.isSafeInteger(data.page) ||
-    !Number.isSafeInteger(data.size) ||
-    !Number.isSafeInteger(data.totalElements) ||
-    !Number.isSafeInteger(data.totalPages) ||
-    !data.content.every(validateStaffRecord)
-  ) {
+  const data = await requestStaff(`?${params}`, authorization, {
+    signal,
+    expectedStatus: 200,
+    operation: "list",
+    markUncertainOnTransport: false,
+  });
+  if (!isValidStaffPage(data, requestedPage, requestedSize)) {
     throw new Error("Dữ liệu danh sách nhân viên không hợp lệ.");
   }
   return data;
@@ -196,8 +330,13 @@ export async function getStaffDetail(id, authorization, signal) {
     signal,
     expectedStatus: 200,
     operation: "detail",
+    markUncertainOnTransport: false,
   });
-  if (!validateStaffRecord(detail) || exactDecimalString(detail.version, { allowZero: true }) === null) {
+  if (
+    !validateStaffRecord(detail) ||
+    detail.id !== safeId ||
+    exactDecimalString(detail.version, { allowZero: true }) === null
+  ) {
     throw new Error("Dữ liệu chi tiết nhân viên không hợp lệ.");
   }
   return detail;
@@ -208,6 +347,7 @@ async function fetchStaffCsrf(authorization, signal) {
     signal,
     expectedStatus: 200,
     operation: "csrf",
+    markUncertainOnTransport: false,
   });
   if (!csrf || typeof csrf.headerName !== "string" || !csrf.headerName || typeof csrf.token !== "string" || !csrf.token) {
     throw new Error("Không lấy được mã bảo mật CSRF từ máy chủ.");
@@ -230,6 +370,7 @@ async function mutateStaff(path, method, body, authorization, signal, expectedSt
       expectedStatus,
       operation,
       timeoutMs,
+      markUncertainOnTransport: true,
     });
   } catch (error) {
     error.mutationAttempted = true;
@@ -294,28 +435,120 @@ export function serializeStaffPayload(data, { editing = false } = {}) {
   return stringifyLossless(payload);
 }
 
-export async function saveStaff(value, { editing = false, id = null, version = null } = {}, authorization, signal, uploadedImages) {
+export async function saveStaff(
+  value,
+  { editing = false, id = null, version = null, expectedUsername = null } = {},
+  authorization,
+  signal,
+  uploadedImages,
+) {
+  const safeId = editing ? exactDecimalString(String(id), { allowZero: false }) : null;
+  if (editing && !safeId) throw new Error("Mã nhân viên không hợp lệ.");
+  const safeVersion = editing ? exactDecimalString(String(version), { allowZero: true }) : null;
+  if (editing && safeVersion === null) throw new Error("Phiên bản dữ liệu nhân viên không hợp lệ.");
+
   let avatarMediaId = value.avatarMediaId ?? null;
   if (value.avatarFile) {
     const uploaded = await uploadStaffAvatar(value.avatarFile, authorization, signal, uploadedImages);
     avatarMediaId = uploaded.mediaId;
   }
 
-  const body = serializeStaffPayload({ ...value, avatarMediaId, version }, { editing });
-  const path = editing ? `/${encodeURIComponent(exactDecimalString(String(id), { allowZero: false }))}` : "";
-  const saved = await mutateStaff(
-    path,
-    editing ? "PUT" : "POST",
-    body,
-    authorization,
-    signal,
-    editing ? 200 : 201,
-    editing ? "update" : "create",
-  );
-  if (!validateStaffRecord(saved)) {
-    throw Object.assign(new Error("Phản hồi lưu nhân viên không hợp lệ."), { uncertain: true });
+  const expectedPayload = normalizeStaffMutationPayload(value, avatarMediaId, editing, safeVersion);
+  const pending = {
+    editing,
+    id: safeId,
+    version: safeVersion,
+    expectedUsername: editing ? (expectedUsername ?? value.username ?? null) : expectedPayload.username,
+    payload: expectedPayload,
+  };
+  const body = serializeStaffPayload(expectedPayload, { editing });
+  const path = editing ? `/${encodeURIComponent(safeId)}` : "";
+
+  try {
+    const saved = await mutateStaff(
+      path,
+      editing ? "PUT" : "POST",
+      body,
+      authorization,
+      signal,
+      editing ? 200 : 201,
+      editing ? "update" : "create",
+    );
+    if (!matchesSavedStaff(saved, pending)) {
+      throw Object.assign(new Error("Phản hồi lưu nhân viên từ máy chủ không khớp dữ liệu đã gửi."), {
+        uncertain: true,
+      });
+    }
+    return saved;
+  } catch (error) {
+    if (!error.uncertain) throw error;
+    error.pendingSave = pending;
+    error.message =
+      "Chưa xác nhận được kết quả lưu nhân viên trên máy chủ. Hãy bấm 'Kiểm tra kết quả lưu' trước khi thao tác tiếp; không gửi lại biểu mẫu.";
+    throw error;
   }
-  return saved;
+}
+
+export async function reconcileStaffSave(pending, authorization, signal) {
+  if (!pending || !pending.payload) {
+    throw new Error("Không có dữ liệu chờ đối soát để kiểm tra.");
+  }
+
+  if (pending.editing) {
+    const detail = await getStaffDetail(pending.id, authorization, signal);
+    if (!matchesSavedStaff(detail, pending)) {
+      if (BigInt(detail.version) === BigInt(pending.version)) {
+        throw Object.assign(
+          new Error(
+            "Máy chủ vẫn đang giữ phiên bản cũ — thay đổi trước đó chưa được ghi nhận. Hãy hủy biểu mẫu và tải lại trước khi chỉnh sửa.",
+          ),
+          { code: "RECONCILE_NOT_COMMITTED" },
+        );
+      }
+      throw Object.assign(
+        new Error(
+          "Dữ liệu trên máy chủ khác bản vừa gửi hoặc đã thay đổi bởi thao tác khác. Không tự xác nhận thành công; hãy hủy biểu mẫu và tải lại danh sách để kiểm tra.",
+        ),
+        { code: "RECONCILE_MISMATCH" },
+      );
+    }
+    return detail;
+  }
+
+  const targetUsername = String(pending.payload.username ?? "").trim();
+  let match = null;
+  let page = 0;
+  const maxPagesToScan = 50;
+  while (page < maxPagesToScan) {
+    const result = await listStaff({ username: targetUsername, page, size: 100 }, authorization, signal);
+    const found = result.content.find(row => row.username.toLowerCase() === targetUsername.toLowerCase());
+    if (found) {
+      match = found;
+      break;
+    }
+    if (page + 1 >= result.totalPages || result.content.length === 0) break;
+    page += 1;
+  }
+
+  if (!match) {
+    throw Object.assign(
+      new Error(
+        `Chưa tìm thấy nhân viên @${targetUsername} trên máy chủ. Kết quả tạo mới vẫn chưa xác định; không gửi lại biểu mẫu.`,
+      ),
+      { status: 404, code: "RECONCILE_NOT_FOUND" },
+    );
+  }
+
+  const detail = await getStaffDetail(match.id, authorization, signal);
+  if (!matchesSavedStaff(detail, pending)) {
+    throw Object.assign(
+      new Error(
+        `Tài khoản @${targetUsername} trên máy chủ không khớp dữ liệu hoặc phiên bản vừa gửi. Không tự xác nhận thành công; hãy hủy biểu mẫu để đối chiếu danh sách.`,
+      ),
+      { code: "RECONCILE_MISMATCH" },
+    );
+  }
+  return detail;
 }
 
 export async function deleteStaff(id, authorization, signal) {

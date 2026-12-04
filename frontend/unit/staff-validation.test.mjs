@@ -12,6 +12,7 @@ import {
   deleteStaff,
   getStaffDetail,
   listStaff,
+  reconcileStaffSave,
   saveStaff,
   serializeStaffPayload,
 } from "../src/staff/staffApi.js";
@@ -224,4 +225,295 @@ test("staffApi parses exact 64-bit IDs/salaries and reuses uploaded mediaId acro
   assert.equal(detail.version, "7");
 
   await deleteStaff("9007199254740993", "Bearer test");
+});
+
+function sampleRecord(overrides = {}) {
+  return {
+    id: "42",
+    username: "staff_sample",
+    fullName: "Nguyễn Mẫu",
+    email: "sample@example.invalid",
+    phone: "0901234567",
+    address: "Đà Nẵng",
+    gender: "MALE",
+    birthday: "1998-01-15",
+    role: "STAFF",
+    salary: "7000000",
+    status: "ACTIVE",
+    avatarMediaId: null,
+    avatarUrl: null,
+    version: "0",
+    ...overrides,
+  };
+}
+
+test("listStaff enforces pagination, counts, unique IDs, and ACTIVE invariant while allowing empty out-of-range page", async () => {
+  const rowA = sampleRecord({ id: "10", username: "staff_a" });
+  const rowB = sampleRecord({ id: "11", username: "staff_b" });
+
+  // Valid out-of-range page (used by page-shrink recovery after delete)
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ content: [], page: 1, size: 10, totalElements: 10, totalPages: 1 }), { status: 200 });
+  const emptyOverflow = await listStaff({ page: 1, size: 10 }, "Bearer test");
+  assert.equal(emptyOverflow.content.length, 0);
+
+  const oversizedPage = Array.from({ length: 11 }, (_, idx) => sampleRecord({ id: String(100 + idx), username: `u_${idx}` }));
+  const invalidPayloads = [
+    { content: [rowA], page: 1, size: 10, totalElements: 1, totalPages: 1 }, // wrong page
+    { content: [rowA], page: 0, size: 5, totalElements: 1, totalPages: 1 }, // wrong size
+    { content: [], page: 0, size: 10, totalElements: -1, totalPages: 0 }, // negative total
+    { content: [rowA], page: 0, size: 10, totalElements: 11, totalPages: 1 }, // bad totalPages
+    { content: [rowA, rowB], page: 0, size: 10, totalElements: 1, totalPages: 1 }, // exceeds totalElements
+    { content: oversizedPage, page: 0, size: 10, totalElements: 11, totalPages: 2 }, // exceeds size
+    { content: [rowA], page: 0, size: 10, totalElements: 0, totalPages: 0 }, // non-empty when total=0
+    { content: [rowA, rowA], page: 0, size: 10, totalElements: 2, totalPages: 1 }, // duplicate id
+    { content: [sampleRecord({ id: "12", status: "INACTIVE" })], page: 0, size: 10, totalElements: 1, totalPages: 1 }, // non-ACTIVE
+  ];
+
+  for (const payload of invalidPayloads) {
+    globalThis.fetch = async () => new Response(JSON.stringify(payload), { status: 200 });
+    await assert.rejects(listStaff({ page: 0, size: 10 }, "Bearer test"), /Dữ liệu danh sách nhân viên không hợp lệ/);
+  }
+});
+
+test("getStaffDetail verifies requested id, ACTIVE status, rejects malformed avatarMediaId, and calls onForbidden on 403", async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify(sampleRecord({ id: "99" })), { status: 200 });
+  await assert.rejects(getStaffDetail("1", "Bearer test"), /Dữ liệu chi tiết nhân viên không hợp lệ/);
+
+  globalThis.fetch = async () => new Response(JSON.stringify(sampleRecord({ id: "1", status: "INACTIVE" })), { status: 200 });
+  await assert.rejects(getStaffDetail("1", "Bearer test"), /Dữ liệu chi tiết nhân viên không hợp lệ/);
+
+  for (const badMediaId of ['"abc"', '"0"', "true", '"9223372036854775808"']) {
+    globalThis.fetch = async () =>
+      new Response(`{"id":"1","username":"staff_sample","fullName":"Nguyễn Mẫu","email":"s@example.invalid","phone":"0901234567","role":"STAFF","status":"ACTIVE","avatarMediaId":${badMediaId},"version":"0"}`, { status: 200 });
+    await assert.rejects(getStaffDetail("1", "Bearer test"), /Định danh nhân viên hoặc ảnh không hợp lệ/);
+  }
+
+  let forbiddenCalls = 0;
+  let unauthorizedCalls = 0;
+  globalThis.fetch = async () => new Response(JSON.stringify({ detail: "Forbidden" }), { status: 403 });
+  await assert.rejects(
+    getStaffDetail("1", {
+      header: "Bearer test",
+      onForbidden: () => {
+        forbiddenCalls += 1;
+      },
+      onUnauthorized: () => {
+        unauthorizedCalls += 1;
+      },
+    }),
+    err => err.status === 403,
+  );
+  assert.equal(forbiddenCalls, 1);
+  assert.equal(unauthorizedCalls, 0);
+});
+
+test("saveStaff marks transport, 408, body read, and field mismatch failures uncertain with pendingSave while keeping GET /csrf safe to retry", async () => {
+  const draft = {
+    username: "staff_sync",
+    fullName: "Trần Kiểm Chứng",
+    email: "sync@example.invalid",
+    phone: "0901234567",
+    address: "Đà Nẵng",
+    gender: "FEMALE",
+    birthday: "1999-05-05",
+    role: "STAFF",
+    salary: "7500000",
+    avatarMediaId: null,
+  };
+
+  // GET /csrf 503 is BEFORE mutation: must NOT mark uncertain or attach pendingSave
+  globalThis.fetch = async () => new Response("{}", { status: 503 });
+  await assert.rejects(
+    saveStaff(draft, { editing: false }, "Bearer test"),
+    err => err.status === 503 && !err.uncertain && !err.pendingSave,
+  );
+
+  // HTTP 408 on POST after CSRF -> uncertain + pendingSave
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith("/csrf")) {
+      return new Response(JSON.stringify({ headerName: "X-CSRF-TOKEN", token: "csrf-1" }), { status: 200 });
+    }
+    if (options.method === "POST") {
+      return new Response("{}", { status: 408 });
+    }
+    return new Response("{}", { status: 404 });
+  };
+  await assert.rejects(
+    saveStaff(draft, { editing: false }, "Bearer test"),
+    err => err.uncertain === true && err.pendingSave?.payload?.username === "staff_sync",
+  );
+
+  // Broken response stream after 201 OK -> uncertain + pendingSave
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith("/csrf")) {
+      return new Response(JSON.stringify({ headerName: "X-CSRF-TOKEN", token: "csrf-1" }), { status: 200 });
+    }
+    if (options.method === "POST") {
+      return {
+        ok: true,
+        status: 201,
+        text: async () => {
+          throw new Error("Stream truncated");
+        },
+      };
+    }
+    return new Response("{}", { status: 404 });
+  };
+  await assert.rejects(
+    saveStaff(draft, { editing: false }, "Bearer test"),
+    err => err.uncertain === true && err.pendingSave?.payload?.salary === "7500000",
+  );
+
+  // HTTP 200 PUT with mismatched version/field -> uncertain + pendingSave
+  globalThis.fetch = async (url, options = {}) => {
+    if (url.endsWith("/csrf")) {
+      return new Response(JSON.stringify({ headerName: "X-CSRF-TOKEN", token: "csrf-1" }), { status: 200 });
+    }
+    if (options.method === "PUT") {
+      return new Response(JSON.stringify(sampleRecord({ id: "42", version: "1" })), { status: 200 }); // wrong email/fullName & expected v2
+    }
+    return new Response("{}", { status: 404 });
+  };
+  await assert.rejects(
+    saveStaff(draft, { editing: true, id: "42", version: "1", expectedUsername: "staff_sample" }, "Bearer test"),
+    err => err.uncertain === true && err.pendingSave?.editing === true && err.pendingSave?.id === "42",
+  );
+});
+
+test("reconcileStaffSave verifies exact identity, version, and fields for both POST and PUT lost ACKs", async () => {
+  const createPending = {
+    editing: false,
+    id: null,
+    version: null,
+    expectedUsername: "staff_01",
+    payload: {
+      username: "staff_01",
+      fullName: "Nguyễn A",
+      email: "a@example.invalid",
+      phone: "0901234567",
+      address: "Đà Nẵng",
+      gender: "MALE",
+      birthday: "1998-01-15",
+      role: "STAFF",
+      salary: "7000000",
+      avatarMediaId: "801",
+    },
+  };
+
+  // POST reconcile finds prefix sibling staff_010 first, selects exact staff_01, and checks detail fields + avatarMediaId
+  globalThis.fetch = async url => {
+    if (url.startsWith("/api/v1/staff?")) {
+      return new Response(
+        JSON.stringify({
+          content: [
+            sampleRecord({ id: "50", username: "staff_010" }),
+            sampleRecord({ id: "51", username: "staff_01", fullName: "Nguyễn A", email: "a@example.invalid" }),
+          ],
+          page: 0,
+          size: 100,
+          totalElements: 2,
+          totalPages: 1,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url === "/api/v1/staff/51") {
+      return new Response(
+        JSON.stringify(
+          sampleRecord({
+            id: "51",
+            username: "staff_01",
+            fullName: "Nguyễn A",
+            email: "a@example.invalid",
+            avatarMediaId: "801",
+            version: "0",
+          }),
+        ),
+        { status: 200 },
+      );
+    }
+    return new Response("{}", { status: 404 });
+  };
+  const confirmedCreate = await reconcileStaffSave(createPending, "Bearer test");
+  assert.equal(confirmedCreate.id, "51");
+
+  // Same username on server but DIFFERENT fields/salary (e.g. concurrent creator) must NOT succeed
+  globalThis.fetch = async url => {
+    if (url.startsWith("/api/v1/staff?")) {
+      return new Response(
+        JSON.stringify({
+          content: [sampleRecord({ id: "51", username: "staff_01" })],
+          page: 0,
+          size: 100,
+          totalElements: 1,
+          totalPages: 1,
+        }),
+        { status: 200 },
+      );
+    }
+    if (url === "/api/v1/staff/51") {
+      return new Response(
+        JSON.stringify(
+          sampleRecord({
+            id: "51",
+            username: "staff_01",
+            fullName: "Người Khác Tạo",
+            email: "other@example.invalid",
+            avatarMediaId: "801",
+            version: "0",
+          }),
+        ),
+        { status: 200 },
+      );
+    }
+    return new Response("{}", { status: 404 });
+  };
+  await assert.rejects(
+    reconcileStaffSave(createPending, "Bearer test"),
+    err => err.code === "RECONCILE_MISMATCH",
+  );
+
+  // PUT reconcile: succeeds on version + 1 + matching fields, rejects if version stayed unchanged
+  const updatePending = {
+    editing: true,
+    id: "51",
+    version: "2",
+    expectedUsername: "staff_01",
+    payload: { ...createPending.payload, fullName: "Nguyễn A Mới", version: "2" },
+  };
+  delete updatePending.payload.username;
+
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify(
+        sampleRecord({
+          id: "51",
+          username: "staff_01",
+          fullName: "Nguyễn A",
+          email: "a@example.invalid",
+          avatarMediaId: "801",
+          version: "2",
+        }),
+      ),
+      { status: 200 },
+    );
+  await assert.rejects(reconcileStaffSave(updatePending, "Bearer test"), err => err.code === "RECONCILE_NOT_COMMITTED");
+
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify(
+        sampleRecord({
+          id: "51",
+          username: "staff_01",
+          fullName: "Nguyễn A Mới",
+          email: "a@example.invalid",
+          avatarMediaId: "801",
+          version: "3",
+        }),
+      ),
+      { status: 200 },
+    );
+  const confirmedUpdate = await reconcileStaffSave(updatePending, "Bearer test");
+  assert.equal(confirmedUpdate.version, "3");
 });

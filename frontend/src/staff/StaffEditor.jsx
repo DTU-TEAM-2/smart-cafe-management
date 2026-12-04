@@ -61,10 +61,15 @@ export default function StaffEditor({
   initialValue,
   isSelf,
   saving,
+  paused = false,
+  verificationFailed = false,
+  onRetryVerification,
   onSave,
+  onReconcileSave,
   onReloadDetail,
   onBack,
   onDirtyChange,
+  onUncertainChange,
 }) {
   const editing = Boolean(initialValue);
   const baseline = useMemo(() => createInitialForm(initialValue), [initialValue]);
@@ -72,20 +77,28 @@ export default function StaffEditor({
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [isConflict, setIsConflict] = useState(false);
+  const [serverReloadInfo, setServerReloadInfo] = useState(null);
   const [imageError, setImageError] = useState("");
   const [readingImage, setReadingImage] = useState(false);
   const [pendingUpload, setPendingUpload] = useState(false);
+  const [pendingSave, setPendingSave] = useState(null);
 
   const firstInputRef = useRef(null);
   const readerRef = useRef(null);
   const imageSeqRef = useRef(0);
 
-  const dirty = isFormModified(form, baseline) || saving || pendingUpload;
+  const uncertain = pendingUpload || Boolean(pendingSave);
+  const dirty = isFormModified(form, baseline) || saving || uncertain;
 
   useEffect(() => {
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    onUncertainChange?.(uncertain);
+    return () => onUncertainChange?.(false);
+  }, [uncertain, onUncertainChange]);
 
   useEffect(() => {
     firstInputRef.current?.focus();
@@ -96,6 +109,7 @@ export default function StaffEditor({
   }, []);
 
   function updateField(name, nextValue) {
+    if (saving || pendingUpload || pendingSave) return;
     setForm(current => ({ ...current, [name]: nextValue }));
     setErrors(current => {
       if (!current[name]) return current;
@@ -108,6 +122,7 @@ export default function StaffEditor({
   }
 
   function clearImage() {
+    if (saving || pendingUpload || pendingSave) return;
     imageSeqRef.current += 1;
     readerRef.current?.abort();
     setReadingImage(false);
@@ -122,7 +137,7 @@ export default function StaffEditor({
   }
 
   async function handleImageFile(file) {
-    if (!file || saving || pendingUpload) return;
+    if (!file || saving || pendingUpload || pendingSave) return;
     const seq = ++imageSeqRef.current;
     readerRef.current?.abort();
     setReadingImage(false);
@@ -177,7 +192,7 @@ export default function StaffEditor({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (readingImage || imageError || saving || pendingUpload) return;
+    if (readingImage || imageError || saving || pendingUpload || pendingSave) return;
 
     const { errors: validationErrors, normalized } = validateStaffForm(form, {
       editing,
@@ -194,6 +209,7 @@ export default function StaffEditor({
     setErrors({});
     setSubmitError("");
     setIsConflict(false);
+    setServerReloadInfo(null);
     try {
       await onSave({
         ...normalized,
@@ -206,6 +222,9 @@ export default function StaffEditor({
       if (error.status === 409 && editing) {
         setIsConflict(true);
       }
+      if (error.pendingSave) {
+        setPendingSave(error.pendingSave);
+      }
       if (error.pendingUpload) {
         setPendingUpload(true);
       }
@@ -215,12 +234,75 @@ export default function StaffEditor({
     }
   }
 
+  async function handleReloadClick() {
+    if (!onReloadDetail || saving || pendingSave) return;
+    try {
+      const fresh = await onReloadDetail();
+      if (!fresh) return;
+      setIsConflict(false);
+      setSubmitError("");
+      setServerReloadInfo(fresh);
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      setSubmitError(error.message);
+      setIsConflict(true);
+    }
+  }
+
+  function handleApplyServerSnapshot() {
+    if (saving || pendingSave || !initialValue) return;
+    imageSeqRef.current += 1;
+    readerRef.current?.abort();
+    setReadingImage(false);
+    setImageError("");
+    setPendingUpload(false);
+    setErrors({});
+    setSubmitError("");
+    setIsConflict(false);
+    setServerReloadInfo(null);
+    setForm(createInitialForm(initialValue));
+  }
+
+  async function handleReconcileClick() {
+    if (!onReconcileSave || !pendingSave || saving) return;
+    setSubmitError("");
+    try {
+      await onReconcileSave(pendingSave);
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        setSubmitError(error.message);
+      }
+    }
+  }
+
+  if (paused) {
+    return (
+      <section className="staff-panel" aria-labelledby="staff-editor-paused-title" aria-live="polite">
+        <h2 id="staff-editor-paused-title">
+          {verificationFailed ? "Chưa xác minh được quyền quản trị" : "Đang xác minh quyền quản trị…"}
+        </h2>
+        <p role={verificationFailed ? "alert" : "status"} className="staff-panel-description">
+          {verificationFailed
+            ? "Dữ liệu nhân sự và biểu mẫu tạm thời được ẩn khỏi màn hình để bảo vệ thông tin. Bản nháp vẫn được giữ trong bộ nhớ tab nếu phiên quản trị hợp lệ."
+            : "Hệ thống đang kiểm tra lại phiên quản trị. Dữ liệu nhạy cảm tạm thời được ẩn trong khi xác minh…"}
+        </p>
+        {verificationFailed && onRetryVerification ? (
+          <div className="staff-form-actions" style={{ justifyContent: "flex-start" }}>
+            <button type="button" className="staff-button secondary" onClick={onRetryVerification}>
+              Thử xác minh lại
+            </button>
+          </div>
+        ) : null}
+      </section>
+    );
+  }
+
   const salaryPreview = /^\d{1,18}$/.test(String(form.salary ?? "").trim()) && BigInt(String(form.salary).trim()) > 0n
     ? formatSalary(String(form.salary).trim())
     : null;
   const emailChangedSelf = editing && isSelf && form.email.trim() !== baseline.email.trim();
   const isLockedAdmin = editing && initialValue?.role === "ADMIN";
-  const formDisabled = saving || pendingUpload;
+  const formDisabled = saving || pendingUpload || Boolean(pendingSave);
   const todayIso = getTodayIsoDate();
 
   const fieldError = name =>
@@ -246,7 +328,7 @@ export default function StaffEditor({
               : "Nhập thông tin nhân viên mới. Vai trò mặc định là Nhân viên (STAFF); nhân viên mới dùng Quên mật khẩu để đặt mật khẩu lần đầu."}
           </p>
         </div>
-        <button type="button" className="staff-back-button" disabled={saving} onClick={onBack}>
+        <button type="button" className="staff-back-button" disabled={saving} onClick={() => onBack(uncertain)}>
           ← Quay lại danh sách
         </button>
       </div>
@@ -254,11 +336,28 @@ export default function StaffEditor({
       {submitError ? (
         <div className="staff-banner error" role="alert">
           <span>{submitError}</span>
-          {isConflict && onReloadDetail ? (
-            <button type="button" className="staff-button secondary" disabled={saving} onClick={onReloadDetail}>
+          {isConflict && onReloadDetail && !pendingSave ? (
+            <button type="button" className="staff-button secondary" disabled={saving} onClick={() => void handleReloadClick()}>
               Tải lại dữ liệu mới nhất
             </button>
           ) : null}
+        </div>
+      ) : null}
+
+      {serverReloadInfo ? (
+        <div className="staff-banner warning" role="status">
+          <span>
+            Đã tải dữ liệu mới nhất từ máy chủ (phiên bản {serverReloadInfo.version}: {serverReloadInfo.fullName} ·{" "}
+            {serverReloadInfo.email}). Bản nháp bạn đang sửa được giữ nguyên để đối chiếu trước khi lưu theo phiên bản mới hoặc áp dụng bản máy chủ.
+          </span>
+          <button
+            type="button"
+            className="staff-button secondary"
+            disabled={saving || Boolean(pendingSave)}
+            onClick={handleApplyServerSnapshot}
+          >
+            Áp dụng dữ liệu máy chủ mới
+          </button>
         </div>
       ) : null}
 
@@ -546,20 +645,40 @@ export default function StaffEditor({
           </div>
         ) : null}
 
+        {pendingSave ? (
+          <div className="staff-banner warning" role="status" style={{ marginTop: "16px" }}>
+            <span>
+              Đã khóa gửi lại biểu mẫu để tránh tạo trùng hoặc ghi đè sai. Hãy kiểm tra kết quả lưu trên máy chủ hoặc hủy để về danh sách.
+            </span>
+            <button
+              type="button"
+              className="staff-button secondary"
+              disabled={saving}
+              onClick={() => void handleReconcileClick()}
+            >
+              Kiểm tra kết quả lưu
+            </button>
+          </div>
+        ) : null}
+
         {saving ? (
           <p role="status" className="staff-field-hint" style={{ marginTop: "14px" }}>
-            {form.avatarFile ? "Đang tải ảnh lên Cloudinary và lưu thông tin nhân viên…" : "Đang lưu thông tin nhân viên…"}
+            {pendingSave
+              ? "Đang kiểm tra kết quả lưu nhân viên trên máy chủ…"
+              : form.avatarFile
+                ? "Đang tải ảnh lên Cloudinary và lưu thông tin nhân viên…"
+                : "Đang lưu thông tin nhân viên…"}
           </p>
         ) : null}
 
         <div className="staff-form-actions">
-          <button type="button" className="staff-button secondary" disabled={saving} onClick={onBack}>
+          <button type="button" className="staff-button secondary" disabled={saving} onClick={() => onBack(uncertain)}>
             Hủy
           </button>
           <button
             type="submit"
             className="staff-button primary"
-            disabled={saving || readingImage || Boolean(imageError) || pendingUpload}
+            disabled={saving || readingImage || Boolean(imageError) || pendingUpload || Boolean(pendingSave)}
           >
             {editing ? "LƯU THAY ĐỔI" : "THÊM NHÂN VIÊN"}
           </button>

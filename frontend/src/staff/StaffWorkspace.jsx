@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import SiteLayout from "../layout/SiteLayout.jsx";
 import StaffDeleteDialog from "./StaffDeleteDialog.jsx";
 import StaffEditor from "./StaffEditor.jsx";
 import StaffList from "./StaffList.jsx";
-import { deleteStaff, getStaffDetail, listStaff, saveStaff } from "./staffApi.js";
+import { deleteStaff, getStaffDetail, listStaff, reconcileStaffSave, saveStaff } from "./staffApi.js";
 import { STAFF_PAGE_SIZE } from "./staffValidation.js";
 import "./staff.css";
 
@@ -19,10 +20,28 @@ const ADMIN_NAV = [
   { label: "Quản lý tin tức", href: "#news" },
 ];
 
-export default function StaffWorkspace({ layout, account, authorization: header, expiryNotice, onDirtyChange }) {
+export default function StaffWorkspace({
+  layout,
+  account,
+  suspended = false,
+  verificationFailed = false,
+  onRetryVerification,
+  recheckIdentity,
+  getVerifiedAccount,
+  authorization: header,
+  expiryNotice,
+  onDirtyChange,
+}) {
   const { captureSession, isCurrentSession, expireSession, sessionGeneration } = useAuth();
+  const sessionRef = useRef(null);
+  const suspendedRef = useRef(suspended);
+  suspendedRef.current = suspended;
+  const editorDirtyRef = useRef(false);
+  const editorUncertainRef = useRef(false);
+
   const authorization = useMemo(() => {
     const snapshot = captureSession();
+    sessionRef.current = snapshot;
     return {
       header,
       onUnauthorized: () => {
@@ -30,13 +49,19 @@ export default function StaffWorkspace({ layout, account, authorization: header,
           expireSession(snapshot);
         }
       },
+      onForbidden: () => {
+        if (header === `Bearer ${snapshot.token}` && isCurrentSession(snapshot)) {
+          recheckIdentity?.();
+        }
+      },
     };
-  }, [header, sessionGeneration, captureSession, isCurrentSession, expireSession]);
+  }, [header, sessionGeneration, captureSession, isCurrentSession, expireSession, recheckIdentity]);
 
   const [query, setQuery] = useState(EMPTY_QUERY);
   const [listState, setListState] = useState({ loading: true, data: null, error: "" });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState(null);
+  const [confirmLeaveEditor, setConfirmLeaveEditor] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleteUncertain, setDeleteUncertain] = useState(false);
@@ -50,11 +75,12 @@ export default function StaffWorkspace({ layout, account, authorization: header,
 
   useEffect(() => {
     const controller = new AbortController();
+    const requestSnapshot = sessionRef.current;
     setListState(prev => ({ ...prev, loading: true, error: "" }));
 
     listStaff({ ...query, size: STAFF_PAGE_SIZE }, authorization, controller.signal)
       .then(data => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrentSession(requestSnapshot)) return;
         const lastPage = Math.max(0, data.totalPages - 1);
         if (data.totalElements > 0 && query.page > lastPage) {
           setQuery(current => (current.page > lastPage ? { ...current, page: lastPage } : current));
@@ -63,20 +89,62 @@ export default function StaffWorkspace({ layout, account, authorization: header,
         setListState({ loading: false, data, error: "" });
       })
       .catch(error => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isCurrentSession(requestSnapshot)) return;
         setListState({ loading: false, data: null, error: error.message });
       });
 
     return () => controller.abort();
-  }, [query, revision, authorization]);
+  }, [query, revision, authorization, isCurrentSession]);
 
   useEffect(() => () => actionLockRef.current?.abort(), []);
 
   useEffect(() => {
-    if (!editor) {
+    if (!editor && !suspended) {
       headingRef.current?.focus();
     }
-  }, [editor]);
+  }, [editor, suspended]);
+
+  const handleEditorDirtyChange = useCallback(
+    value => {
+      editorDirtyRef.current = Boolean(value);
+      onDirtyChange?.(Boolean(value));
+    },
+    [onDirtyChange],
+  );
+
+  const handleEditorUncertainChange = useCallback(value => {
+    editorUncertainRef.current = Boolean(value);
+  }, []);
+
+  const assertVerifiedAdmin = useCallback(() => {
+    const verified = getVerifiedAccount ? getVerifiedAccount() : account;
+    if (
+      suspendedRef.current ||
+      !verified ||
+      verified.role !== "ADMIN" ||
+      !isCurrentSession(sessionRef.current)
+    ) {
+      recheckIdentity?.();
+      throw Object.assign(new Error("Phiên quản trị đang được xác minh lại. Vui lòng đợi trước khi thao tác."), {
+        status: 403,
+      });
+    }
+  }, [account, getVerifiedAccount, isCurrentSession, recheckIdentity]);
+
+  const closeEditor = useCallback(
+    (shouldRefresh = false) => {
+      setConfirmLeaveEditor(false);
+      editorDirtyRef.current = false;
+      editorUncertainRef.current = false;
+      onDirtyChange?.(false);
+      setEditor(null);
+      setActionError("");
+      if (shouldRefresh) {
+        setRevision(value => value + 1);
+      }
+    },
+    [onDirtyChange],
+  );
 
   const runAction = useCallback(async work => {
     if (actionLockRef.current) return null;
@@ -106,6 +174,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
   }
 
   async function openEdit(row) {
+    if (busy || suspended) return;
     setActionError("");
     setNotice("");
     if (!row) {
@@ -114,6 +183,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
     }
     try {
       await runAction(async signal => {
+        assertVerifiedAdmin();
         const detail = await getStaffDetail(row.id, authorization, signal);
         if (!signal.aborted) {
           setEditor({ value: detail });
@@ -125,6 +195,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
   }
 
   function requestDelete(row) {
+    if (busy || suspended) return;
     setActionError("");
     setNotice("");
     if (!row) {
@@ -149,6 +220,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
     setDeleteError("");
     try {
       await runAction(async signal => {
+        assertVerifiedAdmin();
         await deleteStaff(deleteTarget.id, authorization, signal);
         if (signal.aborted) return;
         const deletedName = deleteTarget.fullName;
@@ -176,6 +248,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
 
   async function handleSaveEditor(formData) {
     await runAction(async signal => {
+      assertVerifiedAdmin();
       const editing = Boolean(editor?.value);
       const saved = await saveStaff(
         formData,
@@ -183,14 +256,14 @@ export default function StaffWorkspace({ layout, account, authorization: header,
           editing,
           id: editor?.value?.id ?? null,
           version: formData.version ?? editor?.value?.version ?? null,
+          expectedUsername: editor?.value?.username ?? null,
         },
         authorization,
         signal,
         uploadedImagesRef.current,
       );
       if (signal.aborted) return;
-      setEditor(null);
-      onDirtyChange?.(false);
+      closeEditor(false);
       reloadList(
         editing
           ? `Đã cập nhật thông tin nhân viên ${saved.fullName} (@${saved.username}).`
@@ -199,22 +272,29 @@ export default function StaffWorkspace({ layout, account, authorization: header,
     });
   }
 
+  async function handleReconcileSave(pendingSave) {
+    const verified = await runAction(async signal => {
+      assertVerifiedAdmin();
+      return reconcileStaffSave(pendingSave, authorization, signal);
+    });
+    if (!verified) return;
+    closeEditor(false);
+    reloadList(
+      pendingSave.editing
+        ? `Đã kiểm tra: thông tin nhân viên ${verified.fullName} (@${verified.username}) đã được cập nhật trên máy chủ.`
+        : `Đã kiểm tra: nhân viên ${verified.fullName} (@${verified.username}) đã được tạo trên máy chủ. Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
+    );
+  }
+
   async function handleReloadEditorDetail() {
-    if (!editor?.value?.id) return;
-    try {
-      await runAction(async signal => {
-        const fresh = await getStaffDetail(editor.value.id, authorization, signal);
-        if (!signal.aborted) {
-          setEditor({ value: fresh });
-        }
-      });
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        setActionError(error.message);
-        setEditor(null);
-        reloadList();
-      }
-    }
+    if (!editor?.value?.id) return null;
+    return runAction(async signal => {
+      assertVerifiedAdmin();
+      const fresh = await getStaffDetail(editor.value.id, authorization, signal);
+      if (signal.aborted) return null;
+      setEditor({ value: fresh });
+      return fresh;
+    });
   }
 
   return (
@@ -232,10 +312,14 @@ export default function StaffWorkspace({ layout, account, authorization: header,
               href={item.href}
               aria-current={item.current ? "page" : undefined}
               onClick={event => {
-                if (item.current && editor) {
-                  event.preventDefault();
-                  setEditor(null);
+                if (!item.current || !editor) return;
+                event.preventDefault();
+                if (busy || suspended) return;
+                if (editorDirtyRef.current) {
+                  setConfirmLeaveEditor(true);
+                  return;
                 }
+                closeEditor(false);
               }}
             >
               {item.label}
@@ -256,7 +340,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
               <p>LECKER Coffee Cafe • Smart Café Management System</p>
             </div>
 
-            {notice ? (
+            {!suspended && notice ? (
               <div className="staff-banner success" role="status">
                 <span>{notice}</span>
                 <button
@@ -270,7 +354,7 @@ export default function StaffWorkspace({ layout, account, authorization: header,
               </div>
             ) : null}
 
-            {actionError ? (
+            {!suspended && actionError ? (
               <div className="staff-banner error" role="alert">
                 <span>{actionError}</span>
                 <button
@@ -286,19 +370,33 @@ export default function StaffWorkspace({ layout, account, authorization: header,
 
             {editor ? (
               <StaffEditor
-                key={editor.value ? `${editor.value.id}:${editor.value.version}` : "create-staff"}
+                key={editor.value ? `edit:${editor.value.id}` : "create-staff"}
                 initialValue={editor.value}
                 isSelf={isSelfAccount(editor.value)}
                 saving={busy}
+                paused={suspended}
+                verificationFailed={verificationFailed}
+                onRetryVerification={onRetryVerification}
                 onSave={handleSaveEditor}
-                onReloadDetail={editor.value ? () => void handleReloadEditorDetail() : undefined}
-                onBack={() => {
-                  onDirtyChange?.(false);
-                  setEditor(null);
-                  setActionError("");
-                }}
-                onDirtyChange={onDirtyChange}
+                onReconcileSave={handleReconcileSave}
+                onReloadDetail={editor.value ? handleReloadEditorDetail : undefined}
+                onBack={closeEditor}
+                onDirtyChange={handleEditorDirtyChange}
+                onUncertainChange={handleEditorUncertainChange}
               />
+            ) : suspended ? (
+              <section className="staff-panel" aria-live="polite">
+                <p role={verificationFailed ? "alert" : "status"}>
+                  {verificationFailed
+                    ? "Chưa xác minh được quyền quản trị. Dữ liệu nhân sự tạm thời được ẩn để bảo vệ thông tin."
+                    : "Đang xác minh lại quyền quản trị…"}
+                </p>
+                {verificationFailed && onRetryVerification ? (
+                  <button type="button" className="staff-button secondary" onClick={onRetryVerification}>
+                    Thử xác minh lại
+                  </button>
+                ) : null}
+              </section>
             ) : (
               <StaffList
                 query={query}
@@ -336,7 +434,14 @@ export default function StaffWorkspace({ layout, account, authorization: header,
         </SiteLayout>
       </div>
 
-      {deleteTarget ? (
+      {!suspended && confirmLeaveEditor ? (
+        <LeaveProfileDialog
+          onCancel={() => setConfirmLeaveEditor(false)}
+          onLeave={() => closeEditor(editorUncertainRef.current)}
+        />
+      ) : null}
+
+      {!suspended && deleteTarget ? (
         <StaffDeleteDialog
           target={deleteTarget}
           pending={busy}
