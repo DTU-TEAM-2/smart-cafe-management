@@ -2,7 +2,7 @@
 
 ## Sửa feedback và chuyển base develop — 04/12/2026
 
-Theo yêu cầu mới, PR #36 đã target develop. [Bản sửa bốn finding, các biến thể liên quan và kiểm chứng develop](dt2-11-pr36-review-fixes.md) là cập nhật mới nhất; các đoạn về base FE tạm bên dưới là lịch sử trước retarget. Giữ PR #30 riêng, ghi rõ phần FE dependency còn xuất hiện trong diff develop; không rewrite hoặc merge PR thay người có quyền.
+Theo yêu cầu mới, PR #36 đã target develop. [Bản sửa bốn finding, các biến thể liên quan và kiểm chứng develop](dt2-11-pr36-review-fixes.md) là cập nhật mới nhất; các đoạn về base FE tạm bên dưới là lịch sử trước retarget. FE #30 đã được maintainer merge vào develop@fe44122 trong lúc xử lý; nhánh backend đã đồng bộ ancestry và kiểm lại diff, không còn phần FE dependency trong diff target. Không rewrite hoặc merge PR thay người có quyền.
 
 ## Đồng bộ conflict, đối chiếu yêu cầu và rà lỗi — 04/12/2026
 
