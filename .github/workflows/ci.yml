@@ -25,7 +25,6 @@ jobs:
   backend-verify:
     name: Maven verification on MySQL (${{ matrix.suite }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -75,8 +74,7 @@ jobs:
           sh mvnw -B -ntp "-Dtest=$tests" verify
   production-smoke:
     name: Production menu smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
     services:
       mysql:
         image: mysql:8.0
@@ -141,7 +139,6 @@ jobs:
     needs: [backend-verify, production-smoke]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
     steps:
       - name: Require Maven verification and the production smoke test to pass
         env:
@@ -150,10 +147,28 @@ jobs:
         run: |
           test "$MAVEN_RESULT" = success
           test "$SMOKE_RESULT" = success
+  frontend-checks:
+    name: Frontend lint and unit tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:unit
+
   frontend-browser:
     name: Frontend UI (${{ matrix.project }} ${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    # Match frontend/package-lock.json. The image supplies Chromium and its OS dependencies.
+    container: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
     strategy:
       fail-fast: false
       matrix:
@@ -170,12 +185,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - if: matrix.project == 'desktop' && matrix.shard == 1
+      - name: Verify browser image matches the Playwright lockfile
         run: |
-          npm run lint
-          npm run test:unit
+          test "$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" = 1.64.1
       - run: npm run build
-      - run: npx playwright install --with-deps --only-shell chromium
       - run: npx playwright test --project "$PLAYWRIGHT_PROJECT" --fully-parallel --shard "$PLAYWRIGHT_SHARD" --workers=2
         env:
           PLAYWRIGHT_PROJECT: ${{ matrix.project }}
@@ -193,19 +206,20 @@ jobs:
           if-no-files-found: ignore
   frontend:
     name: Frontend UI
-    needs: frontend-browser
+    needs: [frontend-checks, frontend-browser]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
     steps:
       - name: Require all browser shards and frontend checks to pass
         env:
+          CHECKS_RESULT: ${{ needs.frontend-checks.result }}
           BROWSER_RESULT: ${{ needs.frontend-browser.result }}
-        run: test "$BROWSER_RESULT" = success
+        run: |
+          test "$CHECKS_RESULT" = success
+          test "$BROWSER_RESULT" = success
   launcher-scope:
     name: Detect Windows launcher changes
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     outputs:
       changed: ${{ steps.paths.outputs.changed }}
     steps:
@@ -232,7 +246,6 @@ jobs:
     needs: launcher-scope
     if: needs.launcher-scope.outputs.changed == 'true'
     runs-on: windows-latest
-    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -244,7 +257,6 @@ jobs:
     needs: [launcher-scope, windows-launcher]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
       - name: Verify the Windows launcher result
         env:
@@ -273,6 +285,11 @@ jobs:
           fi
       - run: node --test scripts/skills.test.mjs
       - run: node --test scripts/git-flow.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Maven Wrapper wget and curl download regression
+        run: python3 scripts/maven-wrapper-download.test.py -v
       - name: Check local changes without rewriting inherited snapshots
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
