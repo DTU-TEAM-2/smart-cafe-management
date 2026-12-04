@@ -21,4 +21,6 @@ Transaction khóa hàng cafe_tables, kiểm version, rồi đọc khóa hiện h
 
 FE dùng lại bố cục quản lý bàn ở `#admin-tables`, thêm link từ dashboard ADMIN; preview development `/preview/tables` tiếp tục độc lập. Production gửi CRUD/tìm/phân trang lên server, hủy đọc cũ khi đổi tìm kiếm/trang, bỏ response khi unmount, khóa thao tác đang gửi và cho tải lại khi lỗi. Không tự thử lại mutation không rõ kết quả; tải lại trước khi thao tác lại.
 
+Sau lỗi ghi xác định (như 400/409), form giữ draft và version ban đầu, không tự nhận version mới từ danh sách. Tải lại hỏi xác nhận bỏ draft rồi đóng editor trước khi đọc dữ liệu mới. Lỗi mạng/timeout/5xx hoặc không đọc được phản hồi thành công được coi là chưa rõ kết quả: khóa ghi lại, cho đóng hộp xóa và tải lại danh sách trước thao tác tiếp. Escape không đóng hộp xóa khi request đang gửi. Thông báo thiếu dữ liệu/chưa chọn/từ khóa trống/không tìm thấy giữ nội dung SRS kèm hướng dẫn tiếng Việt.
+
 Không migration, seed startup hoặc ghi database hệ thống. Dùng DDL verified 20261113.1; vận hành thật cần môi trường đã đối chiếu tương thích, không chuyển lineage legacy tự động.

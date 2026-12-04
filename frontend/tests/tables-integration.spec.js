@@ -58,12 +58,94 @@ test("a dropped create response requires a read before another write", async ({ 
   expect(posts).toBe(1);
 });
 
+test("busy delete ignores Escape and an uncertain delete cannot be submitted twice", async ({ page }) => {
+  await signIn(page);
+  let rows = [{ id: "101", code: "TB001", state: "Tốt", empty: true, version: 0 }];
+  let deletes = 0;
+  let release;
+  let started;
+  const pending = new Promise(resolve => { release = resolve; });
+  const seen = new Promise(resolve => { started = resolve; });
+  await page.route("**/api/v1/admin/tables**", async route => {
+    if (route.request().method() === "DELETE") {
+      deletes++; started();
+      await pending;
+      rows = [];
+      return route.fulfill({ status: 503, json: { detail: "Unknown result" } });
+    }
+    return route.fulfill({ json: { items: rows, total: rows.length, page: 0, size: 10 } });
+  });
+  await page.goto("http://127.0.0.1:15174/#admin-tables");
+  await expect(page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Xóa bàn TB001?" });
+  await dialog.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
+  await seen;
+  await expect(dialog.getByRole("button", { name: "Hủy xóa", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog.getByRole("alert")).toContainText("tải lại");
+  await expect(dialog.getByRole("button", { name: "Xác nhận xóa", exact: true })).toBeDisabled();
+  const cancel = dialog.getByRole("button", { name: "Hủy xóa", exact: true });
+  await cancel.focus();
+  await page.keyboard.press("Tab");
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chưa có bàn", exact: true })).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test("a failed list read offers retry without showing a successful empty list", async ({ page }) => {
+  await signIn(page);
+  let reads = 0;
+  await page.route("**/api/v1/admin/tables**", route => {
+    reads++;
+    return reads === 1
+      ? route.fulfill({ status: 503, json: { detail: "Database unavailable" } })
+      : route.fulfill({ json: { items: [], total: 0, page: 0, size: 10 } });
+  });
+  await page.goto("http://127.0.0.1:15174/#admin-tables");
+  await expect(page.getByRole("alert")).toContainText("Database unavailable");
+  await expect(page.getByRole("heading", { name: "Chưa có bàn", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Chưa có bàn", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeEnabled();
+  expect(reads).toBe(2);
+});
+
 async function signIn(page, role = "ADMIN") {
   await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "fixture-table-token"));
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "1", username: "fixture", fullName: "Fixture", role } }));
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: { id: "1", username: "fixture", name: "Fixture", role } }));
   await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: "1", items: [] } }));
 }
+
+test("production keeps SRS messages and blocks invalid actions before any write", async ({ page }) => {
+  await signIn(page);
+  const methods = [];
+  await page.route("**/api/v1/admin/tables**", route => {
+    methods.push(route.request().method());
+    return route.fulfill({ json: { items: [], total: 0, page: 0, size: 10 } });
+  });
+  await page.goto("http://127.0.0.1:15174/#admin-tables");
+  for (const name of ["Sửa bàn (Edit)", "Xóa bàn (Remove)"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("No table is chosen!");
+  }
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Please enter a keyword!");
+  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Some of fields are invalid!" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Hủy", exact: true }).click();
+  await page.getByRole("searchbox").fill("missing");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page.getByText("Not found! Thử từ khóa khác hoặc chọn Show List Table.", { exact: true })).toBeVisible();
+  expect(methods.every(method => method === "GET")).toBe(true);
+});
 
 test("production denies STAFF without requesting table management data", async ({ page }) => {
   await signIn(page, "STAFF");

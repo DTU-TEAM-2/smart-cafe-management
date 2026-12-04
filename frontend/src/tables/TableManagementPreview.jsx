@@ -146,7 +146,7 @@ export default function TableManagementPreview({ authorization }) {
   function search(event) {
     event.preventDefault();
     clearFeedback();
-    if (!query.trim()) { setError("Vui lòng nhập từ khóa tìm kiếm."); return; }
+    if (!query.trim()) { setError(live ? "Please enter a keyword! Vui lòng nhập từ khóa tìm kiếm." : "Vui lòng nhập từ khóa tìm kiếm."); return; }
     leaveDraft(() => {
       setFilter({ field: searchField, keyword: normalize(query) });
       setPage(0);
@@ -192,12 +192,12 @@ export default function TableManagementPreview({ authorization }) {
         <button ref={addButton} className="table-primary" onClick={startAdd}>Thêm bàn (Add)</button>
         <button onClick={() => {
           clearFeedback();
-          if (!selected) { setError("No table is chosen. Vui lòng chọn một bàn."); return; }
+          if (!selected) { setError("No table is chosen! Vui lòng chọn một bàn."); return; }
           editor.current?.querySelector("input[name=state]")?.focus();
         }}>Sửa bàn (Edit)</button>
         <button className="table-danger" onClick={() => {
           clearFeedback();
-          if (!selected) { setError("No table is chosen. Vui lòng chọn một bàn."); return; }
+          if (!selected) { setError("No table is chosen! Vui lòng chọn một bàn."); return; }
           leaveDraft(() => setRemoving(selected));
         }}>Xóa bàn (Remove)</button>
       </div>
@@ -227,7 +227,7 @@ export default function TableManagementPreview({ authorization }) {
             </tr>)}</tbody>
           </table>
         </div>
-        {filtered.length === 0 && !loading && <div className="table-empty"><h3>{filter ? "Không tìm thấy bàn" : live ? "Chưa có bàn" : "Chưa có bàn trong bản thử"}</h3><p>{filter ? "Thử từ khóa khác hoặc chọn Show List Table." : "Chọn Thêm bàn để bắt đầu."}</p></div>}
+        {filtered.length === 0 && !loading && <div className="table-empty"><h3>{filter ? "Không tìm thấy bàn" : live ? "Chưa có bàn" : "Chưa có bàn trong bản thử"}</h3><p>{filter ? `${live ? "Not found! " : ""}Thử từ khóa khác hoặc chọn Show List Table.` : "Chọn Thêm bàn để bắt đầu."}</p></div>}
         <nav className="table-pagination" aria-label="Phân trang danh sách bàn">
           <button disabled={currentPage === 0} onClick={() => leaveDraft(() => { setPage(currentPage - 1); resetSelection(); clearFeedback(); })}>Trang trước</button>
           <span>Trang {currentPage + 1} / {pageCount}</span>
@@ -269,8 +269,8 @@ function TableEditor({ table, onSave, onCancel, live, onDirtyChange }) {
   async function submit(event) {
     event.preventDefault();
     const nextErrors = {};
-    if (!displayId.trim()) nextErrors.displayId = "Vui lòng nhập ID.";
-    if (!state.trim()) nextErrors.state = "Vui lòng nhập State.";
+    if (!displayId.trim()) nextErrors.displayId = `${live ? "Some of fields are invalid! " : ""}Vui lòng nhập ID.`;
+    if (!state.trim()) nextErrors.state = `${live ? "Some of fields are invalid! " : ""}Vui lòng nhập State.`;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       form.current.elements.namedItem(Object.keys(nextErrors)[0])?.focus();
