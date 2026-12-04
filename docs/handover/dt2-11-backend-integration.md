@@ -1,5 +1,9 @@
 # DT2-11 — backend và tích hợp, 02/12/2026
 
+## Sửa feedback và chuyển base develop — 04/12/2026
+
+Theo yêu cầu mới, PR #36 đã target develop. [Bản sửa bốn finding, các biến thể liên quan và kiểm chứng develop](dt2-11-pr36-review-fixes.md) là cập nhật mới nhất; các đoạn về base FE tạm bên dưới là lịch sử trước retarget. Giữ PR #30 riêng, ghi rõ phần FE dependency còn xuất hiện trong diff develop; không rewrite hoặc merge PR thay người có quyền.
+
 ## Đồng bộ conflict, đối chiếu yêu cầu và rà lỗi — 04/12/2026
 
 Đọc lại Jira DT2-11 và DT2-73/74/75/76/77 trực tiếp ngày 04/12; đối chiếu Word/requirements.txt/ảnh trong `dt2-11-source`, QA No.24–29 đã lưu và API contract. Không phát hiện quy tắc nghiệp vụ mới thay QA đã ghi nhận. Các AC trên Jira vẫn chưa tick; việc mở review không thay nghiệm thu của QA.
