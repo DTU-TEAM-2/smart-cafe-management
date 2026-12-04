@@ -1,45 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { imageDimensions } from "../menu/imageDimensions.js";
 import {
+  analyzeStaffConflict,
+  createInitialStaffForm,
+  mergeStaffConflict,
+} from "./staffConflict.js";
+import {
   formatSalary,
   getTodayIsoDate,
   MAX_AVATAR_BYTES,
   MAX_AVATAR_PIXELS,
   validateStaffForm,
 } from "./staffValidation.js";
-
-function createInitialForm(initialValue) {
-  if (!initialValue) {
-    return {
-      username: "",
-      fullName: "",
-      email: "",
-      phone: "",
-      address: "",
-      gender: "",
-      birthday: "",
-      role: "STAFF",
-      salary: "",
-      avatarMediaId: null,
-      avatarUrl: "",
-      avatarFile: null,
-    };
-  }
-  return {
-    username: initialValue.username ?? "",
-    fullName: initialValue.fullName ?? "",
-    email: initialValue.email ?? "",
-    phone: initialValue.phone ?? "",
-    address: initialValue.address ?? "",
-    gender: initialValue.gender ?? "",
-    birthday: initialValue.birthday ?? "",
-    role: initialValue.role ?? "STAFF",
-    salary: initialValue.salary ?? "",
-    avatarMediaId: initialValue.avatarMediaId ?? null,
-    avatarUrl: initialValue.avatarUrl ?? "",
-    avatarFile: null,
-  };
-}
 
 function isFormModified(form, baseline) {
   return (
@@ -67,17 +39,20 @@ export default function StaffEditor({
   onSave,
   onReconcileSave,
   onReloadDetail,
+  onRebaseEditor,
   onBack,
   onDirtyChange,
   onUncertainChange,
 }) {
   const editing = Boolean(initialValue);
-  const baseline = useMemo(() => createInitialForm(initialValue), [initialValue]);
+  const baseline = useMemo(() => createInitialStaffForm(initialValue), [initialValue]);
   const [form, setForm] = useState(baseline);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [isConflict, setIsConflict] = useState(false);
-  const [serverReloadInfo, setServerReloadInfo] = useState(null);
+  const [pendingConflictReload, setPendingConflictReload] = useState(null);
+  const [conflictChoices, setConflictChoices] = useState({});
+  const [rebaseNotice, setRebaseNotice] = useState("");
   const [imageError, setImageError] = useState("");
   const [readingImage, setReadingImage] = useState(false);
   const [pendingUpload, setPendingUpload] = useState(false);
@@ -87,8 +62,21 @@ export default function StaffEditor({
   const readerRef = useRef(null);
   const imageSeqRef = useRef(0);
 
+  const conflictAnalysis = useMemo(
+    () =>
+      pendingConflictReload
+        ? analyzeStaffConflict(baseline, form, createInitialStaffForm(pendingConflictReload))
+        : null,
+    [pendingConflictReload, baseline, form],
+  );
+  const unresolvedConflictCount = conflictAnalysis
+    ? conflictAnalysis.twoWayConflicts.filter(
+        item => conflictChoices[item.field] !== "local" && conflictChoices[item.field] !== "server",
+      ).length
+    : 0;
+
   const uncertain = pendingUpload || Boolean(pendingSave);
-  const dirty = isFormModified(form, baseline) || saving || uncertain;
+  const dirty = isFormModified(form, baseline) || saving || uncertain || Boolean(pendingConflictReload);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -109,7 +97,7 @@ export default function StaffEditor({
   }, []);
 
   function updateField(name, nextValue) {
-    if (saving || pendingUpload || pendingSave) return;
+    if (saving || pendingUpload || pendingSave || pendingConflictReload) return;
     setForm(current => ({ ...current, [name]: nextValue }));
     setErrors(current => {
       if (!current[name]) return current;
@@ -118,11 +106,12 @@ export default function StaffEditor({
       return next;
     });
     setSubmitError("");
+    setRebaseNotice("");
     setIsConflict(false);
   }
 
   function clearImage() {
-    if (saving || pendingUpload || pendingSave) return;
+    if (saving || pendingUpload || pendingSave || pendingConflictReload) return;
     imageSeqRef.current += 1;
     readerRef.current?.abort();
     setReadingImage(false);
@@ -137,7 +126,7 @@ export default function StaffEditor({
   }
 
   async function handleImageFile(file) {
-    if (!file || saving || pendingUpload || pendingSave) return;
+    if (!file || saving || pendingUpload || pendingSave || pendingConflictReload) return;
     const seq = ++imageSeqRef.current;
     readerRef.current?.abort();
     setReadingImage(false);
@@ -192,7 +181,7 @@ export default function StaffEditor({
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (readingImage || imageError || saving || pendingUpload || pendingSave) return;
+    if (readingImage || imageError || saving || pendingUpload || pendingSave || pendingConflictReload) return;
 
     const { errors: validationErrors, normalized } = validateStaffForm(form, {
       editing,
@@ -209,7 +198,7 @@ export default function StaffEditor({
     setErrors({});
     setSubmitError("");
     setIsConflict(false);
-    setServerReloadInfo(null);
+    setRebaseNotice("");
     try {
       await onSave({
         ...normalized,
@@ -239,9 +228,28 @@ export default function StaffEditor({
     try {
       const fresh = await onReloadDetail();
       if (!fresh) return;
+      const serverForm = createInitialStaffForm(fresh);
+      const analysis = analyzeStaffConflict(baseline, form, serverForm);
+      const serverChanged =
+        fresh.version !== initialValue?.version ||
+        analysis.serverOnlyFields.length > 0 ||
+        analysis.twoWayConflicts.length > 0 ||
+        analysis.convergedFields.length > 0;
+
       setIsConflict(false);
       setSubmitError("");
-      setServerReloadInfo(fresh);
+      setRebaseNotice("");
+      setConflictChoices({});
+
+      if (!serverChanged) {
+        setPendingConflictReload(null);
+        setRebaseNotice(
+          `Bản ghi trên máy chủ vẫn ở phiên bản ${fresh.version} và chưa có thay đổi từ người khác (xung đột có thể do Email bị trùng với tài khoản khác). Hãy kiểm tra lại thông tin rồi lưu lại.`,
+        );
+        return;
+      }
+
+      setPendingConflictReload(fresh);
     } catch (error) {
       if (error.name === "AbortError") return;
       setSubmitError(error.message);
@@ -249,8 +257,37 @@ export default function StaffEditor({
     }
   }
 
+  function handleMergeConflict() {
+    if (saving || pendingSave || !pendingConflictReload || !conflictAnalysis) return;
+    if (unresolvedConflictCount > 0) return;
+
+    const serverForm = createInitialStaffForm(pendingConflictReload);
+    const mergedForm = mergeStaffConflict(baseline, form, serverForm, conflictChoices);
+    const nextVersion = pendingConflictReload.version;
+
+    if (!mergedForm.avatarFile) {
+      imageSeqRef.current += 1;
+      readerRef.current?.abort();
+      setReadingImage(false);
+      setImageError("");
+      setPendingUpload(false);
+    }
+
+    setErrors({});
+    setSubmitError("");
+    setIsConflict(false);
+    setConflictChoices({});
+    setForm(mergedForm);
+    onRebaseEditor?.(pendingConflictReload);
+    setPendingConflictReload(null);
+    setRebaseNotice(
+      `Đã hợp nhất bản nháp với dữ liệu máy chủ phiên bản ${nextVersion}. Hãy rà soát thông tin trên biểu mẫu rồi bấm "LƯU THAY ĐỔI".`,
+    );
+  }
+
   function handleApplyServerSnapshot() {
-    if (saving || pendingSave || !initialValue) return;
+    if (saving || pendingSave || !pendingConflictReload) return;
+    const nextVersion = pendingConflictReload.version;
     imageSeqRef.current += 1;
     readerRef.current?.abort();
     setReadingImage(false);
@@ -259,8 +296,11 @@ export default function StaffEditor({
     setErrors({});
     setSubmitError("");
     setIsConflict(false);
-    setServerReloadInfo(null);
-    setForm(createInitialForm(initialValue));
+    setConflictChoices({});
+    setForm(createInitialStaffForm(pendingConflictReload));
+    onRebaseEditor?.(pendingConflictReload);
+    setPendingConflictReload(null);
+    setRebaseNotice(`Đã áp dụng toàn bộ dữ liệu máy chủ phiên bản ${nextVersion}.`);
   }
 
   async function handleReconcileClick() {
@@ -302,7 +342,7 @@ export default function StaffEditor({
     : null;
   const emailChangedSelf = editing && isSelf && form.email.trim() !== baseline.email.trim();
   const isLockedAdmin = editing && initialValue?.role === "ADMIN";
-  const formDisabled = saving || pendingUpload || Boolean(pendingSave);
+  const formDisabled = saving || pendingUpload || Boolean(pendingSave) || Boolean(pendingConflictReload);
   const todayIso = getTodayIsoDate();
 
   const fieldError = name =>
@@ -336,7 +376,7 @@ export default function StaffEditor({
       {submitError ? (
         <div className="staff-banner error" role="alert">
           <span>{submitError}</span>
-          {isConflict && onReloadDetail && !pendingSave ? (
+          {isConflict && onReloadDetail && !pendingSave && !pendingConflictReload ? (
             <button type="button" className="staff-button secondary" disabled={saving} onClick={() => void handleReloadClick()}>
               Tải lại dữ liệu mới nhất
             </button>
@@ -344,20 +384,120 @@ export default function StaffEditor({
         </div>
       ) : null}
 
-      {serverReloadInfo ? (
+      {pendingConflictReload && conflictAnalysis ? (
+        <section className="staff-conflict-panel" aria-labelledby="staff-conflict-title">
+          <h3 id="staff-conflict-title">
+            Đối soát xung đột với máy chủ (bản nháp đang ở phiên bản {initialValue?.version ?? "?"} → máy chủ đã cập nhật lên phiên bản{" "}
+            {pendingConflictReload.version})
+          </h3>
+          <p className="staff-conflict-lead">
+            Nút <strong>LƯU THAY ĐỔI</strong> đang tạm khóa để tránh ghi đè cập nhật đồng thời từ người dùng khác. Hãy kiểm tra toàn bộ thay đổi bên dưới rồi chọn hợp nhất có kiểm soát hoặc áp dụng toàn bộ dữ liệu máy chủ.
+          </p>
+
+          {conflictAnalysis.serverOnlyFields.length > 0 ? (
+            <div className="staff-conflict-group">
+              <h4>Thay đổi mới trên máy chủ (bạn chưa sửa — sẽ giữ theo máy chủ khi hợp nhất)</h4>
+              <ul>
+                {conflictAnalysis.serverOnlyFields.map(item => (
+                  <li key={item.field}>
+                    <strong>{item.label}:</strong> máy chủ đổi từ{" "}
+                    <span className="staff-conflict-old">{item.baseDisplay}</span> thành{" "}
+                    <span className="staff-conflict-new">{item.serverDisplay}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {conflictAnalysis.localOnlyFields.length > 0 ? (
+            <div className="staff-conflict-group">
+              <h4>Thay đổi trong bản nháp của bạn (sẽ được giữ khi hợp nhất)</h4>
+              <ul>
+                {conflictAnalysis.localOnlyFields.map(item => (
+                  <li key={item.field}>
+                    <strong>{item.label}:</strong> <span className="staff-conflict-new">{item.localDisplay}</span>{" "}
+                    <span className="staff-conflict-meta">(máy chủ vẫn là: {item.serverDisplay})</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {conflictAnalysis.twoWayConflicts.length > 0 ? (
+            <div className="staff-conflict-group">
+              <h4>Trường xung đột 2 chiều (bắt buộc chọn giá trị trước khi hợp nhất)</h4>
+              {conflictAnalysis.twoWayConflicts.map(item => (
+                <fieldset key={item.field} className="staff-conflict-choice">
+                  <legend>{item.label}</legend>
+                  <label className="staff-conflict-option">
+                    <input
+                      type="radio"
+                      name={`staff-conflict-${item.field}`}
+                      value="local"
+                      checked={conflictChoices[item.field] === "local"}
+                      disabled={saving}
+                      onChange={() =>
+                        setConflictChoices(current => ({ ...current, [item.field]: "local" }))
+                      }
+                    />
+                    <span>
+                      Giữ giá trị bản nháp: <strong>{item.localDisplay}</strong>
+                    </span>
+                  </label>
+                  <label className="staff-conflict-option">
+                    <input
+                      type="radio"
+                      name={`staff-conflict-${item.field}`}
+                      value="server"
+                      checked={conflictChoices[item.field] === "server"}
+                      disabled={saving}
+                      onChange={() =>
+                        setConflictChoices(current => ({ ...current, [item.field]: "server" }))
+                      }
+                    />
+                    <span>
+                      Dùng giá trị máy chủ (phiên bản {pendingConflictReload.version}):{" "}
+                      <strong>{item.serverDisplay}</strong>
+                    </span>
+                  </label>
+                </fieldset>
+              ))}
+            </div>
+          ) : null}
+
+          {conflictAnalysis.serverOnlyFields.length === 0 &&
+          conflictAnalysis.localOnlyFields.length === 0 &&
+          conflictAnalysis.twoWayConflicts.length === 0 ? (
+            <p className="staff-conflict-lead">
+              Các trường dữ liệu hiện khớp với máy chủ, chỉ khác số phiên bản ({initialValue?.version} →{" "}
+              {pendingConflictReload.version}). Hãy xác nhận chuyển lên phiên bản mới để lưu tiếp.
+            </p>
+          ) : null}
+
+          <div className="staff-conflict-actions">
+            <button
+              type="button"
+              className="staff-button primary"
+              disabled={saving || unresolvedConflictCount > 0}
+              onClick={handleMergeConflict}
+            >
+              Hợp nhất lên phiên bản {pendingConflictReload.version}
+            </button>
+            <button
+              type="button"
+              className="staff-button secondary"
+              disabled={saving}
+              onClick={handleApplyServerSnapshot}
+            >
+              Áp dụng toàn bộ dữ liệu máy chủ mới
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {rebaseNotice ? (
         <div className="staff-banner warning" role="status">
-          <span>
-            Đã tải dữ liệu mới nhất từ máy chủ (phiên bản {serverReloadInfo.version}: {serverReloadInfo.fullName} ·{" "}
-            {serverReloadInfo.email}). Bản nháp bạn đang sửa được giữ nguyên để đối chiếu trước khi lưu theo phiên bản mới hoặc áp dụng bản máy chủ.
-          </span>
-          <button
-            type="button"
-            className="staff-button secondary"
-            disabled={saving || Boolean(pendingSave)}
-            onClick={handleApplyServerSnapshot}
-          >
-            Áp dụng dữ liệu máy chủ mới
-          </button>
+          <span>{rebaseNotice}</span>
         </div>
       ) : null}
 
@@ -678,7 +818,14 @@ export default function StaffEditor({
           <button
             type="submit"
             className="staff-button primary"
-            disabled={saving || readingImage || Boolean(imageError) || pendingUpload || Boolean(pendingSave)}
+            disabled={
+              saving ||
+              readingImage ||
+              Boolean(imageError) ||
+              pendingUpload ||
+              Boolean(pendingSave) ||
+              Boolean(pendingConflictReload)
+            }
           >
             {editing ? "LƯU THAY ĐỔI" : "THÊM NHÂN VIÊN"}
           </button>

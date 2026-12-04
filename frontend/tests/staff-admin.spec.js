@@ -143,7 +143,7 @@ function setupStaffMock(page, initialRows = makeDataset(), { expectedToken = "fi
   let forceCreateConflictOnce = false;
   let forceCreateLostAckOnce = false;
   let forceUpdateConflictOnce = false;
-  let conflictServerName = "";
+  let conflictServerPatch = null;
   let forceUpdateLostAckOnce = false;
   let holdUpdatePromise = null;
 
@@ -292,12 +292,16 @@ function setupStaffMock(page, initialRows = makeDataset(), { expectedToken = "fi
         expect(body.username).toBeUndefined();
         if (forceUpdateConflictOnce) {
           forceUpdateConflictOnce = false;
+          const patch =
+            typeof conflictServerPatch === "string"
+              ? { fullName: conflictServerPatch }
+              : (conflictServerPatch ?? {});
           rows[idx] = {
             ...rows[idx],
-            ...(conflictServerName ? { fullName: conflictServerName } : {}),
+            ...patch,
             version: String(Number(rows[idx].version) + 1),
           };
-          conflictServerName = "";
+          conflictServerPatch = null;
           return route.fulfill({
             status: 409,
             json: { detail: "Profile changed; reload before editing." },
@@ -368,9 +372,9 @@ function setupStaffMock(page, initialRows = makeDataset(), { expectedToken = "fi
     setCreateLostAckOnce: val => {
       forceCreateLostAckOnce = val;
     },
-    setUpdateConflictOnce: (val, nextServerName = "") => {
+    setUpdateConflictOnce: (val, nextServerPatch = null) => {
       forceUpdateConflictOnce = val;
-      conflictServerName = nextServerName;
+      conflictServerPatch = nextServerPatch;
     },
     setUpdateLostAckOnce: val => {
       forceUpdateLostAckOnce = val;
@@ -601,17 +605,23 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByLabel("Vai trò")).toBeDisabled();
     await page.getByRole("button", { name: "← Quay lại danh sách" }).click();
 
-    // Editing STAFF with 409 stale version -> reload preserves draft -> save against fresh version
+    // Editing STAFF with 409 stale version (Admin A edits name, Admin B updates salary on server) -> controlled merge -> save
     await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
     await page.getByLabel(/Họ và tên/).fill("Trần Thu Hà Đã Sửa");
-    mock.setUpdateConflictOnce(true, "Trần Thu Hà Server");
+    mock.setUpdateConflictOnce(true, { salary: "9000000" });
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("alert").last()).toContainText("Profile changed");
     await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
+    await expect(page.locator(".staff-conflict-panel")).toContainText("9.000.000 VNĐ");
+    await page.getByRole("button", { name: "Hợp nhất lên phiên bản 2" }).click();
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Đã Sửa");
-    await expect(page.getByRole("status").filter({ hasText: "Đã tải dữ liệu mới nhất từ máy chủ" })).toBeVisible();
+    await expect(page.getByLabel(/Lương \(VNĐ\)/)).toHaveValue("9000000");
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    const updatedRow3 = mock.getStats().rows.find(r => r.id === "3");
+    expect(updatedRow3.salary).toBe("9000000");
+    expect(updatedRow3.version).toBe("3");
 
     // Delete cancel preserves data (no DELETE sent)
     const deleteBtn = page.getByRole("button", { name: "Xóa Trần Thu Hà Đã Sửa" });
@@ -699,8 +709,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     });
     await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
 
-    // First PUT returns 409; first GET reload returns 503
-    mock.setUpdateConflictOnce(true, "Trần Thu Hà (Bản mới trên server)");
+    // First PUT returns 409 (server bumped both fullName & phone); first GET reload returns 503
+    mock.setUpdateConflictOnce(true, { fullName: "Trần Thu Hà (Bản mới trên server)", phone: "0909998888" });
     mock.setDetailErrorOnce(true);
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("alert").last()).toContainText("Profile changed");
@@ -711,14 +721,20 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Bản Nháp");
     await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
 
-    // Retry GET succeeds 200: draft and pending avatar stay intact, explicit apply button offered
+    // Retry GET succeeds 200: Save locked, diff shows phone & two-way name conflict, merge disabled until choice
     await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Bản Nháp");
     await expect(page.getByText("Tệp mới: draft-avatar.png")).toBeVisible();
-    await expect(page.getByRole("status").filter({ hasText: "phiên bản 2" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
+    await expect(page.locator(".staff-conflict-panel")).toContainText("0909998888");
+    await expect(page.getByRole("button", { name: "Hợp nhất lên phiên bản 2" })).toBeDisabled();
 
-    await page.getByRole("button", { name: "Áp dụng dữ liệu máy chủ mới" }).click();
+    const conflictAxe = await new AxeBuilder({ page }).include(".staff-conflict-panel").analyze();
+    expect(conflictAxe.violations).toEqual([]);
+
+    await page.getByRole("button", { name: "Áp dụng toàn bộ dữ liệu máy chủ mới" }).click();
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà (Bản mới trên server)");
+    await expect(page.getByLabel(/Số điện thoại/)).toHaveValue("0909998888");
     await expect(page.getByText("Tệp mới: draft-avatar.png")).toHaveCount(0);
   });
 
@@ -953,5 +969,74 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await page.getByRole("button", { name: "Rời trang" }).click();
     await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
     expect(mock.getStats().updates).toBe(1);
+  });
+
+  test("409 đối soát 2 chiều, giữ version gốc đến khi chọn hợp nhất và xử lý xung đột nối tiếp v2 -> v3", async ({
+    page,
+  }) => {
+    await signInAs(page, SELF_ADMIN);
+    const mock = setupStaffMock(page);
+
+    await page.goto("http://127.0.0.1:15174/#admin-staff");
+    await page.getByRole("button", { name: "Sửa Trần Thu Hà !" }).click();
+
+    // Admin A edits fullName (two-way conflict) + phone (local-only); Server edits fullName + salary -> v2
+    await page.getByLabel(/Họ và tên/).fill("Ten Nhap A");
+    await page.getByLabel(/Số điện thoại/).fill("0901112233");
+    mock.setUpdateConflictOnce(true, { fullName: "Ten Server B", salary: "8800000" });
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("alert").last()).toContainText("Profile changed");
+
+    // Reload v2: Save stays locked, Merge stays disabled until conflicting fullName is explicitly chosen
+    await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    const panel = page.locator(".staff-conflict-panel");
+    await expect(panel).toContainText("8.800.000 VNĐ");
+    await expect(panel).toContainText("0901112233");
+    await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
+    const mergeV2Btn = page.getByRole("button", { name: "Hợp nhất lên phiên bản 2" });
+    await expect(mergeV2Btn).toBeDisabled();
+
+    // Choose explicit local value for two-way conflicting fullName -> rebase to v2
+    await panel.getByLabel(/Giữ giá trị bản nháp: Ten Nhap A/).check();
+    await expect(mergeV2Btn).toBeEnabled();
+    await mergeV2Btn.click();
+
+    // Form now merges server salary 8800000 while keeping fullName Ten Nhap A & phone 0901112233
+    await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Ten Nhap A");
+    await expect(page.getByLabel(/Số điện thoại/)).toHaveValue("0901112233");
+    await expect(page.getByLabel(/Lương \(VNĐ\)/)).toHaveValue("8800000");
+
+    // Inject second concurrent update on v2 -> v3 (server updates address) before saving
+    mock.setUpdateConflictOnce(true, { address: "Đà Nẵng Mới v3" });
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("alert").last()).toContainText("Profile changed");
+
+    await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    await expect(page.locator(".staff-conflict-panel")).toContainText("Đà Nẵng Mới v3");
+    await page.getByRole("button", { name: "Hợp nhất lên phiên bản 3" }).click();
+
+    await expect(page.getByLabel(/Địa chỉ/)).toHaveValue("Đà Nẵng Mới v3");
+    await expect(page.getByLabel(/Lương \(VNĐ\)/)).toHaveValue("8800000");
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên Ten Nhap A" })).toBeVisible();
+
+    const finalRow = mock.getStats().rows.find(r => r.id === "3");
+    expect(finalRow.fullName).toBe("Ten Nhap A");
+    expect(finalRow.phone).toBe("0901112233");
+    expect(finalRow.salary).toBe("8800000");
+    expect(finalRow.address).toBe("Đà Nẵng Mới v3");
+    expect(finalRow.version).toBe("4");
+
+    // Verify canceling during conflict review leaves server record completely untouched
+    await page.getByRole("button", { name: "Sửa Ten Nhap A" }).click();
+    await page.getByLabel(/Họ và tên/).fill("Nháp Sắp Hủy");
+    mock.setUpdateConflictOnce(true, { phone: "0905556666" });
+    await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
+    await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
+    await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
+    await page.getByRole("button", { name: "Hủy" }).click();
+    await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
+    expect(mock.getStats().rows.find(r => r.id === "3").fullName).toBe("Ten Nhap A");
+    expect(mock.getStats().rows.find(r => r.id === "3").phone).toBe("0905556666");
   });
 });

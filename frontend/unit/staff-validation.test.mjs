@@ -9,6 +9,11 @@ import {
   validateUsername,
 } from "../src/staff/staffValidation.js";
 import {
+  analyzeStaffConflict,
+  createInitialStaffForm,
+  mergeStaffConflict,
+} from "../src/staff/staffConflict.js";
+import {
   deleteStaff,
   getStaffDetail,
   listStaff,
@@ -516,4 +521,95 @@ test("reconcileStaffSave verifies exact identity, version, and fields for both P
     );
   const confirmedUpdate = await reconcileStaffSave(updatePending, "Bearer test");
   assert.equal(confirmedUpdate.version, "3");
+});
+
+test("analyzeStaffConflict & mergeStaffConflict merge untouched server fields cleanly and require explicit resolution on two-way conflicts", () => {
+  const baseRecord = sampleRecord({
+    id: "3",
+    username: "staff_thuha",
+    fullName: "Trần Thu Hà",
+    phone: "0908887766",
+    address: "Hải Châu, Đà Nẵng",
+    salary: "6000000",
+    avatarMediaId: "501",
+    avatarUrl: "/images/latte.jpg",
+    version: "1",
+  });
+  const baseForm = createInitialStaffForm(baseRecord);
+
+  // Admin A only edits fullName; Admin B changed salary & phone on server (v2)
+  const localForm = { ...baseForm, fullName: "Trần Thu Hà Mới" };
+  const serverForm = createInitialStaffForm({
+    ...baseRecord,
+    phone: "0909998888",
+    salary: "8000000",
+    avatarMediaId: "602",
+    avatarUrl: "/images/story-barista.jpg",
+    version: "2",
+  });
+
+  const nonConflictingAnalysis = analyzeStaffConflict(baseForm, localForm, serverForm);
+  assert.deepEqual(
+    nonConflictingAnalysis.serverOnlyFields.map(f => f.field),
+    ["phone", "salary", "avatar"],
+  );
+  assert.deepEqual(
+    nonConflictingAnalysis.localOnlyFields.map(f => f.field),
+    ["fullName"],
+  );
+  assert.equal(nonConflictingAnalysis.twoWayConflicts.length, 0);
+
+  const mergedNonConflict = mergeStaffConflict(baseForm, localForm, serverForm);
+  assert.equal(mergedNonConflict.fullName, "Trần Thu Hà Mới");
+  assert.equal(mergedNonConflict.salary, "8000000");
+  assert.equal(mergedNonConflict.phone, "0909998888");
+  assert.equal(mergedNonConflict.avatarMediaId, "602");
+
+  // Two-way conflict on phone + converged edit on address
+  const draftFile = { name: "new-avatar.png" };
+  const localConflict = {
+    ...baseForm,
+    phone: "0901112233",
+    address: "Thanh Khê, Đà Nẵng",
+    avatarFile: draftFile,
+    avatarUrl: "data:image/png;base64,abc",
+  };
+  const serverConflict = createInitialStaffForm({
+    ...baseRecord,
+    phone: "0909998888",
+    address: "Thanh Khê, Đà Nẵng",
+    salary: "9000000",
+    avatarMediaId: "602",
+    avatarUrl: "/images/story-barista.jpg",
+    version: "2",
+  });
+
+  const twoWay = analyzeStaffConflict(baseForm, localConflict, serverConflict);
+  assert.deepEqual(
+    twoWay.twoWayConflicts.map(f => f.field),
+    ["phone", "avatar"],
+  );
+  assert.deepEqual(
+    twoWay.serverOnlyFields.map(f => f.field),
+    ["salary"],
+  );
+  assert.deepEqual(
+    twoWay.convergedFields.map(f => f.field),
+    ["address"],
+  );
+
+  assert.throws(
+    () => mergeStaffConflict(baseForm, localConflict, serverConflict, { phone: "local" }),
+    /Ảnh đại diện/,
+  );
+
+  const resolved = mergeStaffConflict(baseForm, localConflict, serverConflict, {
+    phone: "local",
+    avatar: "server",
+  });
+  assert.equal(resolved.phone, "0901112233");
+  assert.equal(resolved.salary, "9000000");
+  assert.equal(resolved.address, "Thanh Khê, Đà Nẵng");
+  assert.equal(resolved.avatarFile, null);
+  assert.equal(resolved.avatarMediaId, "602");
 });

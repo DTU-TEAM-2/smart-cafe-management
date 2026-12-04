@@ -290,11 +290,13 @@ export default function StaffWorkspace({
     if (!editor?.value?.id) return null;
     return runAction(async signal => {
       assertVerifiedAdmin();
-      const fresh = await getStaffDetail(editor.value.id, authorization, signal);
-      if (signal.aborted) return null;
-      setEditor({ value: fresh });
-      return fresh;
+      return getStaffDetail(editor.value.id, authorization, signal);
     });
+  }
+
+  function handleRebaseEditor(nextSnapshot) {
+    if (!nextSnapshot) return;
+    setEditor(current => (current ? { value: nextSnapshot } : current));
   }
 
   return (
@@ -380,6 +382,7 @@ export default function StaffWorkspace({
                 onSave={handleSaveEditor}
                 onReconcileSave={handleReconcileSave}
                 onReloadDetail={editor.value ? handleReloadEditorDetail : undefined}
+                onRebaseEditor={handleRebaseEditor}
                 onBack={closeEditor}
                 onDirtyChange={handleEditorDirtyChange}
                 onUncertainChange={handleEditorUncertainChange}
