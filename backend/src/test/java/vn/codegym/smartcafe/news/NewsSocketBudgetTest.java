@@ -299,13 +299,18 @@ class NewsSocketBudgetTest {
         var release = new CountDownLatch(1);
         var healthy = new CountDownLatch(subscribers - 6);
         var stalled = new CountDownLatch(6);
+        var stalledExited = new CountDownLatch(6);
         for (int i = 0; i < subscribers; i++) {
             var session = establish(admit(source(i)));
             socket.handleMessage(session, new TextMessage("Bearer staff"));
             if (i < 6) {
                 doAnswer(call -> {
                     stalled.countDown();
-                    release.await(20, TimeUnit.SECONDS);
+                    try {
+                        release.await(20, TimeUnit.SECONDS);
+                    } finally {
+                        stalledExited.countDown();
+                    }
                     return null;
                 }).when(session).sendMessage(heartbeat);
             } else {
@@ -320,6 +325,7 @@ class NewsSocketBudgetTest {
             assertThat(connections()).isEqualTo(subscribers);
         } finally {
             release.countDown();
+            assertThat(stalledExited.await(5, TimeUnit.SECONDS)).isTrue();
         }
     }
 
@@ -331,11 +337,17 @@ class NewsSocketBudgetTest {
         socket.handleMessage(retired, new TextMessage("Bearer staff"));
         var validating = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var checkExited = new CountDownLatch(1);
+        var checkInterrupted = new CountDownLatch(1);
         when(authenticator.isCurrentStaff(staff)).thenAnswer(call -> {
             if (Thread.currentThread().getName().startsWith("news-socket-heartbeat-")) {
                 validating.countDown();
-                try { release.await(); } finally { checkExited.countDown(); }
+                try {
+                    release.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    checkInterrupted.countDown();
+                    return false;
+                }
             }
             return true;
         });
@@ -354,7 +366,7 @@ class NewsSocketBudgetTest {
             verify(replacement, never()).sendMessage(heartbeat);
 
             socket.shutdown();
-            assertThat(checkExited.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(checkInterrupted.await(3, TimeUnit.SECONDS)).isTrue();
             verify(retired, never()).sendMessage(heartbeat);
             verify(replacement, never()).sendMessage(heartbeat);
             verify(replacement).close(CloseStatus.GOING_AWAY);
