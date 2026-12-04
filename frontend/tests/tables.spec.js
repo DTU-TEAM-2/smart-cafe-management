@@ -126,6 +126,43 @@ test("production excludes the table preview", async ({ page }) => {
   await page.goto("http://127.0.0.1:15174/preview/tables");
   await expect(page.getByRole("heading", { name: "Quản lý bàn", exact: true })).toHaveCount(0);
   await expect(page.getByText("Bản thử giao diện độc lập", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true })).toHaveCount(0);
+});
+
+test("restricted permission design has inert actions without an identity or persistence", async ({ page }) => {
+  const apiCalls = [];
+  page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url()); });
+  await page.goto("/preview/tables");
+  await addTable(page, "T-01", "State thử");
+  await page.getByLabel("State *", { exact: true }).fill("Draft giữ khi xem quyền");
+  const disclosure = page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true });
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  const restricted = page.getByRole("region", { name: "Không có quyền quản lý bàn", exact: true });
+  await expect(restricted).toBeVisible();
+  await expect(restricted).toContainText("Chỉ ADMIN được mở màn quản lý bàn");
+  await expect(restricted).toContainText("STAFF xem bàn tại màn bán hàng");
+  await expect(restricted).toContainText("không xác định tài khoản hoặc kiểm tra quyền thực tế");
+  const buttons = restricted.getByRole("button");
+  await expect(buttons).toHaveCount(3);
+  for (const button of await buttons.all()) {
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute("aria-describedby", "table-restricted-reason");
+    await button.evaluate(element => element.click());
+  }
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 });
+  expect(apiCalls).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath("tables-restricted-state.png"), fullPage: true });
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  await expect(restricted).not.toBeVisible();
+  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
+  await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeEnabled();
 });
 
 test("dirty edit survives cancelled selection and discards only after confirmation", async ({ page }) => {

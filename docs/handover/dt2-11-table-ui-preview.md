@@ -1,5 +1,11 @@
 # DT2-11 — bản thử giao diện quản lý bàn
 
+## Bổ sung trạng thái quyền theo re-review — 04/12/2026
+
+Hai review mới tại HEAD `1ce3170` xác nhận các lỗi draft/wrapper đã sửa và CI 19/19 job đạt, không nêu blocker code mới. Phần còn thiếu là trạng thái thao tác bị hạn chế và xác nhận QA theo DT2-73. Đã đối chiếu Jira và QA No.28, bổ sung disclosure mẫu UI với ba nút Thêm/Sửa/Xóa disabled, lý do ADMIN/STAFF và ghi rõ đây là minh họa thiết kế, không xác định người đang đăng nhập. Không thêm role selector, auth/API/backend hoặc lưu trữ dữ liệu. Mở/đóng mẫu không reset form/draft.
+
+Xem [nguồn QA và checklist nghiệm thu còn mở](dt2-73-permission-preview.md). Không tự tick Jira/Done hay resolve review tổng kết như một inline thread. Skills: `pr-feedback-fix` (personal), `cafe-requirements`, `vercel-react-best-practices`, `fixing-accessibility`, `cafe-quality` tại `.agents/skills/`; self-review dùng `cafe-review`, không thay hai approval độc lập.
+
 ## Xử lý feedback PR #30 — 03/12/2026
 
 Nguồn: review của NV-DuyManh tại HEAD `ac29987`, thread `PRRT_kwDOVkpoZs6-hK0O` (mất draft) và `PRRT_kwDOVkpoZs6-hK0V` (test-gap Maven Wrapper/CI), cùng review tổng kết về test sửa bàn trang 2/filtered list và mô tả phạm vi. Task hiện tại cho phép sửa, push, phản hồi và resolve thread đã xử lý; không approve hoặc merge.

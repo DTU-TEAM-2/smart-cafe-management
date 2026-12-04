@@ -105,6 +105,19 @@ export default function TableManagementPreview() {
       <p>Dữ liệu chỉ nằm trong trang này và mất khi tải lại. Các thao tác không thay đổi dữ liệu của quán.</p>
       <p>ID và State đang là nội dung nhập thử; ý nghĩa ID, State/On và quy tắc xóa còn chờ xác nhận. On chưa có thao tác mở hoặc reset phiên.</p>
     </aside>
+    <details className="table-permission-preview">
+      <summary>Xem trạng thái bị giới hạn theo quyền</summary>
+      <section className="table-panel" aria-labelledby="table-restricted-title">
+        <h2 id="table-restricted-title">Không có quyền quản lý bàn</h2>
+        <p id="table-restricted-reason">Chỉ ADMIN được mở màn quản lý bàn và thêm, sửa, xóa bàn. STAFF xem bàn tại màn bán hàng.</p>
+        <div className="table-preview-actions" aria-describedby="table-restricted-reason">
+          <button type="button" disabled aria-describedby="table-restricted-reason">Thêm bàn (bị giới hạn)</button>
+          <button type="button" disabled aria-describedby="table-restricted-reason">Sửa bàn (bị giới hạn)</button>
+          <button type="button" disabled aria-describedby="table-restricted-reason">Xóa bàn (bị giới hạn)</button>
+        </div>
+        <p>Minh họa trạng thái UI để QA xem xét, không xác định tài khoản hoặc kiểm tra quyền thực tế. Các thao tác thử bên dưới là luồng thiết kế riêng.</p>
+      </section>
+    </details>
     <div className="table-preview-toolbar">
       <p><strong>{tables.length}</strong> bàn trong bản thử</p>
       <div className="table-preview-actions">

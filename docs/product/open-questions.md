@@ -1,6 +1,10 @@
 # Các quyết định cần chốt lại
 
-## DT2-11 — ID, State/On và xóa bàn, 17/11/2026
+## DT2-73 — quyền đã có QA, layout còn chờ xác nhận, 04/12/2026
+
+QA No.28 đã trả lời “Ừm em” cho đề xuất chỉ ADMIN mở màn quản lý và thêm/sửa/xóa, STAFF xem bàn tại bán hàng (Status Answered; không có ngày/người trả lời trong nguồn). PR #30 bổ sung mẫu UI bị giới hạn, không có role selector/auth giả hoặc RBAC production. [Nguồn QA, checklist và giới hạn](../handover/dt2-73-permission-preview.md). Còn chờ QA nghiệm thu layout/toàn bộ prototype, không tự coi câu trả lời quyền là nghiệm thu thiết kế. Bảng ngày 17/11 bên dưới là lịch sử; không tiếp tục coi câu hỏi quyền đó là chưa có câu trả lời.
+
+## DT2-11 — ID, State/On và xóa bàn, 17/11/2026 (lịch sử)
 
 Nguồn: [DT2-11](https://duymanhdnvn20092005.atlassian.net/browse/DT2-11), các task con DT2-73/74/75 và trao đổi trực tiếp ngày 17/11/2026. Người dùng chọn **làm giao diện độc lập và lưu lại câu hỏi**, chưa chốt các phương án nghiệp vụ dưới đây. PO/mentor xác nhận nghiệp vụ; chủ repo/người phụ trách DB xác nhận ánh xạ và DDL.
 
