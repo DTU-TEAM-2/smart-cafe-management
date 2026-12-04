@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import "./tables.css";
-import { tableRequest } from "./tableApi.js";
+import { tableRequest, tableWriteBody } from "./tableApi.js";
 
 const normalize = value => value.trim().toLocaleLowerCase("vi");
 const PAGE_SIZE = 10;
 
 // The standalone preview and integrated page share the existing layout.
-export default function TableManagementPreview({ authorization }) {
+export default function TableManagementPreview({ authorization, onGuardChange, onNavigateHome, onAccessDenied }) {
   const live = Boolean(authorization);
   const [tables, setTables] = useState([]);
   const [selectedKey, setSelectedKey] = useState(null);
@@ -36,6 +36,16 @@ export default function TableManagementPreview({ authorization }) {
   const currentPage = Math.min(page, pageCount - 1);
   const visible = live ? tables : filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
+  useEffect(() => { onGuardChange?.({ dirty: dirty.current, busy, mustReload }); }, [busy, mustReload, onGuardChange]);
+  useEffect(() => () => onGuardChange?.({ dirty: false, busy: false, mustReload: false }), [onGuardChange]);
+
+  function accessFailure(failure) {
+    if (![401, 403].includes(failure.status)) return false;
+    setTables([]); setServerPage(null); resetSelection(); setRemoving(null); setPendingAction(null);
+    onAccessDenied?.(failure.status);
+    return true;
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
@@ -53,7 +63,10 @@ export default function TableManagementPreview({ authorization }) {
         if (page > 0 && page * PAGE_SIZE >= result.total) { setPage(0); return; }
         setTables(result.items.map(table => ({ ...table, key: table.id, displayId: table.code })));
         setServerPage({ total: result.total, page, filter, attempt });
-      }).catch(failure => { if (!controller.signal.aborted) setError(failure.message); });
+      }).catch(failure => {
+        if (controller.signal.aborted) return;
+        if (!accessFailure(failure)) { setTables([]); setServerPage(null); setError(failure.message); }
+      });
     return () => controller.abort();
   }, [authorization, live, page, filter, attempt]);
 
@@ -66,9 +79,6 @@ export default function TableManagementPreview({ authorization }) {
     try {
       const result = await tableRequest(authorization, path, { ...options, signal });
       if (signal.aborted) return false;
-      if (options.method === "POST" && result?.code !== JSON.parse(options.body).code.trim().toUpperCase()) {
-        throw new Error("Invalid create response");
-      }
       resetSelection(); setRemoving(null); setAttempt(value => value + 1);
       if (options.method === "POST") {
         setPage(0); setQuery(result.code); setFilter({ field: "displayId", keyword: normalize(result.code) });
@@ -76,6 +86,7 @@ export default function TableManagementPreview({ authorization }) {
       setNotice("Đã lưu thay đổi."); return true;
     } catch (failure) {
       if (!signal.aborted) {
+        if (accessFailure(failure)) return false;
         const uncertain = !failure.status || failure.status >= 500;
         setMustReload(uncertain);
         setError(uncertain ? "Chưa xác định kết quả lưu. Vui lòng tải lại danh sách trước khi thao tác tiếp." : failure.message);
@@ -85,7 +96,11 @@ export default function TableManagementPreview({ authorization }) {
   }
 
   function clearFeedback() { setError(""); setNotice(""); }
-  function resetSelection() { dirty.current = false; setSelectedKey(null); setAdding(false); }
+  function markDraft(value) {
+    dirty.current = value;
+    onGuardChange?.({ dirty: value, busy: operation.current, mustReload });
+  }
+  function resetSelection() { markDraft(false); setSelectedKey(null); setAdding(false); }
 
   function leaveDraft(action) {
     if (dirty.current) setPendingAction(() => action);
@@ -94,7 +109,7 @@ export default function TableManagementPreview({ authorization }) {
 
   function discardDraft() {
     const action = pendingAction;
-    dirty.current = false;
+    markDraft(false);
     setEditorRevision(value => value + 1);
     setPendingAction(null);
     action();
@@ -124,7 +139,8 @@ export default function TableManagementPreview({ authorization }) {
     if (live) {
       await mutate(adding ? "" : `/${selected.id}`, {
         method: adding ? "POST" : "PATCH",
-        body: JSON.stringify(adding ? { code: values.displayId, state: values.state }
+        expectedTable: selected,
+        body: tableWriteBody(adding ? { code: values.displayId, state: values.state }
           : { state: values.state, expectedVersion: selected.version }),
       });
       return null;
@@ -160,7 +176,10 @@ export default function TableManagementPreview({ authorization }) {
   return <main className="table-preview" id="table-main">
     <header className="table-preview-header">
       <div><p className="table-eyebrow">MANAGE / TABLE · DT2-11</p><h1>Quản lý bàn</h1><p>Danh sách bàn và thông tin của bàn đang chọn.</p></div>
-      <a href="/" onClick={event => {
+      <a href={onNavigateHome ? "#top" : "/"} onClick={event => {
+        if (onNavigateHome && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault(); onNavigateHome(); return;
+        }
         if (!dirty.current || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault(); leaveDraft(() => { window.location.href = "/"; });
       }}>Về trang chủ</a>
@@ -240,7 +259,7 @@ export default function TableManagementPreview({ authorization }) {
       <section ref={editor} className="table-panel table-info" aria-labelledby="table-info-title">
         <p className="table-eyebrow">TABLE’S INFO</p><h2 id="table-info-title">{adding ? "Thêm bàn mới" : "Thông tin bàn"}</h2>
         {adding || selected ? <TableEditor key={`${adding ? "new" : selected.key}:${editorRevision}`} table={selected} onSave={save}
-          onDirtyChange={value => { dirty.current = value; }} onCancel={() => leaveDraft(() => {
+          onDirtyChange={markDraft} onCancel={() => leaveDraft(() => {
           resetSelection(); clearFeedback(); addButton.current?.focus();
         })} live={live} /> : <p className="table-empty-info">Chọn một bàn trong danh sách để sửa State, hoặc chọn Thêm bàn.</p>}
       </section>

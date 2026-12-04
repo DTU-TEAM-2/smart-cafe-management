@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+const tableFixture = { id: "101", code: "TB001", name: "Bàn TB001", state: "Tốt", status: "ACTIVE", empty: true, version: 0 };
+
 test("conflicting edits keep the original version until reload discards the draft", async ({ page }) => {
   await signIn(page);
-  let row = { id: "101", code: "TB001", state: "Tốt", empty: true, version: 0 };
+  let row = { ...tableFixture };
   const versions = [];
   await page.route("**/api/v1/admin/tables**", async route => {
     if (route.request().method() === "PATCH") {
@@ -41,7 +43,7 @@ test(`an uncertain create (${response}) requires a read before another write`, a
   await page.route("**/api/v1/admin/tables**", async route => {
     if (route.request().method() === "POST") {
       posts++;
-      rows = [{ id: "101", code: "TB001", state: "Tốt", empty: true, version: 0 }];
+      rows = [{ ...tableFixture }];
       if (response === "dropped") return route.abort("failed");
       return route.fulfill({ status: 201, body: JSON.stringify(response === "null" ? null : { ...rows[0], code: "TB999" }), contentType: "application/json" });
     }
@@ -63,7 +65,7 @@ test(`an uncertain create (${response}) requires a read before another write`, a
 
 test("busy delete ignores Escape and an uncertain delete cannot be submitted twice", async ({ page }) => {
   await signIn(page);
-  let rows = [{ id: "101", code: "TB001", state: "Tốt", empty: true, version: 0 }];
+  let rows = [{ ...tableFixture }];
   let deletes = 0;
   let release;
   let started;
@@ -174,7 +176,7 @@ test("existing UI loads, persists, searches and reports server conflicts", async
     if (request.method() === "PATCH") {
       expect(url.pathname).toBe("/api/v1/admin/tables/101");
       expect(request.postDataJSON()).toEqual({ state: "Lỗi", expectedVersion: 0 });
-      rows[0] = { ...rows[0], state: "Lỗi", version: 1 };
+      rows[0] = { ...rows[0], state: "Lỗi", status: "OUT_OF_SERVICE", version: 1 };
       return route.fulfill({ json: rows[0] });
     }
     if (request.method() === "DELETE") {
