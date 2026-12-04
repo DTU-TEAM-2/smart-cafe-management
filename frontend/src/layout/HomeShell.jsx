@@ -21,6 +21,7 @@ import { readCustomerSession } from "../customer/customerSession.js";
 
 const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
 const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
+const StaffWorkspace = lazy(() => import("../staff/StaffWorkspace.jsx"));
 
 const roles = { ADMIN: "Quản trị viên", STAFF: "Nhân viên phục vụ", CUSTOMER: "Khách hàng thân thiết" };
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
@@ -314,6 +315,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const onResetPasswordPage = hash.startsWith("#reset-password");
   const onAdminPage = hash.startsWith("#admin");
   const onMenuAdminPage = hash === "#admin-menu";
+  const onStaffAdminPage = hash === "#admin-staff";
   const onStaffPage = hash.startsWith("#staff");
   const onNewsPage = /^#news(?:\/|$)/.test(hash);
   const onSalesPage = hash === "#sale" || hash === "#sale-income";
@@ -371,6 +373,34 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const canUseStaffTools = account?.role === "STAFF" || isAdmin;
   const expiryNotice = auth.token && canUseStaffTools
     ? <PasswordExpiryNotice status={auth.passwordStatus} /> : null;
+  const leaveDialog = pendingNavigation ? <LeaveProfileDialog onCancel={() => {
+    restoreHash();
+    setPendingNavigation(null);
+  }} onLeave={() => {
+    const target = pendingNavigation;
+    dirty.current = false;
+    setPendingNavigation(null);
+    if (target === logoutNavigation) { logout(); return; }
+    if ((window.location.hash || "#top") !== target) window.location.hash = target;
+    // Commit the screen before the next browser traversal can return to the form.
+    acceptHash(target);
+  }} /> : null;
+  if (onStaffAdminPage && isAdmin && authorization) {
+    return (
+      <>
+        <Suspense fallback={<main id="main" tabIndex={-1}><p role="status">Đang tải quản lý nhân viên…</p></main>}>
+          <StaffWorkspace
+            layout={layout}
+            account={account}
+            authorization={authorization}
+            expiryNotice={expiryNotice}
+            onDirtyChange={onDirtyChange}
+          />
+        </Suspense>
+        {leaveDialog}
+      </>
+    );
+  }
   if (onBillsPage && (isAdmin || (!onStatistics && account?.role === "STAFF"))) {
     return <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
       isAdmin={isAdmin} expiryNotice={expiryNotice} />;
@@ -401,6 +431,13 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       <OtpPage onNavigate={handleNavigate} />
     ) : onResetPasswordPage ? (
       <ResetPasswordPage onNavigate={handleNavigate} />
+    ) : onStaffAdminPage ? (
+      <section className="account-page" aria-labelledby="staff-gate-title">
+        <h1 id="staff-gate-title">Quản lý nhân viên</h1>
+        {identityStatus === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
+          : identityStatus === "ready" && <p role="alert">Chỉ Quản trị viên (ADMIN) mới có quyền quản lý nhân viên.</p>}
+        <a className="hero-cta" href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
+      </section>
     ) : onAdminPage ? (
       isAdmin ? <AdminDashboard onNavigate={handleNavigate} /> : <DashboardGate status={identityStatus} />
     ) : onStaffPage ? (
@@ -423,18 +460,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     ) : (
       <HomePage tableMenuHref={tableMenuHref} />
     )}
-    {pendingNavigation && <LeaveProfileDialog onCancel={() => {
-      restoreHash();
-      setPendingNavigation(null);
-    }} onLeave={() => {
-      const target = pendingNavigation;
-      dirty.current = false;
-      setPendingNavigation(null);
-      if (target === logoutNavigation) { logout(); return; }
-      if ((window.location.hash || "#top") !== target) window.location.hash = target;
-      // Commit the screen before the next browser traversal can return to the form.
-      acceptHash(target);
-    }} />}
+    {leaveDialog}
   </SiteLayout>;
 }
 
