@@ -37,8 +37,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Prepare the shared Maven Wrapper distribution
+        working-directory: backend
         run: |
-          bash scripts/ci-maven-bootstrap.sh
+          sh mvnw -v
           tar -czf "$RUNNER_TEMP/maven-wrapper.tgz" -C "$HOME/.m2" wrapper/dists
       - uses: actions/upload-artifact@v4
         with:
