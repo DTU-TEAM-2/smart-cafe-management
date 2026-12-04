@@ -6,7 +6,9 @@ export async function tableRequest(authorization, path = "", options = {}) {
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
-    throw new Error(problem.detail || `Không thể xử lý yêu cầu (${response.status}).`);
+    const failure = new Error(problem.detail || `Không thể xử lý yêu cầu (${response.status}).`);
+    failure.status = response.status;
+    throw failure;
   }
   return response.status === 204 ? null : response.json();
 }

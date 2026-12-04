@@ -19,6 +19,7 @@ export default function TableManagementPreview({ authorization }) {
   const [notice, setNotice] = useState("");
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [mustReload, setMustReload] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [serverPage, setServerPage] = useState(null);
   const lifetime = useRef(null);
@@ -59,18 +60,23 @@ export default function TableManagementPreview({ authorization }) {
   const loading = live && (serverPage?.page !== page || serverPage?.filter !== filter || serverPage?.attempt !== attempt);
 
   async function mutate(path, options) {
-    if (operation.current) return false;
+    if (operation.current || mustReload) return false;
+    const signal = lifetime.current.signal;
     operation.current = true; setBusy(true);
     try {
-      const result = await tableRequest(authorization, path, { ...options, signal: lifetime.current.signal });
-      if (lifetime.current.signal.aborted) return false;
+      const result = await tableRequest(authorization, path, { ...options, signal });
+      if (signal.aborted) return false;
       resetSelection(); setRemoving(null); setAttempt(value => value + 1);
       if (options.method === "POST") {
         setPage(0); setQuery(result.code); setFilter({ field: "displayId", keyword: normalize(result.code) });
       }
       setNotice("Đã lưu thay đổi."); return true;
     } catch (failure) {
-      if (!lifetime.current.signal.aborted) { setError(failure.message); setAttempt(value => value + 1); }
+      if (!signal.aborted) {
+        const uncertain = !failure.status || failure.status >= 500;
+        setMustReload(uncertain);
+        setError(uncertain ? "Chưa xác định kết quả lưu. Vui lòng tải lại danh sách trước khi thao tác tiếp." : failure.message);
+      }
       return false;
     } finally { operation.current = false; setBusy(false); }
   }
@@ -175,9 +181,11 @@ export default function TableManagementPreview({ authorization }) {
       </section>
     </details>}
     {loading && <p role="status">Đang tải danh sách bàn…</p>}
-    {live && error && <button onClick={() => { clearFeedback(); setAttempt(value => value + 1); }}>Tải lại danh sách</button>}
+    {live && error && <button disabled={busy} onClick={() => leaveDraft(() => {
+      resetSelection(); clearFeedback(); setMustReload(false); setAttempt(value => value + 1);
+    })}>Tải lại danh sách</button>}
     {busy && <p role="status">Đang lưu thay đổi…</p>}
-    <fieldset disabled={busy || loading} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+    <fieldset disabled={busy || loading || mustReload} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
     <div className="table-preview-toolbar">
       <p><strong>{live ? total : tables.length}</strong> {live ? "bàn" : "bàn trong bản thử"}</p>
       <div className="table-preview-actions">
@@ -235,7 +243,7 @@ export default function TableManagementPreview({ authorization }) {
       </section>
     </div>
     </fieldset>
-    {removing && <RemoveTableDialog live={live} busy={busy} error={error} table={removing} onClose={() => !busy && setRemoving(null)} onConfirm={() => {
+    {removing && <RemoveTableDialog live={live} busy={busy} mustReload={mustReload} error={error} table={removing} onClose={() => !busy && setRemoving(null)} onConfirm={() => {
       if (live) { void mutate(`/${removing.id}?expectedVersion=${removing.version}`, { method: "DELETE" }); return; }
       setTables(current => current.filter(table => table.key !== removing.key));
       resetSelection(); setRemoving(null); clearFeedback();
@@ -289,10 +297,10 @@ function TableEditor({ table, onSave, onCancel, live, onDirtyChange }) {
   </form>;
 }
 
-function RemoveTableDialog({ table, onClose, onConfirm, live, busy, error }) {
+function RemoveTableDialog({ table, onClose, onConfirm, live, busy, mustReload, error }) {
   return <TableDialog title={`Xóa bàn ${table.displayId}?`}
     description={live ? "Ẩn bàn khỏi danh sách, giữ nguyên lịch sử. Không thể xóa bàn còn phiên mở hoặc đang thanh toán." : "Chỉ xóa khỏi danh sách thử trên trang này. Quy tắc xóa bàn thật và bảo toàn lịch sử còn chờ xác nhận."}
-    busy={busy} error={error} cancelText="Hủy xóa" confirmText="Xác nhận xóa" onClose={onClose} onConfirm={onConfirm} />;
+    busy={busy} confirmDisabled={mustReload} error={error} cancelText="Hủy xóa" confirmText="Xác nhận xóa" onClose={onClose} onConfirm={onConfirm} />;
 }
 
 function DiscardDraftDialog({ onClose, onConfirm }) {
@@ -301,7 +309,7 @@ function DiscardDraftDialog({ onClose, onConfirm }) {
     cancelText="Tiếp tục chỉnh sửa" confirmText="Bỏ thay đổi" onClose={onClose} onConfirm={onConfirm} />;
 }
 
-function TableDialog({ title, description, cancelText, confirmText, onClose, onConfirm, busy = false, error }) {
+function TableDialog({ title, description, cancelText, confirmText, onClose, onConfirm, busy = false, confirmDisabled = false, error }) {
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -311,7 +319,8 @@ function TableDialog({ title, description, cancelText, confirmText, onClose, onC
   }, []);
   function keepFocus(event) {
     if (event.key !== "Tab") return;
-    const buttons = dialog.current.querySelectorAll("button");
+    const buttons = dialog.current.querySelectorAll("button:not(:disabled)");
+    if (!buttons.length) { event.preventDefault(); return; }
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -321,6 +330,6 @@ function TableDialog({ title, description, cancelText, confirmText, onClose, onC
     <h2 id="table-confirm-title">{title}</h2>
     <p id="table-confirm-description">{description}</p>
     {error && <p role="alert">{error}</p>}
-    <div className="table-preview-actions"><button disabled={busy} autoFocus onClick={onClose}>{cancelText}</button><button disabled={busy} className="table-danger" onClick={onConfirm}>{confirmText}</button></div>
+    <div className="table-preview-actions"><button disabled={busy} autoFocus onClick={onClose}>{cancelText}</button><button disabled={busy || confirmDisabled} className="table-danger" onClick={onConfirm}>{confirmText}</button></div>
   </dialog>;
 }
