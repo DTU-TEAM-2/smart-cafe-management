@@ -1,5 +1,9 @@
 # Các quyết định cần chốt lại
 
+## DT2-73 — quyền đã có QA, layout còn chờ xác nhận, 04/12/2026
+
+QA No.28 đã trả lời “Ừm em” cho đề xuất chỉ ADMIN mở màn quản lý và thêm/sửa/xóa, STAFF xem bàn tại bán hàng (Status Answered; không có ngày/người trả lời trong nguồn). PR #30 bổ sung mẫu UI bị giới hạn, không có role selector/auth giả hoặc RBAC production. [Nguồn QA, checklist và giới hạn](../handover/dt2-73-permission-preview.md). Còn chờ QA nghiệm thu layout/toàn bộ prototype, không tự coi câu trả lời quyền là nghiệm thu thiết kế. Bảng ngày 17/11 bên dưới là lịch sử; không tiếp tục coi câu hỏi quyền đó là chưa có câu trả lời.
+
 ## DT2-11 — cập nhật câu trả lời 02/12/2026
 
 Các câu hỏi nghiệp vụ phía dưới là lịch sử. Đã đọc Answer tại QA No.24–29, ghi nguyên văn trong [snapshot QA](../handover/dt2-11-source/qa-answers-2026-12-02.md), và triển khai theo [API contract](../api/dt2-11-table-management.md): code dạng TB001, tên tự tạo, Tốt/Lỗi, occupancy theo phiên, ADMIN quản lý, khóa sửa/xóa khi OPEN/CHECKOUT, xóa mềm giữ lịch sử và mã, tìm code chuỗi con không phân biệt hoa/thường. Không coi Status `Not Yet Started` là phủ nhận nội dung Answer đã có; nguồn để trống người/ngày trả lời nên không tự gán.
@@ -19,7 +23,7 @@ Cần chủ repo/QA xác nhận trước các thao tác ghi backend:
 
 Đã gửi câu hỏi trong chat ngày 30/11; chưa coi đề xuất ánh xạ là quyết định được duyệt. Tiếp tục phần đối chiếu nguồn/schema và chuẩn bị tiêu chí; không đổi FE, thêm schema hoặc tick nghiệm thu chưa kiểm chứng.
 
-## DT2-11 — ID, State/On và xóa bàn, 17/11/2026
+## DT2-11 — ID, State/On và xóa bàn, 17/11/2026 (lịch sử)
 
 Nguồn: [DT2-11](https://duymanhdnvn20092005.atlassian.net/browse/DT2-11), các task con DT2-73/74/75 và trao đổi trực tiếp ngày 17/11/2026. Người dùng chọn **làm giao diện độc lập và lưu lại câu hỏi**, chưa chốt các phương án nghiệp vụ dưới đây. PO/mentor xác nhận nghiệp vụ; chủ repo/người phụ trách DB xác nhận ánh xạ và DDL.
 
