@@ -66,6 +66,9 @@ export default function TableManagementPreview({ authorization }) {
     try {
       const result = await tableRequest(authorization, path, { ...options, signal });
       if (signal.aborted) return false;
+      if (options.method === "POST" && result?.code !== JSON.parse(options.body).code.trim().toUpperCase()) {
+        throw new Error("Invalid create response");
+      }
       resetSelection(); setRemoving(null); setAttempt(value => value + 1);
       if (options.method === "POST") {
         setPage(0); setQuery(result.code); setFilter({ field: "displayId", keyword: normalize(result.code) });

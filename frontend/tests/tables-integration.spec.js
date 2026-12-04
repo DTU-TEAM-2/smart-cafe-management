@@ -33,7 +33,8 @@ test("conflicting edits keep the original version until reload discards the draf
   await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Tốt");
 });
 
-test("a dropped create response requires a read before another write", async ({ page }) => {
+for (const response of ["dropped", "null", "wrong-code"]) {
+test(`an uncertain create (${response}) requires a read before another write`, async ({ page }) => {
   await signIn(page);
   let posts = 0;
   let rows = [];
@@ -41,7 +42,8 @@ test("a dropped create response requires a read before another write", async ({ 
     if (route.request().method() === "POST") {
       posts++;
       rows = [{ id: "101", code: "TB001", state: "Tốt", empty: true, version: 0 }];
-      return route.abort("failed");
+      if (response === "dropped") return route.abort("failed");
+      return route.fulfill({ status: 201, body: JSON.stringify(response === "null" ? null : { ...rows[0], code: "TB999" }), contentType: "application/json" });
     }
     return route.fulfill({ json: { items: rows, total: rows.length, page: 0, size: 10 } });
   });
@@ -57,6 +59,7 @@ test("a dropped create response requires a read before another write", async ({ 
   await expect(page.getByRole("button", { name: "Chọn bàn TB001", exact: true })).toBeEnabled();
   expect(posts).toBe(1);
 });
+}
 
 test("busy delete ignores Escape and an uncertain delete cannot be submitted twice", async ({ page }) => {
   await signIn(page);
