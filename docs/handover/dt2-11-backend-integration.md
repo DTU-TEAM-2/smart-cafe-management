@@ -1,5 +1,36 @@
 # DT2-11 — backend và tích hợp, 02/12/2026
 
+## Đồng bộ conflict, đối chiếu yêu cầu và rà lỗi — 04/12/2026
+
+Đọc lại Jira DT2-11 và DT2-73/74/75/76/77 trực tiếp ngày 04/12; đối chiếu Word/requirements.txt/ảnh trong `dt2-11-source`, QA No.24–29 đã lưu và API contract. Không phát hiện quy tắc nghiệp vụ mới thay QA đã ghi nhận. Các AC trên Jira vẫn chưa tick; việc mở review không thay nghiệm thu của QA.
+
+Merge nhánh FE `5290f92` vào backend bằng `5ef79bc`, giữ lịch sử hai PR. Conflict ở component dùng chung và open questions: giữ API/busy/abort phía backend, dirty guard/dialog và mẫu quyền của FE (mẫu quyền chỉ ở development preview), cùng cả hai phần ghi nhận QA. Diff so với nhánh FE chỉ còn backend/tích hợp, không đưa cấu hình agent local vào commit.
+
+| Yêu cầu / rủi ro | Bằng chứng đối chiếu và kiểm tra |
+| --- | --- |
+| ID/State/On; thêm bắt buộc, mã trùng | QA24/25, API create/list/get; mã TB001, tên server tạo, occupancy từ OPEN/CHECKOUT; MySQL test tạo/validation/unique kể cả ARCHIVED |
+| Chọn/sửa đúng bàn, giữ mã và tên | QA26; PATCH chỉ status, expectedVersion; malformed body/version/ID không tồn tại không đổi bàn đã lưu |
+| Xóa mềm, phiên hiện hành, lịch sử | QA27; ARCHIVED giữ mã/FK; chặn OPEN/CHECKOUT; test phiên vừa commit khi edit, hai edit chỉ một thắng; Sales/QR dùng cùng bảng |
+| Quyền | QA28; server ADMIN, cookie không xác thực; bearer kiểm quyền hiện hành; token STAFF hợp lệ bị chặn DELETE; browser STAFF không đọc API quản lý |
+| Tìm ID/State, Show List, lỗi | QA29, SRS; literal substring, case-insensitive, keyword trống và kết quả rỗng; thông báo SRS giữ nguyên phần tiếng Anh kèm hướng dẫn Việt |
+| Loading/error/retry, draft, response trễ | GET abort theo effect, mutation signal gắn với request; dirty guard giữ/loại draft có xác nhận; không tự nâng version của draft sau409; không gửi lại mutation chưa rõ kết quả |
+| Layout/luồng live hoàn chỉnh | Bố cục FE giữ nguyên; browser kiểm API fixtures; backend MockMvc + MySQL thật. QA layout và browser→Auth/API/MySQL live vẫn chưa nghiệm thu |
+
+Lỗi đã tái hiện: sau409, tự đọc lại danh sách nâng version từ0 lên1 trong khi editor giữ draft cũ; test ghi nhận request tiếp dùng version1. Sửa ở `23714aa`: không refresh ngầm sau lỗi ghi xác định, giữ version0 đến khi người dùng xác nhận bỏ draft và reload. Test hiện assert hai request vẫn dùng [0,0]. Khi POST mất phản hồi, UI trước đây vẫn cho gửi lại; nay khóa ghi và yêu cầu đọc lại, test chỉ có một POST. Đóng dialog bằng Escape trong lúc DELETE bận được chặn; kết quả DELETE chưa rõ không cho xác nhận lần hai, vẫn cho hủy và reload.
+
+Rà thêm response201: null làm reset editor trước khi báo lỗi, sai mã làm lọc nhầm bàn. Cả hai đã được tái hiện bằng test fail trước sửa; nay kiểm mã phản hồi trước mọi reset, giữ draft và yêu cầu reload khi chưa rõ kết quả.
+
+Kiểm chứng trên checkout backend đã merge FE:
+
+- `backend/mvnw.cmd -o -B verify`, TEST_DB_URL trỏ MySQL8.0.46 loopback13369/schema riêng `smart_cafe_pr36_20261204_test`, TEST_DB_USERNAME tường minh: **521 tests, 0 failures/errors, 1 skipped**, 3 phút20 giây. Gồm **10/10 TableManagementMySqlTest**; skip MenuBrowserIntegrationTest vì chưa bật MENU_BROWSER_TEST. Lượt đầu thiếu TEST_DB_USERNAME nên lỗi cấu hình kết nối, không dùng làm bằng chứng lỗi sản phẩm. Đã provision schema test từ fixture được đối chiếu và đọc SHOW CREATE bàn/phiên; không đổi DDL hoặc DB hệ thống.
+- Frontend lint/build đạt; **33/33 unit tests**. Bộ tables + tables-integration + menu-admin đạt **118/118** trước chỉnh thông báo SRS cuối; sau chỉnh thông báo và kiểm response đã chạy lại toàn bộ hai suite bàn: **46/46** desktop/mobile Chromium đạt (28 preview,18 integration), gồm thông báo bắt buộc,409/reload guard, POST mất phản hồi/null/sai mã, DELETE busy/503/keyboard và retry GET503. Browser dùng fixtures, không trình bày như live E2E/Safari.
+- Registry/inventory và **17/17 skills/Git Flow tests** đạt; diff whitespace đạt. Git Flow tests không chứng minh base review tạm là đích merge hợp lệ.
+- Aikido scan các file code sửa đã thử nhưng MCP không đọc được token keychain/tải scanner, không có security scan pass. Graphify refresh trong checkout riêng vẫn lỗi catalog `pdfjs-dist`; đã đọc source/diff thực tế.
+
+Skills theo phase: `cafe-requirements`, `cafe-spring-api`, `cafe-quality`; UI `vercel-react-best-practices` (`.agents/skills/react-best-practices/SKILL.md`), `fixing-accessibility` và `async-lifecycle-check` (`C:/Users/user/.codex/skills/async-lifecycle-check/SKILL.md`); self-review `cafe-review`, handoff `git-sync-handoff` (`C:/Users/user/.codex/skills/git-sync-handoff/SKILL.md`). Các skill cafe/accessibility tại `.agents/skills/<identifier>/SKILL.md`. Không thay review độc lập hoặc tick Jira.
+
+Người dùng yêu cầu chuyển Draft → Ready for review. PR vẫn phụ thuộc FE #30 và dùng base FE tạm để review riêng backend. Trước merge cần FE vào develop, chuyển base develop, kiểm lại diff/CI và đủ hai approval; không merge vào nhánh FE hoặc nới validator để làm xanh base tạm.
+
 Người dùng yêu cầu tách FE và backend/tích hợp ngày 02/12/2026. PR #30 giữ FE trên `feature/dt2-11_table-management`: commit `92ef402` hoàn tác toàn bộ backend, cây Git giống `eeb65af`. Backend/tích hợp ở nhánh riêng `feature/dt2-11_backend-integration`, dựa trên nhánh FE; khôi phục bằng commit `bf968a0`, cây mã nguồn giống bản đã kiểm chứng `cdafe72`. Không rewrite lịch sử hoặc đưa cấu hình review local vào commit. [Ảnh minh chứng](evidence/dt2-11/README.md) thuộc phần backend/tích hợp.
 
 PR backend được mở Draft theo dạng phụ thuộc để diff chỉ chứa backend và phần nối FE. Base tạm là nhánh FE #30 để review tách biệt theo yêu cầu; **không merge vào nhánh FE**. Sau khi FE merge, cần đồng bộ/chuyển base sang `develop`, xử lý ancestry nếu FE squash, rồi kiểm lại CI/diff và lấy hai approval theo Git Flow. Không xem base tạm hoặc CI local là đáp ứng merge policy.
