@@ -9,6 +9,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Service
 public class TableManagementService {
@@ -20,7 +25,19 @@ public class TableManagementService {
             boolean empty, long version) { }
     public record Page(List<Table> items, long total, int page, int size) { }
     public record Create(String code, String state) { }
-    public record Edit(String state, Long expectedVersion) { }
+    public record Edit(String state, @JsonDeserialize(using = VersionDeserializer.class) Long expectedVersion) { }
+
+    static final class VersionDeserializer extends ValueDeserializer<Long> {
+        @Override public Long deserialize(JsonParser parser, DeserializationContext context) {
+            if (parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+                try {
+                    String value = parser.getString();
+                    if (value.matches("0|[1-9][0-9]{0,18}")) return Long.parseLong(value);
+                } catch (NumberFormatException ignored) { /* Outside signed BIGINT. */ }
+            }
+            return context.reportInputMismatch(this, "expectedVersion must be a nonnegative signed BIGINT integer");
+        }
+    }
 
     private static final String SELECT = """
             SELECT t.id,t.code,t.name,t.status,t.version,

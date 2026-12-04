@@ -39,8 +39,15 @@ public class TableManagementController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> archive(@PathVariable long id, @RequestParam Long expectedVersion) {
-        service.archive(id, expectedVersion);
+    public ResponseEntity<Void> archive(@PathVariable long id, @RequestParam String expectedVersion) {
+        long version;
+        try {
+            if (!expectedVersion.matches("0|[1-9][0-9]{0,18}")) throw new NumberFormatException();
+            version = Long.parseLong(expectedVersion);
+        } catch (NumberFormatException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Some of fields are invalid!");
+        }
+        service.archive(id, version);
         return ResponseEntity.noContent().build();
     }
 

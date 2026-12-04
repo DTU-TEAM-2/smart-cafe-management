@@ -150,6 +150,30 @@ class TableManagementMySqlTest {
         assertThat(service.get(Long.parseLong(table.id()))).isEqualTo(table);
     }
 
+    @Test void versionBeyondJavaScriptSafeIntegerRemainsExactAndWrongTypesAreRejected() throws Exception {
+        var table = create("TB011");
+        String path = "/api/v1/admin/tables/" + table.id();
+        jdbc.update("UPDATE cafe_tables SET version=9007199254740993 WHERE id=?",table.id());
+        mvc.perform(get(path).with(user("admin").roles("ADMIN"))).andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("\"version\":9007199254740993")));
+        for (String invalid : new String[]{"0.9", "1e0", "\"9007199254740993\"", "true", "[]", "9223372036854775808", "-1"}) {
+            mvc.perform(patch(path).with(user("admin").roles("ADMIN")).contentType("application/json")
+                    .content("{\"state\":\"Lỗi\",\"expectedVersion\":" + invalid + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(patch(path).with(user("admin").roles("ADMIN")).contentType("application/json")
+                .content("{\"state\":\"Lỗi\",\"expectedVersion\":9007199254740993}"))
+                .andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.containsString("\"version\":9007199254740994")));
+        for (String invalid : new String[]{"01", "1.0", "9223372036854775808", "-1"}) {
+            mvc.perform(delete(path).param("expectedVersion",invalid).with(user("admin").roles("ADMIN")))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(delete(path).param("expectedVersion","9007199254740994").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT version FROM cafe_tables WHERE id=?",Long.class,table.id()))
+                .isEqualTo(9007199254740995L);
+    }
+
     @Test void sessionCommittedDuringEditIsSeenByTheCurrentLockingRead() throws Exception {
         org.springframework.test.context.transaction.TestTransaction.end();
         var table = create("TB997");
