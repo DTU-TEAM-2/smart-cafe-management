@@ -1,5 +1,16 @@
 # DT2-11 — bản thử giao diện quản lý bàn
 
+## Rà biến thể lỗi và kiểm thử lại — 04/12/2026
+
+Rà trên FE PR #30 từ `682ff58`: các đường thay editor/selection, reset filter/page, Save thất bại và chuỗi hai dialog bỏ draft → xóa. Chưa tái hiện thêm lỗi runtime trong phạm vi này; bổ sung bốn kịch bản regression (chạy cả desktop/mobile), không sửa component hoặc backend:
+
+- ID trùng kể cả dòng bị bộ lọc ẩn; validation thất bại vẫn giữ draft và dirty guard; sửa hợp lệ rồi lưu không hỏi bỏ draft nữa.
+- Hủy bỏ draft giữ nguyên form; xác nhận bỏ draft rồi hủy xóa khôi phục bản đã lưu; lần sửa tiếp theo vẫn được bảo vệ.
+- Tìm kiếm rỗng, chọn lại bàn, focus Edit, đổi tiêu chí và mở/đóng mẫu quyền không làm mất draft hoặc đổi dữ liệu đã lưu.
+- Xóa dòng cuối trang 2 của danh sách lọc đưa về trang hợp lệ; Show List Table giữ các bàn ngoài bộ lọc và chỉ mất đúng bàn đã xác nhận xóa.
+
+Kết quả: frontend lint đạt; 33/33 unit tests và 28/28 Playwright đạt (1,3 phút, production build qua webServer); Maven Wrapper 4 nhóm × 2 downloader wget/curl đạt (32,7 giây); registry check và 17/17 skills/Git Flow tests đạt; `git diff --check` đạt. Kiểm chứng chỉ áp dụng cho prototype React state, ranh giới dev/production và wrapper HTTP fixture, không chứng minh API/DB hoặc phân quyền thật. Aikido scan file test đã thử nhưng không có kết quả vì MCP không đọc được token keychain và không tải được scanner. Graphify catalog vẫn lỗi external source `pdfjs-dist`; đã đối chiếu source thực tế thay vì dùng index cũ.
+
 ## Bổ sung trạng thái quyền theo re-review — 04/12/2026
 
 Hai review mới tại HEAD `1ce3170` xác nhận các lỗi draft/wrapper đã sửa và CI 19/19 job đạt, không nêu blocker code mới. Phần còn thiếu là trạng thái thao tác bị hạn chế và xác nhận QA theo DT2-73. Đã đối chiếu Jira và QA No.28, bổ sung disclosure mẫu UI với ba nút Thêm/Sửa/Xóa disabled, lý do ADMIN/STAFF và ghi rõ đây là minh họa thiết kế, không xác định người đang đăng nhập. Không thêm role selector, auth/API/backend hoặc lưu trữ dữ liệu. Mở/đóng mẫu không reset form/draft.
