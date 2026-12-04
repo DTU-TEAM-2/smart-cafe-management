@@ -235,6 +235,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
           <button type="submit">Tìm kiếm</button>
           <button type="button" onClick={() => leaveDraft(() => {
             clearFeedback(); setFilter(null); setQuery(""); setPage(0); resetSelection();
+            if (live) setAttempt(value => value + 1);
             setNotice("Đã hiển thị danh sách đầy đủ.");
           })}>Show List Table</button>
         </form>

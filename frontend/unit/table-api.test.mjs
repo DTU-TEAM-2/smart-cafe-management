@@ -34,6 +34,7 @@ for (const [label, value] of [
   ["null", null], ["bad id", { ...page, items: [{ ...row, id: 101 }] }],
   ["id overflow", { ...page, items: [{ ...row, id: "9223372036854775808" }] }],
   ["fractional version", { ...page, items: [{ ...row, version: 0.5 }] }],
+  ["object masquerading as version", { ...page, items: [{ ...row, version: { isLosslessNumber: true, value: "0" } }] }],
   ["version overflow", { ...page, items: [{ ...row, version: "9223372036854775808" }] }],
   ["state mismatch", { ...page, items: [{ ...row, state: "Lỗi" }] }],
   ["bad occupancy", { ...page, items: [{ ...row, empty: "true" }] }],

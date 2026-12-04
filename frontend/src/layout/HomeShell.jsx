@@ -20,7 +20,7 @@ import useNewsSocket from "../news/useNewsSocket.js";
 import { readCustomerSession } from "../customer/customerSession.js";
 
 const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
-const TableManagement = lazy(() => import("../tables/TableManagementPreview.jsx"));
+const TableManagement = lazy(() => import("../tables/TableManagementPage.jsx"));
 const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
 
 const roles = { ADMIN: "Quản trị viên", STAFF: "Nhân viên phục vụ", CUSTOMER: "Khách hàng thân thiết" };
@@ -85,6 +85,11 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const currentHash = useRef(hash);
   const currentHistoryIndex = useRef(historyIndex() ?? 0);
   const dirty = useRef(false);
+  const tableGuard = useRef({ dirty: false, busy: false, mustReload: false });
+  const [tableBusy, setTableBusy] = useState(false);
+  const [tableForbidden, setTableForbidden] = useState(false);
+  const onTableGuardChange = useCallback(value => { tableGuard.current = value; setTableBusy(value.busy); }, []);
+  const hasChanges = useCallback(() => dirty.current || tableGuard.current.dirty || tableGuard.current.busy || tableGuard.current.mustReload, []);
   const newsGuard = useRef(null);
   const approvedNewsHash = useRef(null);
   const setNavigationGuard = useCallback(guard => { newsGuard.current = guard; }, []);
@@ -92,14 +97,14 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const onDirtyChange = useCallback(value => { dirty.current = value; }, []);
   const handleNavigate = useCallback(next => {
     if (next === currentHash.current) return;
-    if (dirty.current) {
+    if (hasChanges()) {
       setPendingNavigation(next);
       return;
     }
     if (newsGuard.current && !newsGuard.current()) return;
     approvedNewsHash.current = next;
     window.location.hash = next;
-  }, []);
+  }, [hasChanges]);
   const acceptHash = useCallback(next => {
     const index = historyIndex();
     if (Number.isSafeInteger(index) && index >= 0) currentHistoryIndex.current = index;
@@ -152,6 +157,9 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     setIdentity({ status: "loading", account: null });
     setAccountAttempt(value => value + 1);
   }, []);
+  const onTableForbidden = useCallback(() => {
+    restoreHash(); setTableForbidden(true); setPendingNavigation(null); recheckIdentity();
+  }, [recheckIdentity, restoreHash]);
   useEffect(() => {
     if (account) mismatchRetried.current = false;
     if (identityMismatch && !mismatchRetried.current) {
@@ -184,7 +192,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     if (!Number.isSafeInteger(historyIndex())) markHashEntry(currentHistoryIndex.current);
     function onHash() {
       const next = window.location.hash || "#top";
-      if (dirty.current && next !== currentHash.current) { setPendingNavigation(next); return; }
+      if (hasChanges() && next !== currentHash.current) { setPendingNavigation(next); return; }
       const approved = approvedNewsHash.current === next;
       approvedNewsHash.current = null;
       if (!approved && next !== currentHash.current && newsGuard.current && !newsGuard.current()) {
@@ -194,7 +202,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       acceptHash(next);
     }
     function onLink(event) {
-      if ((!dirty.current && !newsGuard.current) || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if ((!hasChanges() && !newsGuard.current) || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const link = event.target.closest?.("a[href]");
       if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
       const url = new URL(link.href, window.location.href);
@@ -208,12 +216,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       event.preventDefault();
       handleNavigate(url.hash);
     }
-    function onUnload(event) { if (dirty.current) { event.preventDefault(); event.returnValue = ""; } }
+    function onUnload(event) { if (hasChanges()) { event.preventDefault(); event.returnValue = ""; } }
     window.addEventListener("hashchange", onHash);
     document.addEventListener("click", onLink);
     window.addEventListener("beforeunload", onUnload);
     return () => { window.removeEventListener("hashchange", onHash); document.removeEventListener("click", onLink); window.removeEventListener("beforeunload", onUnload); };
-  }, [acceptHash, handleNavigate, restoreHash]);
+  }, [acceptHash, handleNavigate, restoreHash, hasChanges]);
 
   useEffect(() => {
     let active = true;
@@ -336,6 +344,21 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     }
   }, [hash, isSpecialPage, onSalesPage]);
 
+  const navigationDialog = pendingNavigation && <LeaveProfileDialog busy={tableBusy} onCancel={() => {
+      restoreHash();
+      setPendingNavigation(null);
+    }} onLeave={() => {
+      const target = pendingNavigation;
+      if (tableGuard.current.busy) return;
+      dirty.current = false;
+      tableGuard.current = { dirty: false, busy: false, mustReload: false };
+      setPendingNavigation(null);
+      if (target === logoutNavigation) { logout(); return; }
+      if ((window.location.hash || "#top") !== target) window.location.hash = target;
+      // Commit the screen before the next browser traversal can return to the form.
+      acceptHash(target);
+    }} />;
+
   if (onCustomerPage) return <CustomerApp onNavigateHome={() => handleNavigate("#top")} />;
   const tableMenuHref = readCustomerSession() ? "#customer" : undefined;
   if (onMenuAdminPage || hash === "#admin-tables") {
@@ -346,10 +369,15 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     if (account?.role !== "ADMIN" || !authorization) return <main><h1>Quản lý {managementName}</h1>
       <p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý {managementName}.</p>
       <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a></main>;
-    return <Suspense fallback={<main><p role="status">Đang tải quản lý {managementName}…</p></main>}>
+    if (hash === "#admin-tables" && tableForbidden) return <main><h1>Quản lý bàn</h1>
+      <p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
+      <button onClick={() => { setTableForbidden(false); retryVerification(); recheckIdentity(); }}>Xác minh lại quyền</button>
+      <a href="#top">Về trang chủ</a></main>;
+    return <><Suspense fallback={<main><p role="status">Đang tải quản lý {managementName}…</p></main>}>
       <PasswordExpiryNotice status={auth.passwordStatus} />
-      {hash === "#admin-tables" ? <TableManagement key={authorization} authorization={authorization} /> : <MenuAdmin authorization={authorization} />}
-    </Suspense>;
+      {hash === "#admin-tables" ? <TableManagement key={authorization} authorization={authorization} onForbidden={onTableForbidden}
+        onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#top")} /> : <MenuAdmin authorization={authorization} />}
+    </Suspense>{navigationDialog}</>;
   }
   if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
     authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
@@ -364,7 +392,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     onNavigate: handleNavigate,
     onRetryNotifications: () => { feedPaused.current = false; setFeed({ status: "loading", data: null }); setFeedAttempt(value => value + 1); },
     onLogout: () => {
-      if (dirty.current) { setPendingNavigation(logoutNavigation); return; }
+      if (hasChanges()) { setPendingNavigation(logoutNavigation); return; }
       if (newsGuard.current && !newsGuard.current()) return;
       logout();
     },
@@ -425,18 +453,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     ) : (
       <HomePage tableMenuHref={tableMenuHref} />
     )}
-    {pendingNavigation && <LeaveProfileDialog onCancel={() => {
-      restoreHash();
-      setPendingNavigation(null);
-    }} onLeave={() => {
-      const target = pendingNavigation;
-      dirty.current = false;
-      setPendingNavigation(null);
-      if (target === logoutNavigation) { logout(); return; }
-      if ((window.location.hash || "#top") !== target) window.location.hash = target;
-      // Commit the screen before the next browser traversal can return to the form.
-      acceptHash(target);
-    }} />}
+    {navigationDialog}
   </SiteLayout>;
 }
 
