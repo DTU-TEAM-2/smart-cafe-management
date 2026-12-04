@@ -35,7 +35,8 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       retire();
       report("offline");
       const delay = Math.min(30000, 1000 * 2 ** Math.min(retry.current.failures++, 5));
-      retry.current.after = Date.now() + delay;
+      // Backoff uses elapsed time so system clock corrections cannot change its duration.
+      retry.current.after = performance.now() + delay;
       // A fresh account response restarts this effect only if it still confirms STAFF.
       if (code === 1008) {
         awaitingIdentity = true;
@@ -100,7 +101,7 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
     function scheduleConnect() {
       clearTimeout(timer);
       if (navigator.onLine && !awaitingIdentity && !socket) {
-        timer = setTimeout(connect, Math.max(0, retry.current.after - Date.now()));
+        timer = setTimeout(connect, Math.max(0, retry.current.after - performance.now()));
       }
     }
     function onOffline() {

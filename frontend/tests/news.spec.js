@@ -848,6 +848,38 @@ test("repeated policy-close uses backoff across successful identity rechecks", a
   }
 });
 
+test("changing the system clock does not change reconnect backoff", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-12T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-12T00:01:00Z"));
+  await setup(page, "STAFF");
+  let identityRevision = 0;
+  const sockets = [];
+  await page.route("**/api/v1/home/account", route => route.fulfill({
+    json: { id: "1", name: "Staff fixture " + identityRevision, role: "STAFF" },
+  }));
+  await page.routeWebSocket("**/api/v1/news/events", socket => {
+    sockets.push(socket);
+    socket.onMessage(() => {});
+  });
+  await page.goto("/#news");
+  await expect(page.getByRole("button", { name: /^Tài khoản / })).toBeVisible();
+  await page.clock.runFor(10);
+  await expect.poll(() => sockets.length).toBe(1);
+
+  for (const [index, wallTime] of ["2026-11-11T23:00:00Z", "2026-11-12T02:00:00Z"].entries()) {
+    identityRevision++;
+    sockets[index].close({ code: 1008 });
+    await expect(page.getByRole("button", { name: "Tài khoản Staff fixture " + identityRevision })).toBeVisible();
+    await page.clock.setSystemTime(new Date(wallTime));
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const backoff = 1000 * 2 ** index;
+    await page.clock.runFor(backoff - 1);
+    expect(sockets).toHaveLength(index + 1);
+    await page.clock.runFor(1);
+    await expect.poll(() => sockets.length).toBe(index + 2);
+  }
+});
+
 for (const [code, message] of [["NEWS_WRITE_BUSY", "Dữ liệu đang có xung đột."],
   ["NEWS_SLUG_TAKEN", "Đường dẫn bài viết đã được sử dụng."]])
 test(`conflict feedback identifies ${code} and preserves the draft`, async ({ page }) => {
