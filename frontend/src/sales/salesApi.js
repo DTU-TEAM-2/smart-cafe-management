@@ -11,7 +11,16 @@ export async function readApi(path, { authorization, credentials, signal, body, 
     if (signal.aborted) throw error;
     throw new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
   }
-  if (response.ok) return response.status === 204 ? null : response.json();
+  if (response.ok) {
+    if (response.status === 204) return null;
+    try { return await response.json(); }
+    catch (error) {
+      if (signal.aborted) throw error;
+      if (!(error instanceof SyntaxError)) throw new Error("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+      // A malformed success does not establish whether a dispatched write committed.
+      throw new Error("Phản hồi máy chủ không hợp lệ. Vui lòng tải lại để xác minh.");
+    }
+  }
   const messages = { 400: "Dữ liệu chưa hợp lệ hoặc bàn chưa có món để tính tiền.",
     401: "Phiên đăng nhập đã hết hạn.", 403: "Bạn không có quyền thực hiện thao tác này hoặc phiên đã hết hạn.",
     404: "Không tìm thấy dữ liệu.", 409: "Dữ liệu bàn hoặc hóa đơn đã thay đổi. Tải lại trước khi tiếp tục." };

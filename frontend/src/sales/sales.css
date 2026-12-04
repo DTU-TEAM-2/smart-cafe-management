@@ -74,6 +74,11 @@
   .sale-header strong { font-size: 14px; }
   .sale-content { padding: 14px; }
   .sale-panel { padding: 13px; }
+  .sale-invoice { padding: 12px; }
+  .sale-table-wrap table { min-width: 0; table-layout: fixed; font-size: .875rem; }
+  .sale-table-wrap th, .sale-table-wrap td { padding: 7px 4px; overflow-wrap: anywhere; }
+  .sale-item-name { width: 34%; }
+  .sale-item-quantity { width: 16%; }
   .sale-date-form { grid-template-columns: minmax(0, 1fr); }
   .sale-periods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sale-grid { gap: 8px; }

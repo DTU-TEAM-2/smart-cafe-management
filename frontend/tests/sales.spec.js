@@ -127,6 +127,7 @@ test("manager prints only confirmed server snapshot and reset dialog restores fo
   await page.getByLabel("Phương thức").selectOption("CASH");
   await expect(page.getByLabel(/Mã tham chiếu/)).toHaveCount(0);
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await expect(page.getByRole("button", { name: "In hóa đơn" })).toBeFocused();
   await page.getByRole("button", { name: "In hóa đơn" }).click();
   expect(await page.evaluate(() => window.printedBill)).toContain("Món snapshot");
   expect(await page.evaluate(() => window.printedBill)).not.toContain("Giá xem trước");
@@ -143,6 +144,38 @@ test("manager prints only confirmed server snapshot and reset dialog restores fo
   await expect(reset).toBeFocused();
 });
 
+test("narrow order and receipt tables show all four columns without clipping long content", async ({ page }) => {
+  const longName = "Cà phê sữa đá Lecker " + "KhôngKhoảngTrắng".repeat(10);
+  const largePrice = "1234567890";
+  const totalAmount = "2469135780";
+  const line = { ...item(longName, 2), itemCode: "CF01", unitPrice: largePrice, lineTotal: totalAmount };
+  await setup(page, "ADMIN", async (route, url) => {
+    if (url.pathname.endsWith("/1/services")) {
+      const data = services("1", "SESSION-OLD", longName, 2, { id: "91", status: "PENDING" });
+      await route.fulfill({ json: { ...data, items: [line], totalAmount } });
+      return true;
+    }
+    if (url.pathname.endsWith("/bills/91")) {
+      await route.fulfill({ json: { ...bill(), items: [line], totalAmount } });
+      return true;
+    }
+    return false;
+  });
+  await page.goto("/#sale");
+  await page.getByRole("button", { name: /Bàn 01/ }).click();
+  await page.getByRole("button", { name: "Xem hóa đơn hiện tại" }).click();
+  await expect(page.getByRole("table")).toHaveCount(2);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const wrap of await page.locator(".sale-table-wrap").all()) {
+      await expect(wrap.getByRole("columnheader", { name: "Thành tiền" })).toBeVisible();
+      await expect(wrap.getByRole("cell", { name: /2\.469\.135\.780/ })).toBeVisible();
+      expect(await wrap.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+      expect(await wrap.locator("th, td").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth + 1))).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+});
 for (const scenario of ["cancel", "retry"]) {
   test(`payment draft behaves correctly after ${scenario}`, async ({ page }) => {
     const payments = [];
@@ -283,15 +316,16 @@ test("restores an uncertain payment after reload and rejects a wrong receipt", a
       const command = route.request().postDataJSON();
       payments.push(command);
       if (payments.length === 1) await route.abort("failed");
-      else if (payments.length === 2) await route.fulfill({ status: 403, json: {} });
-      else if (payments.length === 3) {
+      else if (payments.length === 2) await route.fulfill({ status: 200, contentType: "application/json", body: "{not-json" });
+      else if (payments.length === 3) await route.fulfill({ status: 403, json: {} });
+      else if (payments.length === 4) {
         const wrongTotal = receipt(command);
         wrongTotal.bill.totalAmount = "1";
         wrongTotal.bill.items[0].unitPrice = "1";
         wrongTotal.bill.items[0].lineTotal = "1";
         wrongTotal.payment.amount = "1";
         await route.fulfill({ json: wrongTotal });
-      } else if (payments.length === 4) await route.fulfill({ status: 400, json: {} });
+      } else if (payments.length === 5) await route.fulfill({ status: 400, json: {} });
       else await route.fulfill({ json: { bill: { ...bill("PAID"), id: "92" } } });
       return true;
     }
@@ -316,6 +350,9 @@ test("restores an uncertain payment after reload and rejects a wrong receipt", a
   await expect(dialog.getByLabel(/Mã tham chiếu/)).toHaveValue("REF-RELOAD");
   await expect(dialog.getByLabel("Phương thức")).toBeDisabled();
   await confirm.click();
+  await expect(dialog.getByRole("alert")).toContainText("Phản hồi máy chủ không hợp lệ");
+  await expect(dialog.getByLabel(/Mã tham chiếu/)).toHaveValue("REF-RELOAD");
+  await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText("không có quyền");
   await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText("Chưa xác minh được kết quả thu tiền");
@@ -325,7 +362,7 @@ test("restores an uncertain payment after reload and rejects a wrong receipt", a
   await confirm.click();
   await expect(dialog.getByRole("alert")).toContainText("Chưa xác minh được kết quả thu tiền");
   await expect(page.getByText("Đã xác nhận thu tiền. Có thể in hóa đơn.")).toHaveCount(0);
-  expect(payments).toEqual(Array(5).fill(payments[0]));
+  expect(payments).toEqual(Array(6).fill(payments[0]));
 });
 
 test("a first rejected payment can be corrected and uses Java-compatible reference trimming", async ({ page }) => {
