@@ -139,6 +139,23 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(page.getByText("Caramel Latte")).toBeVisible();
   });
 
+  test("keyboard separately activates item details and quick add", async ({ page }) => {
+    await page.goto("/#customer");
+    const quickAdd = page.getByRole("button", { name: "Thêm Caramel Latte vào giỏ hàng", exact: true });
+    const modal = page.getByRole("dialog");
+
+    await quickAdd.press("Enter");
+    await expect(modal).toHaveCount(0);
+    await expect(page.locator(".c-dock-badge")).toHaveText("1");
+    await quickAdd.press("Space");
+    await expect(modal).toHaveCount(0);
+    await expect(page.locator(".c-dock-badge")).toHaveText("2");
+
+    await page.getByRole("button", { name: "Xem chi tiết Caramel Latte" }).press("Enter");
+    await expect(modal.getByRole("heading", { name: "Caramel Latte" })).toBeVisible();
+    await expect(page.locator(".c-dock-badge")).toHaveText("2");
+  });
+
   test("2. Adds item to cart via item detail modal and verifies cart badge", async ({ page }) => {
     await page.goto("/#customer");
 
@@ -206,6 +223,10 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(page.locator(".c-result-title")).toHaveText("Đặt món thành công!");
     expect(orderPayload).not.toBeNull();
     expect(orderPayload.items[0].menuItemId).toBe("101");
+
+    await page.getByRole("button", { name: "TIẾP TỤC CHỌN MÓN" }).click();
+    await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Giỏ hàng, 0 món", exact: true })).toBeVisible();
   });
 
   test("4. Active orders tab shows placed order with 180s live timer and edit/cancel actions", async ({ page }) => {

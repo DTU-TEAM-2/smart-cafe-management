@@ -220,19 +220,7 @@ export default function CustomerMenuView() {
       {!loading && items.length > 0 && (
         <div className="c-menu-grid">
           {items.map((item) => (
-            <div
-              key={item.id}
-              className="c-item-card"
-              onClick={() => setSelectedItemForDetail(item)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setSelectedItemForDetail(item);
-                }
-              }}
-            >
+            <article key={item.id} className="c-item-card">
               {item.imageUrl ? (
                 <img src={item.imageUrl} alt={item.name} className="c-item-thumb" loading="lazy" />
               ) : (
@@ -248,24 +236,31 @@ export default function CustomerMenuView() {
 
               <div className="c-item-info">
                 <span className="c-item-category">{item.categoryName || "Thực đơn"}</span>
-                <h2 className="c-item-name">{item.name}</h2>
+                <h2 className="c-item-name">
+                  <button
+                    type="button"
+                    className="c-item-detail-trigger"
+                    aria-label={`Xem chi tiết ${item.name}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setSelectedItemForDetail(item)}
+                  >
+                    {item.name}
+                  </button>
+                </h2>
                 <div className="c-item-bottom">
                   <span className="c-item-price">{formatVnd(item.price)}</span>
                   <button
                     type="button"
                     className="c-btn-add"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      addToCart(item, 1);
-                    }}
+                    onClick={() => addToCart(item, 1)}
                     aria-label={item.available === false ? `${item.name} tạm hết` : `Thêm ${item.name} vào giỏ hàng`}
                     disabled={item.available === false || isSubmittingOrder}
                   >
-                    {item.available === false ? "—" : "+"}
+                    {item.available === false ? "—" : <><span className="c-btn-add-label">Thêm</span><span aria-hidden="true">+</span></>}
                   </button>
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
