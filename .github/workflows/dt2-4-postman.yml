@@ -15,10 +15,35 @@ concurrency:
   group: dt2-4-postman-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  postman:
-    name: Customer Menu Postman HTTP
+  postman-package:
+    name: Package backend for Postman
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Package backend
+        working-directory: backend
+        run: sh mvnw -B -ntp -Dmaven.test.skip=true package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postman-backend
+          path: backend/target/smart-cafe-0.0.1-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  postman:
+    name: Postman HTTP (${{ matrix.suite }})
+    needs: postman-package
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [menu, qr, feedback, actions]
+    runs-on: ubuntu-latest
     services:
       mysql:
         image: mysql:8.0
@@ -35,8 +60,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
-          cache-dependency-path: backend/pom.xml
+      - uses: actions/download-artifact@v4
+        with:
+          name: postman-backend
+          path: backend/target
       - uses: actions/setup-node@v4
         with:
           node-version: '22.19.0'
@@ -51,9 +78,6 @@ jobs:
           # Regression for SQL mode used by some deployments; scope is this job's disposable MySQL.
           docker exec "$container" mysql -uroot -e "SET GLOBAL sql_mode = CONCAT(@@GLOBAL.sql_mode, ',NO_BACKSLASH_ESCAPES')"
           test "$(docker exec "$container" mysql -uroot -N -e "SELECT FIND_IN_SET('NO_BACKSLASH_ESCAPES', @@GLOBAL.sql_mode) > 0")" = 1
-      - name: Package backend
-        working-directory: backend
-        run: sh mvnw -B -ntp -DskipTests package
       - name: Start real backend on loopback
         env:
           DB_URL: jdbc:mysql://127.0.0.1:3306/smart_cafe_postman_test?connectionTimeZone=UTC
@@ -97,6 +121,7 @@ jobs:
           startup_diagnostics
           exit 1
       - name: Run Postman Collection with Newman 6.2.1
+        if: matrix.suite == 'menu'
         id: newman
         run: >-
           npx --yes newman@6.2.1 run docs/qa/postman/dt2-4-menu-api.postman_collection.json
@@ -106,7 +131,7 @@ jobs:
           -r cli,json --reporter-json-export backend/target/postman/newman.json
       - name: Build report from actual Newman responses
         id: postman-report
-        if: always()
+        if: ${{ !cancelled() && matrix.suite == 'menu' && (steps.newman.outcome == 'success' || steps.newman.outcome == 'failure') }}
         env:
           NEWMAN_OUTCOME: ${{ steps.newman.outcome }}
           REPORT_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -126,7 +151,8 @@ jobs:
             --require-newman --revision "$REPORT_REVISION" --run-url "$REPORT_RUN_URL" \
             --sql-mode NO_BACKSLASH_ESCAPES --emit-log
           echo 'rendered=true' >> "$GITHUB_OUTPUT"
-      - name: Run QR Postman Collection on the same isolated backend
+      - name: Run QR Postman Collection on an isolated backend
+        if: matrix.suite == 'qr'
         id: qr-newman
         run: >-
           npx --yes newman@6.2.1 run docs/qa/postman/dt2-4-qr-api.postman_collection.json
@@ -134,7 +160,7 @@ jobs:
           -r cli,json --reporter-json-export backend/target/postman/qr-newman.json
       - name: Build QR report from actual responses
         id: qr-report
-        if: always()
+        if: ${{ !cancelled() && matrix.suite == 'qr' && (steps.qr-newman.outcome == 'success' || steps.qr-newman.outcome == 'failure') }}
         env:
           NEWMAN_OUTCOME: ${{ steps.qr-newman.outcome }}
           REPORT_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -155,12 +181,14 @@ jobs:
             --revision "$REPORT_REVISION" --run-url "$REPORT_RUN_URL" --emit-log
           echo 'rendered=true' >> "$GITHUB_OUTPUT"
       - name: Run Feedback Postman Collection with real CSRF session
+        if: matrix.suite == 'feedback'
+        id: feedback-newman
         run: >-
           npx --yes newman@6.2.1 run docs/qa/postman/dt2-4-feedback-api.postman_collection.json
           --timeout-request 10000 --timeout 120000
           -r cli,json --reporter-json-export backend/target/postman/feedback-newman.json
       - name: Build sanitized Feedback report
-        if: always()
+        if: ${{ !cancelled() && matrix.suite == 'feedback' && (steps.feedback-newman.outcome == 'success' || steps.feedback-newman.outcome == 'failure') }}
         run: >-
           python scripts/render-customer-menu-postman.py
           backend/target/postman/feedback-newman.json backend/target/postman/feedback-report
@@ -168,6 +196,8 @@ jobs:
           --revision "${{ github.event.pull_request.head.sha || github.sha }}"
           --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: Prepare isolated guest credential and run customer actions
+        if: matrix.suite == 'actions'
+        id: actions-newman
         shell: bash
         run: |
           guest_token=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
@@ -182,7 +212,7 @@ jobs:
             --timeout-request 10000 --timeout 120000 -r cli,json \
             --reporter-json-export backend/target/postman/actions-newman.json
       - name: Build sanitized customer actions report
-        if: always()
+        if: ${{ !cancelled() && matrix.suite == 'actions' && (steps.actions-newman.outcome == 'success' || steps.actions-newman.outcome == 'failure') }}
         run: >-
           python scripts/render-customer-menu-postman.py
           backend/target/postman/actions-newman.json backend/target/postman/actions-report
@@ -190,16 +220,14 @@ jobs:
           --revision "${{ github.event.pull_request.head.sha || github.sha }}"
           --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: Upload actual Postman evidence
-        if: always() && (steps.postman-report.outputs.rendered == 'true' || steps.qr-report.outputs.rendered == 'true')
+        if: ${{ !cancelled() && (steps.postman-report.outputs.rendered == 'true' || steps.qr-report.outputs.rendered == 'true' || steps.feedback-newman.outcome == 'success' || steps.feedback-newman.outcome == 'failure' || steps.actions-newman.outcome == 'success' || steps.actions-newman.outcome == 'failure') }}
         uses: actions/upload-artifact@v4
         with:
-          name: dt2-4-postman
+          name: dt2-4-postman-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
-            backend/target/postman/newman.json
             backend/target/postman/report/
             backend/target/postman/feedback-report/
             backend/target/postman/actions-report/
-            backend/target/postman/qr-newman.json
             backend/target/postman/qr-report/
           if-no-files-found: error
       - name: Stop backend started by this job
@@ -208,3 +236,17 @@ jobs:
           if [ -f backend/target/postman/server.pid ]; then
             kill "$(cat backend/target/postman/server.pid)" || true
           fi
+
+  postman-result:
+    name: Customer Menu Postman HTTP
+    needs: [postman-package, postman]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all four isolated collections to pass
+        env:
+          PACKAGE_RESULT: ${{ needs.postman-package.result }}
+          COLLECTIONS_RESULT: ${{ needs.postman.result }}
+        run: |
+          test "$PACKAGE_RESULT" = success
+          test "$COLLECTIONS_RESULT" = success
