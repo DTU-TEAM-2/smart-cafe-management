@@ -22,45 +22,13 @@ jobs:
           node-version: '22.19.0'
       - run: node --test scripts/git-flow.test.mjs
       - run: node scripts/git-flow.mjs
-  backend-plan:
-    name: Prepare Maven and plan suites
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.suites.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.19.0'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Prepare the shared Maven Wrapper distribution
-        working-directory: backend
-        run: |
-          sh mvnw -v
-          tar -czf "$RUNNER_TEMP/maven-wrapper.tgz" -C "$HOME/.m2" wrapper/dists
-      - uses: actions/upload-artifact@v4
-        with:
-          name: maven-wrapper
-          path: ${{ runner.temp }}/maven-wrapper.tgz
-          if-no-files-found: error
-          retention-days: 7
-      - name: Discover and partition Surefire test classes
-        id: suites
-        run: |
-          matrix=$(node scripts/ci-backend-matrix.mjs)
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "$matrix" | jq -r '.include[] | [.suite, (.tests | split(",") | length)] | @tsv'
-
   backend-verify:
-    needs: backend-plan
     name: Maven verification on MySQL (${{ matrix.suite }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.backend-plan.outputs.matrix) }}
+      matrix:
+        suite: [auth, database, migrations, application]
     services:
       mysql:
         image: mysql:8.0
@@ -79,14 +47,6 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - uses: actions/download-artifact@v4
-        with:
-          name: maven-wrapper
-          path: ${{ runner.temp }}
-      - name: Restore the prepared Maven Wrapper distribution
-        run: |
-          mkdir -p "$HOME/.m2"
-          tar -xzf "$RUNNER_TEMP/maven-wrapper.tgz" -C "$HOME/.m2"
       - name: Prepare isolated schema contract fixture
         env:
           MYSQL_CONTAINER: ${{ job.services.mysql.id }}
@@ -94,13 +54,25 @@ jobs:
       - name: Verify API on MySQL
         working-directory: backend
         env:
-          MAVEN_TESTS: ${{ matrix.tests }}
+          MAVEN_SUITE: ${{ matrix.suite }}
           TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/smart_cafe_ci_test?connectionTimeZone=UTC
           TEST_DB_USERNAME: root
           TEST_DB_PASSWORD: ''
-        run: sh mvnw -B -ntp "-Dtest=$MAVEN_TESTS" verify
+        run: |
+          # Keep Surefire's default test-name patterns within each selected package.
+          suite_patterns() {
+            printf '%s/Test*.java,%s/*Test.java,%s/*Tests.java,%s/*TestCase.java' "$1" "$1" "$1" "$1"
+          }
+          migrations='**/database/DatabaseMigrationSafetyTest.java,**/database/VerifiedDatabaseMigrationTest.java'
+          case "$MAVEN_SUITE" in
+            auth) tests="$(suite_patterns '**/auth/**')" ;;
+            database) tests="$(suite_patterns '**/database/**'),!${migrations//,/,!}" ;;
+            migrations) tests="$migrations" ;;
+            application) tests="$(suite_patterns '**'),!**/auth/**,!**/database/**" ;;
+            *) echo "::error::Unknown Maven suite"; exit 1 ;;
+          esac
+          sh mvnw -B -ntp "-Dtest=$tests" verify
   production-smoke:
-    needs: backend-plan
     name: Production menu smoke
     runs-on: ubuntu-24.04
     services:
@@ -121,14 +93,6 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - uses: actions/download-artifact@v4
-        with:
-          name: maven-wrapper
-          path: ${{ runner.temp }}
-      - name: Restore the prepared Maven Wrapper distribution
-        run: |
-          mkdir -p "$HOME/.m2"
-          tar -xzf "$RUNNER_TEMP/maven-wrapper.tgz" -C "$HOME/.m2"
       - name: Package Spring Boot for the smoke test
         working-directory: backend
         run: sh mvnw -B -ntp -Dmaven.test.skip=true package
@@ -172,21 +136,19 @@ jobs:
           if-no-files-found: ignore
   backend:
     name: Backend MySQL
-    needs: [backend-plan, backend-verify, production-smoke]
+    needs: [backend-verify, production-smoke]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require Maven verification and the production smoke test to pass
         env:
-          PLAN_RESULT: ${{ needs.backend-plan.result }}
           MAVEN_RESULT: ${{ needs.backend-verify.result }}
           SMOKE_RESULT: ${{ needs.production-smoke.result }}
         run: |
-          test "$PLAN_RESULT" = success
           test "$MAVEN_RESULT" = success
           test "$SMOKE_RESULT" = success
-  frontend-build:
-    name: Frontend lint, unit and production build
+  frontend-checks:
+    name: Frontend lint and unit tests
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -201,18 +163,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:unit
-      - run: npm run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frontend-production-build
-          path: frontend/dist/
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 7
 
   frontend-browser:
-    needs: frontend-build
-    name: Frontend UI (${{ matrix.project }} ${{ matrix.shard }}/24)
+    name: Frontend UI (${{ matrix.project }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
     # Match frontend/package-lock.json. The image supplies Chromium and its OS dependencies.
     container: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
@@ -220,7 +173,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop, mobile]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: frontend
@@ -235,14 +188,11 @@ jobs:
       - name: Verify browser image matches the Playwright lockfile
         run: |
           test "$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" = 1.64.1
-      - uses: actions/download-artifact@v4
-        with:
-          name: frontend-production-build
-          path: frontend/dist
+      - run: npm run build
       - run: npx playwright test --project "$PLAYWRIGHT_PROJECT" --fully-parallel --shard "$PLAYWRIGHT_SHARD" --workers=2
         env:
           PLAYWRIGHT_PROJECT: ${{ matrix.project }}
-          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/24
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/4
           PLAYWRIGHT_USE_EXISTING_BUILD: '1'
       - name: Upload Playwright failure evidence
         if: failure()
@@ -256,16 +206,16 @@ jobs:
           if-no-files-found: ignore
   frontend:
     name: Frontend UI
-    needs: [frontend-build, frontend-browser]
+    needs: [frontend-checks, frontend-browser]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Require all browser shards and frontend checks to pass
         env:
-          BUILD_RESULT: ${{ needs.frontend-build.result }}
+          CHECKS_RESULT: ${{ needs.frontend-checks.result }}
           BROWSER_RESULT: ${{ needs.frontend-browser.result }}
         run: |
-          test "$BUILD_RESULT" = success
+          test "$CHECKS_RESULT" = success
           test "$BROWSER_RESULT" = success
   launcher-scope:
     name: Detect Windows launcher changes
@@ -333,7 +283,7 @@ jobs:
           else
             node scripts/skills.mjs check
           fi
-      - run: node --test scripts/skills.test.mjs scripts/ci-backend-matrix.test.mjs
+      - run: node --test scripts/skills.test.mjs
       - run: node --test scripts/git-flow.test.mjs
       - uses: actions/setup-python@v5
         with:
