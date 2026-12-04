@@ -8,6 +8,7 @@ on:
       - 'docs/qa/postman/**'
       - 'scripts/render-customer-menu-postman.py'
       - '.github/workflows/dt2-4-postman.yml'
+      - 'scripts/ci-maven-bootstrap.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +27,8 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
+      - name: Prepare the Maven Wrapper distribution
+        run: bash scripts/ci-maven-bootstrap.sh
       - name: Package backend
         working-directory: backend
         run: sh mvnw -B -ntp -Dmaven.test.skip=true package
