@@ -1228,6 +1228,42 @@ test("a quiet socket receiving heartbeats stays connected without extra REST rea
   expect(sockets).toBe(1);
 });
 
+test("repeated READY then missing heartbeats backs off until sustained traffic", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-11-12T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-11-12T00:01:00Z"));
+  await setup(page, "STAFF");
+  const sockets = [];
+  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  await page.routeWebSocket("**/api/v1/news/events", socket => {
+    sockets.push(socket);
+    socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":5000}'));
+  });
+  await page.goto("/#news");
+  await expect(page.getByRole("button", { name: /^Tài khoản / })).toBeVisible();
+  await page.clock.runFor(10);
+  await expect(ready).toBeVisible();
+  for (const [index, delay] of [1000, 2000, 4000].entries()) {
+    await page.clock.fastForward(20000);
+    await expect(ready).toHaveCount(0);
+    await page.clock.runFor(delay - 1);
+    expect(sockets).toHaveLength(index + 1);
+    await page.clock.runFor(1);
+    await expect.poll(() => sockets.length).toBe(index + 2);
+    await expect(ready).toBeVisible();
+  }
+
+  await page.clock.runFor(15000);
+  sockets[3].send('{"type":"HEARTBEAT"}');
+  await page.clock.runFor(6000);
+  sockets[3].send('{"type":"NEWS_CHANGED"}');
+  await page.clock.runFor(1);
+  await expect(ready).toBeVisible();
+  await page.clock.fastForward(20000);
+  await expect(ready).toHaveCount(0);
+  await page.clock.runFor(1000);
+  await expect.poll(() => sockets.length).toBe(5);
+});
+
 test("a half-open visible socket recovers after missed heartbeats and reloads missed news", async ({ page }) => {
   await setup(page, "STAFF");
   await page.clock.install();

@@ -199,11 +199,11 @@ class NewsSocketBudgetTest {
         clearInvocations(session);
 
         clock.advance(Duration.ofSeconds(20));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(session, after(150).never()).sendMessage(any());
 
         clock.advance(Duration.ofSeconds(5));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(session, timeout(2000)).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
         clearInvocations(session);
 
@@ -214,13 +214,13 @@ class NewsSocketBudgetTest {
         clearInvocations(session);
 
         clock.advance(Duration.ofSeconds(15));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(session, after(150).never()).sendMessage(any());
 
         // When the transport fails on heartbeat, the dead socket is closed and its slot is released.
         doThrow(new java.io.IOException("half-open peer")).when(session).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
         clock.advance(Duration.ofSeconds(10));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(session, timeout(2000)).close(CloseStatus.SERVER_ERROR);
         assertThat(connections()).isZero();
     }
@@ -234,7 +234,7 @@ class NewsSocketBudgetTest {
         verify(disabled).sendMessage(new TextMessage("{\"type\":\"READY\"}"));
         clearInvocations(disabled);
         clock.advance(Duration.ofMinutes(10));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(disabled, after(150).never()).sendMessage(any());
 
         socket.shutdown(); meters.clear();
@@ -242,9 +242,9 @@ class NewsSocketBudgetTest {
         var revoked = establish(admit(source(2)));
         socket.handleMessage(revoked, new TextMessage("Bearer staff"));
         clearInvocations(revoked);
-        when(authenticator.isCurrentStaff(staff)).thenReturn(true, false);
+        when(authenticator.isCurrentStaff(staff)).thenReturn(false);
         clock.advance(Duration.ofSeconds(25));
-        socket.revalidateClients();
+        socket.scheduleHeartbeats();
         verify(revoked, timeout(2000)).close(CloseStatus.POLICY_VIOLATION);
         verify(revoked, never()).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
         assertThat(connections()).isZero();
@@ -278,7 +278,7 @@ class NewsSocketBudgetTest {
 
         try {
             clock.advance(Duration.ofSeconds(25));
-            socket.revalidateClients();
+            socket.scheduleHeartbeats();
             assertThat(heartbeatEntered.await(5, TimeUnit.SECONDS)).isTrue();
             // Even while heartbeat workers are blocked, NEWS_CHANGED delivers on its isolated delivery pool with zero drops.
             socket.changed(new NewsChanged("1", "UPDATED", 1, true));
@@ -288,6 +288,129 @@ class NewsSocketBudgetTest {
             releaseHeartbeats.countDown();
             assertThat(heartbeatsExited.await(5, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"64,5000", "256,25000", "64,300000"})
+    void healthyHeartbeatsProgressWhileSeveralTransportsRemainBlocked(int subscribers, long interval) throws Exception {
+        socket.shutdown(); meters.clear();
+        socket = new NewsSocket(authenticator, meters, clock, subscribers, subscribers, subscribers, subscribers, interval);
+        var heartbeat = new TextMessage("{\"type\":\"HEARTBEAT\"}");
+        var release = new CountDownLatch(1);
+        var healthy = new CountDownLatch(subscribers - 6);
+        var stalled = new CountDownLatch(6);
+        for (int i = 0; i < subscribers; i++) {
+            var session = establish(admit(source(i)));
+            socket.handleMessage(session, new TextMessage("Bearer staff"));
+            if (i < 6) {
+                doAnswer(call -> {
+                    stalled.countDown();
+                    release.await(20, TimeUnit.SECONDS);
+                    return null;
+                }).when(session).sendMessage(heartbeat);
+            } else {
+                doAnswer(call -> { healthy.countDown(); return null; }).when(session).sendMessage(heartbeat);
+            }
+        }
+        try {
+            clock.advance(Duration.ofMillis(interval));
+            socket.scheduleHeartbeats();
+            assertThat(healthy.await(3, TimeUnit.SECONDS)).as("healthy sends finish before blocked transports return").isTrue();
+            assertThat(stalled.await(3, TimeUnit.SECONDS)).isTrue();
+            assertThat(connections()).isEqualTo(subscribers);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    @Test
+    void saturatedHeartbeatSlotsRejectWorkAndShutdownInterruptsChecks() throws Exception {
+        socket.shutdown(); meters.clear();
+        socket = new NewsSocket(authenticator, meters, clock, 1, 1, 1, 1, 5000);
+        var retired = establish(admit(source(1)));
+        socket.handleMessage(retired, new TextMessage("Bearer staff"));
+        var validating = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var checkExited = new CountDownLatch(1);
+        when(authenticator.isCurrentStaff(staff)).thenAnswer(call -> {
+            if (Thread.currentThread().getName().startsWith("news-socket-heartbeat-")) {
+                validating.countDown();
+                try { release.await(); } finally { checkExited.countDown(); }
+            }
+            return true;
+        });
+        var heartbeat = new TextMessage("{\"type\":\"HEARTBEAT\"}");
+        try {
+            clock.advance(Duration.ofSeconds(5));
+            socket.scheduleHeartbeats();
+            assertThat(validating.await(3, TimeUnit.SECONDS)).isTrue();
+            socket.afterConnectionClosed(retired, CloseStatus.NORMAL);
+            var replacement = establish(admit(source(2)));
+            socket.handleMessage(replacement, new TextMessage("Bearer staff"));
+            clock.advance(Duration.ofSeconds(5));
+            socket.scheduleHeartbeats();
+            assertThat(meters.get("news.websocket.heartbeat.rejected").counter().count()).isEqualTo(1);
+            assertThat(meters.get("news.websocket.heartbeat.active").gauge().value()).isEqualTo(1);
+            verify(replacement, never()).sendMessage(heartbeat);
+
+            socket.shutdown();
+            assertThat(checkExited.await(3, TimeUnit.SECONDS)).isTrue();
+            verify(retired, never()).sendMessage(heartbeat);
+            verify(replacement, never()).sendMessage(heartbeat);
+            verify(replacement).close(CloseStatus.GOING_AWAY);
+            assertThat(connections()).isZero();
+        } finally { release.countDown(); }
+    }
+
+    @Test
+    void blockedPeriodicStaffCheckDoesNotHoldTheHeartbeatScheduler() throws Exception {
+        var session = establish(admit(source(1)));
+        socket.handleMessage(session, new TextMessage("Bearer staff"));
+        var checking = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(authenticator.isCurrentStaff(staff)).thenAnswer(call -> {
+            if (!Thread.currentThread().getName().startsWith("news-socket-heartbeat-")) {
+                checking.countDown();
+                release.await();
+            }
+            return true;
+        });
+        try (var sweep = Executors.newSingleThreadExecutor()) {
+            var periodicCheck = sweep.submit(socket::revalidateClients);
+            try {
+                assertThat(checking.await(3, TimeUnit.SECONDS)).isTrue();
+                clock.advance(Duration.ofSeconds(25));
+                socket.scheduleHeartbeats();
+                verify(session, timeout(2000)).sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
+                assertThat(periodicCheck.isDone()).isFalse();
+            } finally { release.countDown(); }
+            periodicCheck.get(3, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void heartbeatAndNewsChangedSerializeOnTheSameTransport() throws Exception {
+        var session = establish(admit(source(1)));
+        socket.handleMessage(session, new TextMessage("Bearer staff"));
+        var heartbeat = new TextMessage("{\"type\":\"HEARTBEAT\"}");
+        var newsChanged = new TextMessage("{\"type\":\"NEWS_CHANGED\"}");
+        var writing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            writing.countDown();
+            release.await();
+            return null;
+        }).when(session).sendMessage(heartbeat);
+        try {
+            clock.advance(Duration.ofSeconds(25));
+            socket.scheduleHeartbeats();
+            assertThat(writing.await(3, TimeUnit.SECONDS)).isTrue();
+            socket.changed(new NewsChanged("1", "UPDATED", 1, true));
+            // The decorator can accept the hint into its buffer while the native send is still held.
+            verify(authenticator, timeout(2000).times(3)).isCurrentStaff(staff);
+            verify(session, never()).sendMessage(newsChanged);
+        } finally { release.countDown(); }
+        verify(session, timeout(2000)).sendMessage(newsChanged);
     }
 
     @org.junit.jupiter.params.ParameterizedTest

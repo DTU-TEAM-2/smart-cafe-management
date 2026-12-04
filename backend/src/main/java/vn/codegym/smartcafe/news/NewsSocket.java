@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -60,7 +61,7 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
     private final ThreadPoolExecutor delivery;
     private final ThreadPoolExecutor heartbeat;
     private volatile boolean stopping;
-    private final ScheduledExecutorService expiry = Executors.newScheduledThreadPool(2, task -> {
+    private final ScheduledExecutorService expiry = Executors.newScheduledThreadPool(3, task -> {
         var thread = new Thread(task, "news-socket-maintenance");
         thread.setDaemon(true);
         return thread;
@@ -102,24 +103,24 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
-        heartbeat = new ThreadPoolExecutor(2, 2, 0, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(maxConnections), task -> {
-                    var thread = new Thread(task, "news-socket-heartbeat");
-                    thread.setDaemon(true);
-                    return thread;
-                }, new ThreadPoolExecutor.AbortPolicy());
+        // A blocked heartbeat occupies its own slot, never a shared FIFO ahead of healthy clients.
+        heartbeat = new ThreadPoolExecutor(0, maxConnections, 30, TimeUnit.SECONDS,
+                new SynchronousQueue<>(), Thread.ofVirtual().name("news-socket-heartbeat-", 0).factory(),
+                new ThreadPoolExecutor.AbortPolicy());
         Gauge.builder("news.websocket.connections", clients, Map::size).register(meters);
         Gauge.builder("news.websocket.pending", clients,
                 map -> map.values().stream().filter(client -> client.authentication() == null).count()).register(meters);
         Gauge.builder("news.websocket.delivery.queued", delivery, pool -> pool.getQueue().size()).register(meters);
         Gauge.builder("news.websocket.delivery.active", delivery, ThreadPoolExecutor::getActiveCount).register(meters);
+        Gauge.builder("news.websocket.heartbeat.active", heartbeat, ThreadPoolExecutor::getActiveCount).register(meters);
     }
 
     @PostConstruct
     void startExpiry() {
-        // Expiry must keep running while the independent revalidation task waits for JDBC.
+        // Expiry and heartbeat scheduling must keep running while revalidation waits for JDBC.
         expiry.scheduleWithFixedDelay(this::expirePendingClients, 1, 1, TimeUnit.SECONDS);
         expiry.scheduleWithFixedDelay(this::revalidateClients, 5, 5, TimeUnit.SECONDS);
+        if (heartbeatIntervalMs > 0) expiry.scheduleWithFixedDelay(this::scheduleHeartbeats, 1, 1, TimeUnit.SECONDS);
     }
 
     @Override
@@ -310,18 +311,22 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
                 close(id, client, CloseStatus.SERVER_ERROR);
                 return;
             }
-            maybeScheduleHeartbeat(id, client);
         });
     }
 
+    void scheduleHeartbeats() {
+        if (heartbeatIntervalMs > 0) clients.forEach(this::maybeScheduleHeartbeat);
+    }
+
     private void maybeScheduleHeartbeat(String id, Client client) {
-        if (heartbeatIntervalMs == 0 || client.lagging().get()) return;
+        if (client.authentication() == null || client.lagging().get()) return;
         if (clock.instant().isBefore(client.lastActivity().get().plusMillis(heartbeatIntervalMs))) return;
         if (!client.heartbeatQueued().compareAndSet(false, true)) return;
         try {
             heartbeat.execute(() -> sendHeartbeat(id, client));
         } catch (RejectedExecutionException full) {
             client.heartbeatQueued().set(false);
+            if (!stopping) meters.counter("news.websocket.heartbeat.rejected").increment();
         }
     }
 
@@ -333,6 +338,7 @@ class NewsSocket extends TextWebSocketHandler implements WebSocketConfigurer, Ha
                 close(id, client, CloseStatus.POLICY_VIOLATION);
                 return;
             }
+            if (clients.get(id) != client || client.lagging().get()) return;
             client.session().sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\"}"));
             client.lastActivity().set(clock.instant());
         } catch (IOException | RuntimeException failure) {

@@ -57,11 +57,12 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
       }
       socket = current;
       const ownsSocket = () => !stopped && socket === current;
-      let ready = false;
+      let readyAt = null;
+      const livenessWindow = () => heartbeatMs * 2 + heartbeatGraceMs;
       function armLiveness() {
         clearTimeout(livenessTimer);
         if (heartbeatMs === null) return;
-        livenessTimer = setTimeout(() => { if (ownsSocket()) disconnected(); }, heartbeatMs * 2 + heartbeatGraceMs);
+        livenessTimer = setTimeout(() => { if (ownsSocket()) disconnected(); }, livenessWindow());
       }
       readyTimer = setTimeout(() => { if (ownsSocket()) disconnected(); }, readyTimeoutMs);
       current.onopen = () => {
@@ -74,29 +75,36 @@ export default function useNewsSocket(authorization, account, onUnauthorized) {
         try {
           const frame = JSON.parse(event.data);
           const type = frame?.type;
-          if (type === "READY" && !ready) {
-            ready = true;
+          if (type === "READY" && readyAt === null) {
             markFrame();
+            readyAt = lastFrameMono;
             heartbeatMs = Number.isSafeInteger(frame.heartbeatIntervalMs)
               && frame.heartbeatIntervalMs >= minHeartbeatMs
               && frame.heartbeatIntervalMs <= maxHeartbeatMs
               ? frame.heartbeatIntervalMs : null;
             clearTimeout(readyTimer);
             armLiveness();
-            retry.current = { failures: 0, after: 0 };
             report("ready");
             setRevision(value => value + 1);
-          } else if (type === "HEARTBEAT" && ready) {
+          } else if (readyAt !== null && (type === "HEARTBEAT" || type === "NEWS_CHANGED")) {
             markFrame();
             armLiveness();
-          } else if (type === "NEWS_CHANGED" && ready) {
-            markFrame();
-            armLiveness();
-            setRevision(value => value + 1);
+            // READY alone cannot distinguish a healthy stream from a repeatedly failing one.
+            if (lastFrameMono - readyAt >= (heartbeatMs === null ? readyTimeoutMs : livenessWindow())) {
+              retry.current = { failures: 0, after: 0 };
+            }
+            if (type === "NEWS_CHANGED") setRevision(value => value + 1);
           }
         } catch { /* Unknown server frames carry no UI authority. */ }
       };
-      current.onclose = event => { if (ownsSocket()) disconnected(event.code); };
+      current.onclose = event => {
+        if (!ownsSocket()) return;
+        // Legacy peers may stay healthy without sending any application frames.
+        if (heartbeatMs === null && readyAt !== null && performance.now() - readyAt >= readyTimeoutMs) {
+          retry.current = { failures: 0, after: 0 };
+        }
+        disconnected(event.code);
+      };
     }
     function scheduleConnect() {
       clearTimeout(timer);
