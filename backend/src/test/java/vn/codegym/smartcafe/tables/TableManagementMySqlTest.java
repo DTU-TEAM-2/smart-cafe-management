@@ -127,6 +127,61 @@ class TableManagementMySqlTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/tables").cookie(new jakarta.servlet.http.Cookie("token",token)))
                 .andExpect(status().isUnauthorized());
+        String staffToken = tokens.generateToken(91102L,"table-admin","STAFF",1);
+        mvc.perform(delete("/api/v1/admin/tables/1?expectedVersion=0")
+                .header("Authorization","Bearer " + staffToken)).andExpect(status().isForbidden());
+    }
+
+    @Test void malformedCommandsAndMissingIdsNeverChangeSavedTables() throws Exception {
+        var table = create("TB010");
+        String path = "/api/v1/admin/tables/" + table.id();
+        for (String body : new String[]{"{}", "{\"state\":\"Lỗi\"}",
+                "{\"state\":\"Lỗi\",\"expectedVersion\":-1}",
+                "{\"state\":\"ARCHIVED\",\"expectedVersion\":0}"}) {
+            mvc.perform(patch(path).with(user("admin").roles("ADMIN"))
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(delete(path).with(user("admin").roles("ADMIN"))).andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/v1/admin/tables/0").with(user("admin").roles("ADMIN"))
+                .contentType("application/json").content("{\"state\":\"Lỗi\",\"expectedVersion\":0}"))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/admin/tables/0?expectedVersion=0").with(user("admin").roles("ADMIN")))
+                .andExpect(status().isNotFound());
+        assertThat(service.get(Long.parseLong(table.id()))).isEqualTo(table);
+    }
+
+    @Test void sessionCommittedDuringEditIsSeenByTheCurrentLockingRead() throws Exception {
+        org.springframework.test.context.transaction.TestTransaction.end();
+        var table = create("TB997");
+        long id = Long.parseLong(table.id());
+        jdbc.update("INSERT INTO users(id,username,password_hash,full_name,email,role,status) VALUES(91103,'table-race','test-only','Synthetic','table-race@example.invalid','ADMIN','ACTIVE')");
+        var attempted = new java.util.concurrent.CountDownLatch(1);
+        try (var connection = jdbc.getDataSource().getConnection();
+                var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.prepareStatement("SELECT id FROM cafe_tables WHERE id=? FOR UPDATE")) {
+                statement.setLong(1,id);
+                try (var result = statement.executeQuery()) { assertThat(result.next()).isTrue(); }
+            }
+            try (var statement = connection.prepareStatement("INSERT INTO table_sessions(table_id,session_code,opened_by_user_id) VALUES(?,'TABLE-RACE',91103)")) {
+                statement.setLong(1,id); statement.executeUpdate();
+            }
+            var edit = executor.submit(() -> {
+                attempted.countDown();
+                assertThatThrownBy(() -> service.edit(id,new TableManagementService.Edit("Lỗi",0L)))
+                        .hasMessageContaining("409").hasMessageContaining("phiên mở");
+            });
+            assertThat(attempted.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            connection.commit();
+            edit.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(service.get(id).status()).isEqualTo("ACTIVE");
+            assertThat(service.get(id).version()).isZero();
+            assertThat(service.get(id).empty()).isFalse();
+        } finally {
+            jdbc.update("DELETE FROM table_sessions WHERE table_id=?",id);
+            jdbc.update("DELETE FROM cafe_tables WHERE id=?",id);
+            jdbc.update("DELETE FROM users WHERE id=91103");
+        }
     }
 
     @Test void concurrentEditsHaveOnlyOneWinner() throws Exception {
