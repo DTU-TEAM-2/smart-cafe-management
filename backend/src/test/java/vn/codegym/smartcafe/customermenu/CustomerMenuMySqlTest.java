@@ -76,6 +76,49 @@ class CustomerMenuMySqlTest {
     }
 
     @Test
+    void searchesVietnameseMenuNamesAcrossFiltersAndPages() throws Exception {
+        jdbc.update("""
+                INSERT INTO menu_categories(id,code,name,active)
+                VALUES (701,'VN_COFFEE','Cà phê',1),(702,'VN_TEA','Trà',1),(703,'VN_HIDDEN','Ẩn',0)
+                """);
+        jdbc.update("""
+                INSERT INTO menu_items(id,category_id,code,name,price,active,available)
+                VALUES (701,701,'VN01','Bạc xỉu 50% đặc biệt',45000,1,0),
+                       (702,701,'VN02','Bạc xỉu nóng',40000,1,1),
+                       (703,702,'VN03','Bạc xỉu trà',35000,1,1),
+                       (704,703,'VN04','Bạc xỉu nhóm ẩn',35000,1,1),
+                       (705,701,'VN05','Bạc xỉu món ẩn',35000,0,1),
+                       (706,701,'BAC','Món khác',35000,1,1)
+                """);
+
+        for (int page = 0; page < 3; page++) {
+            mvc.perform(get("/api/v1/customer/menu/items")
+                            .param("keyword", "BẠC XỈU").param("page", String.valueOf(page)).param("size", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.page").value(page))
+                    .andExpect(jsonPath("$.size").value(1))
+                    .andExpect(jsonPath("$.totalElements").value(3))
+                    .andExpect(jsonPath("$.content.length()").value(1))
+                    .andExpect(jsonPath("$.content[0].id").value(String.valueOf(701 + page)));
+        }
+
+        mvc.perform(get("/api/v1/customer/menu/items")
+                        .param("keyword", "Bạc").param("categoryId", "701").param("availableOnly", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value("702"));
+
+        mvc.perform(get("/api/v1/customer/menu/items").param("keyword", "Bạc xỉu 50%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value("701"));
+
+        mvc.perform(get("/api/v1/customer/menu/items").param("keyword", "bac"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(4));
+    }
+
+    @Test
     void returnsCategoriesItemsAvailabilityAndHandlesEmptyAndMissing() throws Exception {
         mvc.perform(get("/api/v1/customer/menu/categories"))
                 .andExpect(status().isOk())

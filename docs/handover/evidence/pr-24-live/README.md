@@ -15,3 +15,5 @@
 Kịch bản Chrome desktop/tablet/mobile: không tràn ngang ở 320, 390, 768 và 1440 px. Tại 390 px, nhấn ảnh mở chi tiết; nút Thêm dùng bàn phím chỉ thêm món; tải trang 1 qua API thật không nhân đôi thẻ. Gửi đơn, chọn **TIẾP TỤC CHỌN MÓN**, gửi thêm lần hai trong cùng phiên rồi tải lại; giỏ giữ rỗng sau khi xác nhận. MySQL ghi đúng **2 batch, tổng số lượng 2, tổng 90.000 ₫**.
 
 Các ca hồi quy HTTP giả lập trong Playwright không được dùng làm nguồn ảnh của thư mục này.
+
+**Lượt bổ sung: tìm món tiếng Việt.** Ảnh 01–04 ghi từ bản sửa `96686c0`; không chụp lại ở lượt này. [05-search-vietnamese-390.png](05-search-vietnamese-390.png) là ảnh mới trên Chromium 390 × 850, qua Spring Boot và MySQL 8.0.44 thử nghiệm thật: chọn danh mục **Cà phê kiểm thử**, bỏ lọc **Chỉ món có sẵn**, rồi tìm `Bạc xỉu`. Bản cũ trả HTTP 503; bản sửa trả HTTP 200, đúng một kết quả và không có cảnh báo. Trường tên món dùng UTF-8; trường mã món chỉ chứa ASCII, nên tìm từ khóa tiếng Việt không còn so sánh với cột mã. Hồi quy MySQL kiểm thêm phân trang và trường hợp dấu `%` được hiểu là ký tự thường.
