@@ -334,6 +334,11 @@ jobs:
           fi
       - run: node --test scripts/skills.test.mjs scripts/ci-backend-matrix.test.mjs
       - run: node --test scripts/git-flow.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Maven Wrapper wget and curl download regression
+        run: python3 scripts/maven-wrapper-download.test.py -v
       - name: Check local changes without rewriting inherited snapshots
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
