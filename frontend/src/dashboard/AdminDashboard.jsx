@@ -40,6 +40,7 @@ export default function AdminDashboard({ onNavigate }) {
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "8px", padding: "24px" }}>
           <h3 style={{ color: "var(--gold)", margin: "0 0 8px" }}>👥 Quản lý Nhân viên</h3>
           <p style={{ color: "var(--muted)", fontSize: "13px", lineHeight: "1.5" }}>Danh sách nhân viên, thêm mới, phân quyền và điều chỉnh thông tin nhân sự quán.</p>
+          <a href="#admin-staff">Mở quản lý nhân viên</a>
         </div>
         <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "8px", padding: "24px" }}>
           <h3 style={{ color: "var(--gold)", margin: "0 0 8px" }}>☕ Quản lý Món & Menu</h3>

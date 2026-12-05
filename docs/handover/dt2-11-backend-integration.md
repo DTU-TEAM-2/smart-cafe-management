@@ -1,5 +1,11 @@
 # DT2-11 — backend và tích hợp, 02/12/2026
 
+## Đồng bộ develop và xử lý conflict — 05/12/2026
+
+Merge `develop@2d87ad8` vào PR #36 từ head49c0198, giữ các thay đổi News #34 và Staff #37 đã merge. Conflict duy nhất ở HomeShell: hai phía cùng tách dialog rời trang để render ở early return. Dùng chung navigationDialog cho quản lý bàn, nhân viên và SiteLayout; bỏ định nghĩa leaveDialog trùng, giữ table busy/draft/unknown guard và toàn bộ route/identity recheck của Staff. Không sửa API/schema hoặc ghi đè các file cấu hình local.
+
+Kiểm chứng trên cây merge: frontend lint/build đạt;95/95 unit và182/182 Playwright desktop/mobile đạt (tables-feedback, tables-integration, staff-admin, account-ui, home-news-shell),17/17 governance/Git Flow đạt; diff whitespace đạt. Browser dùng HTTP fixtures, không phải live E2E. Không chạy lại Maven local vì phần tự giải quyết conflict chỉ là routing/dialog FE; mã backend từ develop giữ nguyên, CI kiểm lại toàn bộ revision mới. Aikido đã thử nhưng không đọc được keychain; Graphify refresh vẫn lỗi catalog pdfjs-dist, đã đối chiếu source thực. Skills: git-sync-handoff tại C:/Users/user/.codex/skills/git-sync-handoff/SKILL.md, cafe-quality/cafe-review tại .agents/skills/<identifier>/SKILL.md. Không approve/merge PR.
+
 ## Sửa feedback và chuyển base develop — 04/12/2026
 
 Theo yêu cầu mới, PR #36 đã target develop. [Bản sửa bốn finding, các biến thể liên quan và kiểm chứng develop](dt2-11-pr36-review-fixes.md) là cập nhật mới nhất; các đoạn về base FE tạm bên dưới là lịch sử trước retarget. FE #30 đã được maintainer merge vào develop@fe44122 trong lúc xử lý; nhánh backend đã đồng bộ ancestry và kiểm lại diff, không còn phần FE dependency trong diff target. Không rewrite hoặc merge PR thay người có quyền.
