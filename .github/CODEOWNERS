@@ -1,0 +1,12 @@
+# GitHub reads CODEOWNERS from the PR base branch. Protected PRs require two independent approvals overall.
+/.github/CODEOWNERS @NV-DuyManh
+/.github/workflows/** @NV-DuyManh
+/scripts/git-flow*.mjs @NV-DuyManh
+/git-flow.md @NV-DuyManh
+/AGENTS.md @NV-DuyManh
+/CONTRIBUTING.md @NV-DuyManh
+/.agents/workflows/** @NV-DuyManh
+/.agents/rules/** @NV-DuyManh
+/.agents/skills/cafe-workflow/** @NV-DuyManh
+/.agents/skills/cafe-release/** @NV-DuyManh
+/docs/engineering/github-settings.md @NV-DuyManh

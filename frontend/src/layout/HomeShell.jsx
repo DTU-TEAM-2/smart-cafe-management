@@ -1,123 +1,520 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import HomePage from "../home/HomePage.jsx";
 import SiteLayout from "./SiteLayout.jsx";
 import LoginPage from "../auth/LoginPage.jsx";
+import RegisterPage from "../auth/RegisterPage.jsx";
+import ForgotPasswordPage from "../auth/ForgotPasswordPage.jsx";
+import OtpPage from "../auth/OtpPage.jsx";
+import ResetPasswordPage from "../auth/ResetPasswordPage.jsx";
+import AdminDashboard from "../dashboard/AdminDashboard.jsx";
+import StaffDashboard from "../dashboard/StaffDashboard.jsx";
 import SalesWorkspace from "../sales/SalesWorkspace.jsx";
+import BillsWorkspace from "../billing/BillsWorkspace.jsx";
+import CustomerApp from "../customer/CustomerApp.jsx";
+import { useAuth } from "../auth/AuthContext.jsx";
+import PersonnelAccountPage from "../account/AccountPage.jsx";
+import PasswordExpiryNotice from "../account/PasswordExpiryNotice.jsx";
+import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 
-function subscribeHash(callback) {
-  window.addEventListener("hashchange", callback);
-  return () => window.removeEventListener("hashchange", callback);
-}
+import useNewsSocket from "../news/useNewsSocket.js";
+import { readCustomerSession } from "../customer/customerSession.js";
 
+const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
+const TableManagement = lazy(() => import("../tables/TableManagementPage.jsx"));
+const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
+const StaffWorkspace = lazy(() => import("../staff/StaffWorkspace.jsx"));
+
+const roles = { ADMIN: "Quản trị viên", STAFF: "Nhân viên phục vụ", CUSTOMER: "Khách hàng thân thiết" };
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
-const roles = { ADMIN: "Quản lý", STAFF: "Nhân viên", CUSTOMER: "Khách hàng" };
+const logoutNavigation = Symbol("logout");
+const headerRequestTimeoutMs = 10000;
+const staffRecheckRetryMs = 5000;
+const maxStaffRecheckRetries = 3;
+const hashEntryKey = "__leckerHashEntry";
+const accountTextFields = ["username", "email", "phone", "address", "birthday", "gender", "salary", "avatarUrl"];
 
-export default function HomeShell(props) {
-  // Remount account-scoped state on credential changes, including logout and account switching.
-  return <ScopedHomeShell key={props.authorization ?? ""} {...props} />;
+function historyIndex() {
+  return window.navigation?.currentEntry?.index ?? history.state?.[hashEntryKey];
 }
 
-function ScopedHomeShell({ authorization = "", loginHref = "#login", credentials = "same-origin" }) {
-  const hash = useSyncExternalStore(subscribeHash, () => window.location.hash);
+function markHashEntry(index) {
+  if (window.navigation?.currentEntry || (history.state != null
+    && (typeof history.state !== "object" || Array.isArray(history.state)))) return;
+  history.replaceState({ ...history.state, [hashEntryKey]: index }, "");
+}
+
+function isHomeId(id) {
+  return typeof id === "string" && /^[1-9]\d{0,18}$/.test(id)
+    && (id.length < 19 || id <= "9223372036854775807");
+}
+
+function isBirthday(value) {
+  if (value == null) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isHomeAccount(account) {
+  return isHomeId(account?.id)
+    && typeof account.role === "string" && Object.hasOwn(roles, account.role)
+    && typeof account.name === "string" && !!account.name.trim()
+    && accountTextFields.every(field => account[field] == null || typeof account[field] === "string")
+    && isBirthday(account.birthday);
+}
+
+function isNotice(item) {
+  return typeof item?.id === "string" && !!item.id.trim()
+    && typeof item.message === "string" && !!item.message.trim()
+    && ["type", "tableId", "tableName", "createdAt", "href"].every(field => item[field] == null || typeof item[field] === "string")
+    && (item.tableId == null || isHomeId(item.tableId))
+    && (item.type == null || ["ORDER", "WAITER"].includes(item.type))
+    && (item.createdAt == null || /^\d{4}-\d{2}-\d{2}T.*Z$/.test(item.createdAt)
+      && isBirthday(item.createdAt.slice(0, 10)) && Number.isFinite(Date.parse(item.createdAt)));
+}
+
+export default function HomeShell({ authorization, credentials, loginHref = "#login" }) {
+  const { sessionGeneration } = useAuth();
+  return <ScopedHomeShell key={`${authorization ?? ""}:${credentials ?? ""}:${sessionGeneration}`}
+    authorization={authorization} credentials={credentials} loginHref={loginHref} />;
+}
+
+function ScopedHomeShell({ authorization, credentials, loginHref }) {
+  const auth = useAuth();
+  const { captureSession, expireSession, isCurrentSession, verifiedIdentity, verificationStatus, retryVerification } = auth;
+  const [hash, setHash] = useState(() => window.location.hash || "#top");
+  const currentHash = useRef(hash);
+  const currentHistoryIndex = useRef(historyIndex() ?? 0);
+  const dirty = useRef(false);
+  const tableGuard = useRef({ dirty: false, busy: false, mustReload: false });
+  const [tableBusy, setTableBusy] = useState(false);
+  const [tableForbidden, setTableForbidden] = useState(false);
+  const [feedbackForbidden, setFeedbackForbidden] = useState(false);
+  const onTableGuardChange = useCallback(value => { tableGuard.current = value; setTableBusy(value.busy); }, []);
+  const hasChanges = useCallback(() => dirty.current || tableGuard.current.dirty || tableGuard.current.busy || tableGuard.current.mustReload, []);
+  const newsGuard = useRef(null);
+  const approvedNewsHash = useRef(null);
+  const setNavigationGuard = useCallback(guard => { newsGuard.current = guard; }, []);
+  const [pendingNavigation, setPendingNavigation] = useState(null);
+  const onDirtyChange = useCallback(value => { dirty.current = value; }, []);
+  const handleNavigate = useCallback(next => {
+    if (next === currentHash.current) return;
+    if (hasChanges()) {
+      setPendingNavigation(next);
+      return;
+    }
+    if (newsGuard.current && !newsGuard.current()) return;
+    approvedNewsHash.current = next;
+    window.location.hash = next;
+  }, [hasChanges]);
+  const acceptHash = useCallback(next => {
+    const index = historyIndex();
+    if (Number.isSafeInteger(index) && index >= 0) currentHistoryIndex.current = index;
+    else if (next !== currentHash.current) markHashEntry(++currentHistoryIndex.current);
+    currentHash.current = next;
+    setHash(next);
+  }, []);
+  const restoreHash = useCallback(() => {
+    if ((location.hash || "#top") === currentHash.current) return;
+    const arrived = historyIndex();
+    const previous = currentHistoryIndex.current;
+    if (previous >= 0 && arrived >= 0 && previous !== arrived) {
+      history.go(previous - arrived);
+    } else {
+      history.replaceState(history.state, "", currentHash.current);
+    }
+  }, []);
   const [identity, setIdentity] = useState({ status: "loading", account: null });
-  const [feed, setFeed] = useState({ status: "loading", data: null });
-  const [readIds, setReadIds] = useState(() => new Set());
+  const [profileDisplay, setProfileDisplay] = useState(null);
+  const displaySequence = useRef(0);
+  const appliedDisplaySequence = useRef(0);
+  const nextDisplaySequence = useCallback(() => ++displaySequence.current, []);
+  const verifiedProfileScope = useRef(null);
+  const getProfileScope = useCallback(() => verifiedProfileScope.current, []);
+  const [readNotices, setReadNotices] = useState(null);
+  const usesAuthBearer = Boolean(auth.token && authorization === `Bearer ${auth.token}`);
+  const identityMismatch = Boolean(usesAuthBearer && verifiedIdentity && identity.account &&
+    (verifiedIdentity.id !== identity.account.id || verifiedIdentity.role !== identity.account.role));
+  const identityStatus = identityMismatch || (usesAuthBearer && verificationStatus === "error") ? "error"
+    : usesAuthBearer && verificationStatus !== "ready" ? "loading" : identity.status;
+  const account = identityStatus === "ready" ? identity.account : null;
+  const lastVerifiedAccount = useRef(null);
+  useLayoutEffect(() => {
+    verifiedProfileScope.current = account;
+    if (account || identityMismatch || identityStatus === "ready") lastVerifiedAccount.current = account;
+  }, [account, identityMismatch, identityStatus]);
+  const suspendedAccount = account || identityMismatch || identityStatus === "ready" ? null : lastVerifiedAccount.current;
+  const profileAccount = account ?? suspendedAccount;
+  const profileScopeKey = ["ADMIN", "STAFF"].includes(profileAccount?.role) ? `${profileAccount.id}:${profileAccount.role}` : null;
   const [accountAttempt, setAccountAttempt] = useState(0);
+  const staffRecheckPending = useRef(false);
+  const staffRecheckRetries = useRef(0);
+  const feedPaused = useRef(false);
+  const mismatchRetried = useRef(false);
+  const recheckIdentity = useCallback(() => {
+    if (staffRecheckPending.current) return;
+    staffRecheckPending.current = true;
+    verifiedProfileScope.current = null;
+    staffRecheckRetries.current = 0;
+    setIdentity({ status: "loading", account: null });
+    setAccountAttempt(value => value + 1);
+  }, []);
+  const onFeedbackForbidden = useCallback(() => {
+    setFeedbackForbidden(true);
+    retryVerification();
+    recheckIdentity();
+  }, [retryVerification, recheckIdentity]);
+  const onTableForbidden = useCallback(() => {
+    restoreHash(); setTableForbidden(true); setPendingNavigation(null); recheckIdentity();
+  }, [recheckIdentity, restoreHash]);
+  useEffect(() => {
+    if (account) mismatchRetried.current = false;
+    if (identityMismatch && !mismatchRetried.current) {
+      mismatchRetried.current = true;
+      retryVerification();
+      recheckIdentity();
+    }
+  }, [account, identityMismatch, recheckIdentity, retryVerification]);
+  function retryIdentity() {
+    if (usesAuthBearer && (identityMismatch || verificationStatus === "error")) retryVerification();
+    verifiedProfileScope.current = null;
+    staffRecheckPending.current = false;
+    setIdentity({ status: "loading", account: null });
+    setAccountAttempt(value => value + 1);
+  }
+  const news = useNewsSocket(authorization, account, recheckIdentity);
+  const [feed, setFeed] = useState({ status: "idle", data: null });
   const [feedAttempt, setFeedAttempt] = useState(0);
+  const onProfileLoaded = useCallback((profile, sequence) => {
+    if (sequence < appliedDisplaySequence.current) return false;
+    appliedDisplaySequence.current = sequence;
+    setProfileDisplay({ id: profile.id, role: profile.role, name: profile.name, avatarUrl: profile.avatarUrl });
+    return true;
+  }, []);
+  // A profile response contributes display fields only after the account endpoint verifies its scope.
+  const displayAccount = account && profileDisplay?.id === account.id && profileDisplay.role === account.role
+    ? { ...account, name: profileDisplay.name, avatarUrl: profileDisplay.avatarUrl } : account;
 
   useEffect(() => {
+    if (!Number.isSafeInteger(historyIndex())) markHashEntry(currentHistoryIndex.current);
+    function onHash() {
+      const next = window.location.hash || "#top";
+      if (hasChanges() && next !== currentHash.current) { setPendingNavigation(next); return; }
+      const approved = approvedNewsHash.current === next;
+      approvedNewsHash.current = null;
+      if (!approved && next !== currentHash.current && newsGuard.current && !newsGuard.current()) {
+        restoreHash();
+        return;
+      }
+      acceptHash(next);
+    }
+    function onLink(event) {
+      if ((!hasChanges() && !newsGuard.current) || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest?.("a[href]");
+      if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+      const url = new URL(link.href, window.location.href);
+      if (newsGuard.current && url.origin === location.origin && url.hash === "#main") {
+        event.preventDefault();
+        document.getElementById("main")?.focus();
+        return;
+      }
+      if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search
+        || !url.hash || url.hash === "#main" || url.hash === currentHash.current || link.closest(".account-feedback")) return;
+      event.preventDefault();
+      handleNavigate(url.hash);
+    }
+    function onUnload(event) { if (hasChanges()) { event.preventDefault(); event.returnValue = ""; } }
+    window.addEventListener("hashchange", onHash);
+    document.addEventListener("click", onLink);
+    window.addEventListener("beforeunload", onUnload);
+    return () => { window.removeEventListener("hashchange", onHash); document.removeEventListener("click", onLink); window.removeEventListener("beforeunload", onUnload); };
+  }, [acceptHash, handleNavigate, restoreHash, hasChanges]);
+
+  useEffect(() => {
+    let active = true;
+    let retryTimer;
     const controller = new AbortController();
+    const session = captureSession();
+    const isCurrent = () => active && isCurrentSession(session);
     async function loadAccount() {
+      const sequence = nextDisplaySequence();
+      setIdentity(current => (current.status === "ready" ? current : { status: "loading", account: null }));
       try {
-        const response = await fetch("/api/v1/home/account", {
-          headers: authorization ? { Authorization: authorization } : {},
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-          cache: "no-store",
-          credentials,
-        });
+        const headers = { Accept: "application/json" };
+        if (authorization) headers.Authorization = authorization;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(headerRequestTimeoutMs)]);
+        const response = await fetch("/api/v1/home/account", { headers, credentials, signal, cache: "no-store" });
         if (response.status === 401 || response.status === 403) {
-          if (!controller.signal.aborted) setIdentity({ status: "guest", account: null });
+          if (isCurrent()) {
+            staffRecheckPending.current = false;
+            verifiedProfileScope.current = null;
+            setProfileDisplay(null);
+            setIdentity({ status: "ready", account: null });
+          }
           return;
         }
         if (!response.ok) throw new Error("Account unavailable");
         const account = await response.json();
-        if (typeof account.id !== "string" || typeof account.name !== "string" || !roles[account.role]) throw new Error("Invalid account");
-        if (!controller.signal.aborted) setIdentity({ status: "ready", account });
+        if (!isHomeAccount(account)) throw new Error("Invalid account response");
+        if (isCurrent()) {
+          staffRecheckPending.current = false;
+          if (sequence >= appliedDisplaySequence.current) {
+            appliedDisplaySequence.current = sequence;
+            setProfileDisplay(null);
+          }
+          setIdentity({ status: "ready", account });
+        }
       } catch {
-        if (!controller.signal.aborted) setIdentity({ status: "error", account: null });
+        if (!isCurrent()) return;
+        verifiedProfileScope.current = null;
+        setIdentity({ status: "error", account: null });
+        if (staffRecheckPending.current && staffRecheckRetries.current < maxStaffRecheckRetries) {
+          const delay = staffRecheckRetryMs * 2 ** staffRecheckRetries.current++;
+          retryTimer = window.setTimeout(() => {
+            if (isCurrent()) setAccountAttempt(value => value + 1);
+          }, delay);
+        } else {
+          staffRecheckPending.current = false;
+        }
       }
     }
     void loadAccount();
-    return () => controller.abort();
-  }, [authorization, credentials, accountAttempt]);
+    return () => { active = false; controller.abort(); window.clearTimeout(retryTimer); };
+  }, [authorization, credentials, accountAttempt, captureSession, isCurrentSession, nextDisplaySequence]);
 
   useEffect(() => {
-    const account = identity.account;
-    if (!account || !["STAFF", "ADMIN"].includes(account.role)) return;
-    const controller = new AbortController();
+    if (!account || (account.role !== "STAFF" && account.role !== "ADMIN")) {
+      setFeed({ status: feedPaused.current ? "error" : "idle", data: null });
+      return undefined;
+    }
+    if (feedPaused.current) return undefined;
     let timer;
+    const controller = new AbortController();
+    const session = captureSession();
+    const isCurrent = () => !controller.signal.aborted && isCurrentSession(session);
     async function refresh() {
+      let accessDenied = false;
       try {
-        const response = await fetch("/api/v1/home/notifications", {
-          headers: authorization ? { Authorization: authorization } : {},
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]), cache: "no-store", credentials,
-        });
-        if (response.status === 401 || response.status === 403) {
-          if (!controller.signal.aborted) {
-            setIdentity({ status: "guest", account: null });
-            setFeed({ status: "ready", data: null });
-          }
+        const headers = { Accept: "application/json" };
+        if (authorization) headers.Authorization = authorization;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(headerRequestTimeoutMs)]);
+        const response = await fetch("/api/v1/home/notifications", { headers, credentials, signal });
+        accessDenied = response.status === 401 || response.status === 403;
+        if (accessDenied && isCurrent()) {
+          feedPaused.current = true;
+          setFeed({ status: "error", data: null });
+          if (response.status === 401 && session.token && authorization === `Bearer ${session.token}`) expireSession(session);
+          else recheckIdentity();
           return;
         }
         if (!response.ok) throw new Error("Feed unavailable");
         const data = await response.json();
-        if (data.recipientId !== account.id || !Array.isArray(data.items)
-          || data.items.length > 30 || !data.items.every(item => typeof item.id === "string" && typeof item.message === "string")) {
+        if (data?.recipientId !== account.id || !Array.isArray(data.items)
+          || data.items.length > 30 || !data.items.every(isNotice)) {
           throw new Error("Invalid recipient feed");
         }
-        if (!controller.signal.aborted) setFeed({ status: "ready", data });
+        if (isCurrent()) setFeed({ status: "ready", data });
       } catch {
-        if (!controller.signal.aborted) setFeed({ status: "error", data: null });
+        if (isCurrent()) setFeed({ status: "error", data: null });
       } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(refresh, 5000);
+        if (isCurrent() && !accessDenied) timer = window.setTimeout(refresh, 5000);
       }
     }
     void refresh();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [authorization, credentials, identity.account, feedAttempt]);
+  }, [authorization, credentials, account, feedAttempt, captureSession, expireSession, isCurrentSession, recheckIdentity]);
 
-  const onAccountPage = hash === "#account";
-  const onLoginPage = hash === "#login";
+  const onAccountPage = hash.startsWith("#account");
+  const onLoginPage = hash.startsWith("#login");
+  const onRegisterPage = hash.startsWith("#register");
+  const onForgotPasswordPage = hash.startsWith("#forgot-password");
+  const onOtpPage = hash.startsWith("#verify-otp");
+  const onResetPasswordPage = hash.startsWith("#reset-password");
+  const onAdminPage = hash.startsWith("#admin");
+  const onMenuAdminPage = hash === "#admin-menu";
+  const onStaffAdminPage = hash === "#admin-staff";
+  const onStaffPage = hash.startsWith("#staff");
+  const onNewsPage = /^#news(?:\/|$)/.test(hash);
   const onSalesPage = hash === "#sale" || hash === "#sale-income";
+  const onCustomerPage = hash.startsWith("#customer");
+  const onStatistics = hash === "#statistics";
+  const onBillsPage = onStatistics || ["#bills", "#manage/bills", "#manage-bills"].includes(hash);
+
+  const isAuthPage = onLoginPage || onRegisterPage || onForgotPasswordPage || onOtpPage || onResetPasswordPage;
+  const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onNewsPage || onBillsPage;
+
   useEffect(() => {
-    if (!onAccountPage && !onLoginPage && !onSalesPage && hash) {
+    if (!isSpecialPage && hash) {
       const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView());
       return () => cancelAnimationFrame(frame);
     }
-    if (onAccountPage || onLoginPage || onSalesPage) {
+    if (isSpecialPage) {
       window.scrollTo(0, 0);
       document.getElementById(onSalesPage ? "sale-main" : "main")?.focus({ preventScroll: true });
     }
-  }, [hash, onAccountPage, onLoginPage, onSalesPage]);
+  }, [hash, isSpecialPage, onSalesPage]);
 
-  const account = identity.account ? { ...identity.account, profileHref: "#account" } : null;
-  if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identity.status}
+  const navigationDialog = pendingNavigation && <LeaveProfileDialog busy={tableBusy} onCancel={() => {
+      restoreHash();
+      setPendingNavigation(null);
+    }} onLeave={() => {
+      const target = pendingNavigation;
+      if (tableGuard.current.busy) return;
+      dirty.current = false;
+      tableGuard.current = { dirty: false, busy: false, mustReload: false };
+      setPendingNavigation(null);
+      if (target === logoutNavigation) { logout(); return; }
+      if ((window.location.hash || "#top") !== target) window.location.hash = target;
+      // Commit the screen before the next browser traversal can return to the form.
+      acceptHash(target);
+    }} />;
+
+  if (onCustomerPage) return <CustomerApp onNavigateHome={() => handleNavigate("#top")} />;
+  const tableMenuHref = readCustomerSession() ? "#customer" : undefined;
+  if (onMenuAdminPage || hash === "#admin-tables") {
+    const managementName = onMenuAdminPage ? "thực đơn" : "bàn";
+    if (identityStatus === "loading") return <main><p role="status">Đang xác minh tài khoản…</p></main>;
+    if (identityStatus === "error") return <main><p role="alert">Chưa xác minh được tài khoản.</p>
+      <button onClick={retryIdentity}>Thử lại</button></main>;
+    if (account?.role !== "ADMIN" || !authorization) return <main><h1>Quản lý {managementName}</h1>
+      <p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý {managementName}.</p>
+      <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a></main>;
+    if (hash === "#admin-tables" && tableForbidden) return <main><h1>Quản lý bàn</h1>
+      <p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
+      <button onClick={() => { setTableForbidden(false); retryVerification(); recheckIdentity(); }}>Xác minh lại quyền</button>
+      <a href="#top">Về trang chủ</a></main>;
+    return <><Suspense fallback={<main><p role="status">Đang tải quản lý {managementName}…</p></main>}>
+      <PasswordExpiryNotice status={auth.passwordStatus} />
+      {hash === "#admin-tables" ? <TableManagement key={authorization} authorization={authorization} onForbidden={onTableForbidden}
+        onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#top")} /> : <MenuAdmin authorization={authorization} />}
+    </Suspense>{navigationDialog}</>;
+  }
+  if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
     authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
-    retryIdentity={() => { setIdentity({ status: "loading", account: null }); setAccountAttempt(value => value + 1); }} />;
-  const notifications = feed.data && { ...feed.data, items: feed.data.items.map(item => ({ ...item, read: readIds.has(item.id) })) };
-  return <SiteLayout account={account} notifications={notifications} links={{ login: loginHref }}
-    currentPage={onAccountPage ? "account" : onLoginPage ? "login" : "home"} notificationState={feed.status}
-    onRetryNotifications={() => { setFeed({ status: "loading", data: null }); setFeedAttempt(value => value + 1); }}
-    onNotificationsOpen={() => setReadIds(previous => new Set([...previous, ...(feed.data?.items.map(item => item.id) ?? [])]))}>
-    {identity.status === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
-      <button type="button" onClick={() => setAccountAttempt(value => value + 1)}>Thử lại</button></div>}
-    {onLoginPage ? account ? <section className="account-page"><h1>Bạn đã đăng nhập</h1><a href="#account">Xem thông tin tài khoản</a></section>
-      : <LoginPage />
-      : onAccountPage ? <AccountPage status={identity.status} account={identity.account} /> : <HomePage />}
+    retryIdentity={retryIdentity} />;
+  function logout() {
+    void auth.logout();
+    if (!onNewsPage) window.location.hash = "#login";
+  }
+  const layout = {
+    account: displayAccount, notifications: feed.data, links: { login: loginHref, news: "#news", menu: tableMenuHref }, notificationState: feed.status,
+    readNotices, setReadNotices,
+    onNavigate: handleNavigate,
+    onRetryNotifications: () => { feedPaused.current = false; setFeed({ status: "loading", data: null }); setFeedAttempt(value => value + 1); },
+    onLogout: () => {
+      if (hasChanges()) { setPendingNavigation(logoutNavigation); return; }
+      if (newsGuard.current && !newsGuard.current()) return;
+      logout();
+    },
+  };
+  const isAdmin = account?.role === "ADMIN";
+  const canUseStaffTools = account?.role === "STAFF" || isAdmin;
+  const expiryNotice = auth.token && canUseStaffTools
+    ? <PasswordExpiryNotice status={auth.passwordStatus} /> : null;
+  const staffAdminAccount = isAdmin ? account : suspendedAccount?.role === "ADMIN" ? suspendedAccount : null;
+  if (onStaffAdminPage && staffAdminAccount && authorization) {
+    return (
+      <>
+        <Suspense fallback={<main id="main" tabIndex={-1}><p role="status">Đang tải quản lý nhân viên…</p></main>}>
+          <StaffWorkspace
+            key={staffAdminAccount.id}
+            layout={layout}
+            account={account}
+            suspended={!account}
+            verificationFailed={identityStatus === "error"}
+            onRetryVerification={retryIdentity}
+            recheckIdentity={recheckIdentity}
+            getVerifiedAccount={getProfileScope}
+            authorization={authorization}
+            expiryNotice={expiryNotice}
+            onDirtyChange={onDirtyChange}
+          />
+        </Suspense>
+        {navigationDialog}
+      </>
+    );
+  }
+  if (onBillsPage && (isAdmin || (!onStatistics && account?.role === "STAFF"))) {
+    return <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
+      isAdmin={isAdmin} expiryNotice={expiryNotice} />;
+  }
+  return <SiteLayout {...layout} homepage={!isSpecialPage || onNewsPage}
+    currentPage={onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
+    isAuthPage={isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
+    {expiryNotice}
+    {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
+      <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
+    {onNewsPage ? (
+      <Suspense fallback={<section className="account-page"><p role="status">Đang mở tin tức…</p></section>}>
+        <NewsPage authorization={authorization} account={account} identityStatus={identityStatus}
+          suspendedAccount={suspendedAccount} getVerifiedAccount={getProfileScope}
+          route={hash} revision={news.revision} connection={news.connection} setNavigationGuard={setNavigationGuard} />
+      </Suspense>
+    ) : onLoginPage ? (
+      account ? (
+        <section className="account-page"><h1>Bạn đã đăng nhập</h1><a href="#account">Xem thông tin tài khoản</a></section>
+      ) : (
+        <LoginPage onNavigate={handleNavigate} returnHref={tableMenuHref} />
+      )
+    ) : onRegisterPage ? (
+      <RegisterPage onNavigate={handleNavigate} />
+    ) : onForgotPasswordPage ? (
+      <ForgotPasswordPage onNavigate={handleNavigate} />
+    ) : onOtpPage ? (
+      <OtpPage onNavigate={handleNavigate} />
+    ) : onResetPasswordPage ? (
+      <ResetPasswordPage onNavigate={handleNavigate} />
+    ) : onStaffAdminPage ? (
+      <section className="account-page" aria-labelledby="staff-gate-title">
+        <h1 id="staff-gate-title">Quản lý nhân viên</h1>
+        {identityStatus === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
+          : identityStatus === "ready" && <p role="alert">Chỉ Quản trị viên (ADMIN) mới có quyền quản lý nhân viên.</p>}
+        <a className="hero-cta" href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
+      </section>
+    ) : onAdminPage ? (
+      isAdmin ? hash === "#admin-feedback" && feedbackForbidden ? (
+        <section className="account-page">
+          <h1>Quản lý phản hồi</h1>
+          <p role="alert">Bạn không có quyền xem phản hồi. Dữ liệu cũ đã được ẩn.</p>
+          <button onClick={() => { retryVerification(); recheckIdentity(); setFeedbackForbidden(false); }}>
+            Xác minh lại quyền
+          </button>
+        </section>
+      ) : (
+        <AdminDashboard onNavigate={handleNavigate} feedback={hash === "#admin-feedback"}
+          onFeedbackForbidden={onFeedbackForbidden} />
+      ) : <DashboardGate status={identityStatus} />
+    ) : onStaffPage ? (
+      canUseStaffTools ? <StaffDashboard onNavigate={handleNavigate} /> : <DashboardGate status={identityStatus} />
+    ) : onAccountPage ? (
+      account?.role === "CUSTOMER" && hash !== "#account-password"
+        ? <CustomerAccountPage status={identityStatus} account={displayAccount} onNavigate={handleNavigate} />
+        : <PersonnelAccountPage key={`${hash === "#account-password" ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={hash === "#account-password"}
+          access={canUseStaffTools ? "verified" : identityStatus}
+          scopeKey={profileScopeKey}
+          getProfileScope={getProfileScope} nextDisplaySequence={nextDisplaySequence}
+          onProfileLoaded={onProfileLoaded} onDirtyChange={onDirtyChange} />
+    ) : onBillsPage ? (
+      <section className="account-page">
+        <h1>{onStatistics ? "Thống kê doanh thu" : "Khu vực quản lý hóa đơn"}</h1>
+        {identity.status === "loading" ? <p role="status">Đang tải thông tin tài khoản…</p>
+          : identity.status === "ready" && <p>{onStatistics ? "Chỉ Quản trị viên (ADMIN) được xem thống kê." : "Khu vực dành cho nhân viên và Quản trị viên (ADMIN)."}</p>}
+        <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
+      </section>
+    ) : (
+      <HomePage tableMenuHref={tableMenuHref} />
+    )}
+    {navigationDialog}
   </SiteLayout>;
 }
 
-function AccountPage({ status, account }) {
+function DashboardGate({ status }) {
+  if (status === "loading") return <p role="status">Đang xác minh tài khoản…</p>;
+  if (status === "ready") return <p>Vui lòng dùng tài khoản có quyền truy cập khu vực này.</p>;
+  return null;
+}
+
+function CustomerAccountPage({ status, account, onNavigate }) {
   if (status === "loading") return <section className="account-page"><p role="status">Đang tải thông tin tài khoản…</p></section>;
   if (!account) return <section className="account-page"><h1>Thông tin tài khoản</h1><p>Bạn chưa đăng nhập hoặc phiên đã hết hạn.</p><a href="#top">Về trang chủ</a></section>;
   const birthday = account.birthday ? account.birthday.split("-").reverse().join("/") : null;
@@ -128,11 +525,13 @@ function AccountPage({ status, account }) {
     ["Địa chỉ", account.address], ["Điện thoại", account.phone], ["Vai trò", roles[account.role]],
     ["Ngày sinh", birthday], ["Giới tính", gender], ...(account.role !== "CUSTOMER" ? [["Lương", salary]] : []),
   ];
-  return <section className="account-page" aria-labelledby="account-title">
-    <p className="eyebrow">LECKER • Tài khoản của bạn</p>
-    <h1 id="account-title">Thông tin cá nhân</h1>
-    <p className="account-greeting">Xin chào, {account.name}.</p>
+  return <section className="account-page customer-account-page" aria-labelledby="account-title">
+    <header className="customer-account-summary">
+      <p className="eyebrow">Tài khoản LECKER</p>
+      <h1 id="account-title">Thông tin cá nhân</h1>
+      <p className="account-greeting">Xin chào, {account.name}.</p>
+    </header>
     <dl className="account-details">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Chưa cập nhật"}</dd></div>)}</dl>
-    <a className="hero-cta" href="#top">Về trang chủ <span aria-hidden="true">→</span></a>
+    <button className="hero-cta" type="button" onClick={() => onNavigate("#top")}>Về trang chủ <span aria-hidden="true">→</span></button>
   </section>;
 }
