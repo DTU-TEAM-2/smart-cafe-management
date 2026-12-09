@@ -11,11 +11,12 @@ export default function CustomerMenuView() {
   const [keyword, setKeyword] = useState("");
   const [availableOnly, setAvailableOnly] = useState(true);
   const [totalElements, setTotalElements] = useState(0);
+  const [nextPage, setNextPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
   const [firstPageAttempt, setFirstPageAttempt] = useState(0);
-  const filterGeneration = useRef(0);
+  const filterRequest = useRef(null);
 
   const PAGE_SIZE = 20;
 
@@ -36,11 +37,12 @@ export default function CustomerMenuView() {
 
   // Load items (page 0) whenever category, keyword or available filter changes
   useEffect(() => {
-    filterGeneration.current += 1;
-    let mounted = true;
+    const controller = new AbortController();
+    filterRequest.current = controller;
     setLoading(true);
     setItems([]);
     setTotalElements(0);
+    setNextPage(1);
     setLoadingMore(false);
     setError(null);
 
@@ -52,19 +54,18 @@ export default function CustomerMenuView() {
         availableOnly,
         page: 0,
         size: PAGE_SIZE,
+        signal: controller.signal,
       })
         .then((data) => {
-          if (mounted) {
-            const newContent = data.content || [];
-            const total = typeof data.totalElements === "number" ? data.totalElements : newContent.length;
-            setTotalElements(total);
-            setItems(newContent);
+          if (!controller.signal.aborted) {
+            setTotalElements(data.totalElements);
+            setItems(data.content);
             setLoading(false);
             setLoadingMore(false);
           }
         })
         .catch((err) => {
-          if (mounted) {
+          if (!controller.signal.aborted) {
             setError(err.message || "Không thể tải thực đơn. Vui lòng thử lại.");
             setLoading(false);
             setLoadingMore(false);
@@ -73,7 +74,7 @@ export default function CustomerMenuView() {
     }, delay);
 
     return () => {
-      mounted = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [activeCategoryId, keyword, availableOnly, firstPageAttempt]);
@@ -81,8 +82,8 @@ export default function CustomerMenuView() {
   // Load next page: only advance after success; retry exact failed page on error
   const handleLoadMore = useCallback(() => {
     if (loadingMore || loading) return;
-    const nextPage = Math.floor(items.length / PAGE_SIZE);
-    const requestGeneration = filterGeneration.current;
+    const signal = filterRequest.current?.signal;
+    if (!signal || signal.aborted) return;
     setLoadingMore(true);
     setError(null);
     fetchMenuItems({
@@ -91,25 +92,28 @@ export default function CustomerMenuView() {
       availableOnly,
       page: nextPage,
       size: PAGE_SIZE,
+      signal,
     })
       .then((data) => {
-        if (requestGeneration !== filterGeneration.current) return;
-        const newContent = data.content || [];
-        const total = typeof data.totalElements === "number" ? data.totalElements : newContent.length;
-        setTotalElements(total);
+        if (signal.aborted) return;
+        setTotalElements(data.totalElements);
+        setNextPage(nextPage + 1);
         setItems((prev) => {
-          const existingIds = new Set(prev.map((it) => it.id));
-          const nonDuplicates = newContent.filter((it) => !existingIds.has(it.id));
+          const existingIds = new Set(prev.map(it => String(it.id)));
+          const nonDuplicates = data.content.filter(it => !existingIds.has(String(it.id)));
           return [...prev, ...nonDuplicates];
         });
         setLoadingMore(false);
       })
       .catch((err) => {
-        if (requestGeneration !== filterGeneration.current) return;
+        if (signal.aborted) return;
         setError(err.message || "Không thể tải thêm món. Vui lòng bấm thử lại.");
         setLoadingMore(false);
       });
-  }, [loadingMore, loading, items.length, activeCategoryId, keyword, availableOnly]);
+  }, [loadingMore, loading, nextPage, activeCategoryId, keyword, availableOnly]);
+
+  const morePages = nextPage * PAGE_SIZE < totalElements;
+  const catalogChanged = !loading && !error && !morePages && items.length !== totalElements;
 
   return (
     <div className="c-content">
@@ -216,19 +220,7 @@ export default function CustomerMenuView() {
       {!loading && items.length > 0 && (
         <div className="c-menu-grid">
           {items.map((item) => (
-            <div
-              key={item.id}
-              className="c-item-card"
-              onClick={() => setSelectedItemForDetail(item)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setSelectedItemForDetail(item);
-                }
-              }}
-            >
+            <article key={item.id} className="c-item-card">
               {item.imageUrl ? (
                 <img src={item.imageUrl} alt={item.name} className="c-item-thumb" loading="lazy" />
               ) : (
@@ -244,30 +236,43 @@ export default function CustomerMenuView() {
 
               <div className="c-item-info">
                 <span className="c-item-category">{item.categoryName || "Thực đơn"}</span>
-                <h2 className="c-item-name">{item.name}</h2>
+                <h2 className="c-item-name">
+                  <button
+                    type="button"
+                    className="c-item-detail-trigger"
+                    aria-label={`Xem chi tiết ${item.name}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setSelectedItemForDetail(item)}
+                  >
+                    {item.name}
+                  </button>
+                </h2>
                 <div className="c-item-bottom">
                   <span className="c-item-price">{formatVnd(item.price)}</span>
                   <button
                     type="button"
                     className="c-btn-add"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      addToCart(item, 1);
-                    }}
+                    onClick={() => addToCart(item, 1)}
                     aria-label={item.available === false ? `${item.name} tạm hết` : `Thêm ${item.name} vào giỏ hàng`}
                     disabled={item.available === false || isSubmittingOrder}
                   >
-                    {item.available === false ? "—" : "+"}
+                    {item.available === false ? "—" : <><span className="c-btn-add-label">Thêm</span><span aria-hidden="true">+</span></>}
                   </button>
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}
 
       {/* Load More Button */}
-      {!loading && items.length > 0 && items.length < totalElements && (
+      {catalogChanged && <div role="status">
+        <p>Thực đơn vừa thay đổi trong lúc tải. Làm mới để xem đủ món.</p>
+        <button type="button" className="c-btn-primary" onClick={() => setFirstPageAttempt(value => value + 1)}>
+          LÀM MỚI THỰC ĐƠN
+        </button>
+      </div>}
+      {!loading && items.length > 0 && morePages && (
         <div style={{ marginTop: "20px", marginBottom: "12px", textAlign: "center" }}>
           <button
             type="button"
