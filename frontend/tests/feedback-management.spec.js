@@ -81,6 +81,36 @@ test("Search date, no results, empty search and Show All reset selection", async
   await evidence(page, info, "06-show-all");
 });
 
+test("Out-of-range dates do not query the server and invalid search does not reopen on sort", async ({ page }) => {
+  const requests = [];
+  await page.route(`${API}?*`, route => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(Object.fromEntries(params));
+    return route.fulfill({ json: pageData() });
+  });
+  await page.goto("/#admin-feedback");
+  await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
+  const date = page.getByLabel("Search by Date");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  for (const invalid of ["0999-12-31", "9999-01-01"]) {
+    await date.fill(invalid);
+    await search.click();
+    await expect(page.locator("#feedback-date-error")).toHaveText("Enter a date from 1000-01-01 to 9998-12-31.");
+    await expect(page.locator(".feedback-table")).toHaveCount(0);
+  }
+  await page.locator("#feedback-sort").selectOption("oldest");
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  expect(requests).toEqual([{ page: "0", size: "20", sort: "newest" }]);
+
+  for (const valid of ["1000-01-01", "9998-12-31"]) {
+    await date.fill(valid);
+    await expect(page.locator("#feedback-date-error")).toHaveCount(0);
+    await search.click();
+    await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
+    expect(requests.at(-1)).toEqual({ page: "0", size: "20", sort: "oldest", date: valid });
+  }
+});
+
 test("Pagination and sort reset page and selected information", async ({ page }) => {
   const requests = [];
   await page.route(`${API}?*`, route => {
@@ -127,6 +157,7 @@ test("Late detail and list responses cannot overwrite the latest choice", async 
 });
 
 test("HTTPS image is displayed; invalid URLs and broken private images have fallback", async ({ page }, info) => {
+  await page.route(`${API}/${rows[0].id}/images/*/content`, route => route.fulfill({ status: 404, json: {} }));
   await page.route("https://images.example.invalid/feedback.png", route => route.fulfill({ path: "../docs/qa/postman/fixtures/feedback-test.png", contentType: "image/png" }));
   await page.route("https://images.example.invalid/private.png", route => route.fulfill({ status: 403, body: "" }));
   await page.route(`${API}/${rows[0].id}`, route => route.fulfill({ json: { ...rows[0], images: [

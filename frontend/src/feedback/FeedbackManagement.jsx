@@ -4,6 +4,8 @@ import { fetchFeedbackImageContent, imageUrl, readFeedback } from "./feedbackApi
 import "./feedback.css";
 
 const PAGE_SIZE = 20;
+const MIN_FEEDBACK_DATE = "1000-01-01";
+const MAX_FEEDBACK_DATE = "9998-12-31";
 function dateLabel(value) {
   return value?.split("-").reverse().join("/") || "—";
 }
@@ -17,7 +19,14 @@ export default function FeedbackManagement({ onForbidden }) {
 
   function search(event) {
     event.preventDefault();
-    if (!date) { setValidation("Please enter a keyword!"); setQuery(null); return; }
+    const dateInput = event.currentTarget.elements.namedItem("date");
+    if (!date || !dateInput.validity.valid) {
+      setValidation(date
+        ? `Enter a date from ${MIN_FEEDBACK_DATE} to ${MAX_FEEDBACK_DATE}.`
+        : "Please enter a keyword!");
+      setQuery(null);
+      return;
+    }
     setValidation("");
     setQuery({ date, page: 0, sort, revision: Date.now() });
   }
@@ -25,12 +34,13 @@ export default function FeedbackManagement({ onForbidden }) {
     <p className="eyebrow">ADMIN · MANAGE · FEEDBACK</p>
     <h2 id="feedback-title">Feedback Management</h2>
     <form className="feedback-toolbar" onSubmit={search} noValidate>
-      <label htmlFor="feedback-date">Search by Date<input id="feedback-date" type="date" min="1000-01-01" max="9998-12-31"
-        value={date} onChange={event => setDate(event.target.value)} aria-invalid={Boolean(validation)}
+      <label htmlFor="feedback-date">Search by Date<input id="feedback-date" name="date" type="date" min={MIN_FEEDBACK_DATE} max={MAX_FEEDBACK_DATE}
+        value={date} onChange={event => { setDate(event.target.value); setValidation(""); }} aria-invalid={Boolean(validation)}
         aria-describedby={validation ? "feedback-date-error" : "feedback-date-help"} /></label>
       <label htmlFor="feedback-sort">Thứ tự<select id="feedback-sort" value={sort} onChange={event => {
         setSort(event.target.value);
-        setQuery(current => ({ date: current?.date || "", page: 0, sort: event.target.value, revision: Date.now() }));
+        const nextSort = event.target.value;
+        setQuery(current => current && ({ ...current, page: 0, sort: nextSort, revision: Date.now() }));
       }}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option></select></label>
       <button type="submit" className="btn-primary">Search</button>
       <button type="button" className="btn-secondary" onClick={() => {

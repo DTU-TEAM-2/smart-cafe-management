@@ -32,3 +32,26 @@ Connector Jira được kiểm tra sau khi khả dụng: query chỉ đọc DT2-
 Nhánh duy nhất: feature/dt2-5_feedback-management, từ develop@48bc136. PR #20 OPEN/chưa merged lúc kiểm tra bắt đầu. Không nhập PR #20, không sửa PR đó. Được code/test/commit/push, chưa tạo bất kỳ PR DT2-5 nào. Kể cả #20 merge vẫn chờ owner yêu cầu tạo PR; sau đó xác minh merge commit thuộc origin/develop, đồng bộ và chạy lại checks trước một PR chung BE+FE.
 
 Ngày20/11/2026 owner yêu cầu “hãy đưa pull request task 5 lên github”. Đã xác minh #20 MERGED, `origin/develop@9a88ba6` chứa merge commit chính xác; nhánh DT2-5 đồng bộ bằng merge4252dcf, không conflict. Cho phép tạo một PR BE+FE vào develop, không cho phép merge/approve/resolve hoặc triển khai. Tiêu đề đề xuất trong prompt chưa có mã CF mà CI yêu cầu; đã hỏi owner, không tự suy mã từ số Jira.
+
+## Nghiệm thu ảnh Feedback riêng tư — 09/12/2026
+
+- Revision backend đã kiểm thử: `50ded45c0e4e511b3b6f71812f8300498bdaa7b0`.
+  Môi trường: Windows, MySQL 8.0.44 riêng (schema `*_test`), Firebase Storage
+  Emulator loopback, ảnh PNG tổng hợp. Không dùng bucket, billing hay dữ liệu
+  quán. Spring MVC được gọi qua MockMvc, không mock MySQL hoặc Storage Emulator
+  trong luồng upload/đọc ảnh dưới đây.
+- Kết quả Surefire local: `FeedbackEmulatorStorageTest` **2/2**;
+  `FeedbackPrivateImageEmulatorTest` **1/1**. Cả hai suite: **0 lỗi, 0 skip**.
+  Upload multipart qua endpoint khách **201**; MySQL có liên kết feedback/media.
+  ADMIN đọc chi tiết và proxy ảnh **200**, đúng MIME/bytes, `Cache-Control: no-store`.
+  STAFF/CUSTOMER bị từ chối **403**, anonymous **401**; URL unsigned bị từ chối;
+  ảnh đã soft-delete trả **404**.
+- `FeedbackReadMySqlTest` **8/8**, **0 skip**: có ca một feedback hợp lệ
+  nhưng không liên kết với ảnh được yêu cầu, trả **404**. Đây là kiểm thử
+  association trên MySQL thật, với storage stub; không tính là lượt cloud.
+  Hai suite hồi quy cùng lượt: `FeedbackImageMySqlTest` **3/3**,
+  `FeedbackImagesTest` **13/13**. Tổng **27/27**, **0 skip**.
+- Cách chạy lại hai suite emulator: xem [Firebase Storage local](../../backend/firebase-emulator/README.md#kiểm-thử-ảnh-phản-hồi-riêng-tư-dt2-5).
+  CI mặc định không khởi động emulator, nên kết quả local trên là bằng chứng
+  riêng; không dùng trạng thái CI xanh thay cho các ca opt-in. Firebase cloud
+  được hoãn theo [chính sách miễn phí](dt2-7-firebase-setup.md).
