@@ -1,4 +1,6 @@
-export default function OrderResultModal({ status = "success", title, detail, onClose, onPrimaryAction, primaryText, secondaryText }) {
+export default function OrderResultModal({
+  status = "success", title, detail, onClose, onPrimaryAction, onSecondaryAction, primaryText, secondaryText,
+}) {
   const isSuccess = status === "success";
 
   return (
@@ -39,7 +41,7 @@ export default function OrderResultModal({ status = "success", title, detail, on
               type="button"
               className="c-btn-icon"
               style={{ width: "100%", height: "44px", color: "#b9aa98", fontSize: "13px" }}
-              onClick={onClose}
+              onClick={onSecondaryAction ?? onClose}
             >
               {secondaryText || "ĐÓNG"}
             </button>
