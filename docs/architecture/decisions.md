@@ -1,5 +1,15 @@
 # Nhật ký quyết định kiến trúc
 
+## Quyết định chủ repo về CI/governance — 09/12/2026
+
+**Nguồn và phạm vi:** [xác nhận chủ repo trên PR #40](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/40#issuecomment-7542391511), tài khoản NV-DuyManh. Chủ repo xác nhận phần CI/governance. Khi chính NV-DuyManh là tác giả PR CI/quản trị hoặc PR release mang thay đổi CI/quản trị đã tích hợp, chủ repo có thể ghi **owner attestation** trên PR, nêu SHA HEAD, base, candidate, phạm vi và kết quả kiểm thử; xác nhận mất hiệu lực nếu revision thay đổi. Quyết định này thay riêng yêu cầu owner khác tác giả tại Git Flow/CONTRIBUTING ở lớp quy trình nội bộ cho trường hợp đó, bao gồm lần bootstrap CODEOWNERS trên main tại #40. Không mở rộng ngoại lệ sang quyền phê duyệt nghiệp vụ, DB, bảo mật hoặc triển khai chưa được giao.
+
+**Điều kiện không đổi:** GitHub không hỗ trợ tác giả tự APPROVE PR. Attestation không phải APPROVE và không tính vào hai review độc lập. Mọi PR vẫn phải có ít nhất hai approval hợp lệ khác tác giả trên HEAD hiện tại, năm required checks PASS, base cập nhật, discussion resolved, đúng Git Flow và normal merge. Không giả danh, tạo review giả, bỏ kiểm thử, hạ số approval, tắt branch protection, bypass hoặc force-push.
+
+**CODEOWNERS native:** Giữ nguyên CODEOWNERS và ruleset GitHub. Với PR do người khác tạo có thay đổi file CI/policy thuộc CODEOWNERS, NV-DuyManh review và approve đúng revision. Với PR do NV-DuyManh tạo mà CODEOWNERS ở base yêu cầu native approval từ chính NV-DuyManh, attestation không thay thế được native approval; phải để thành viên khác thực sự tạo PR và chịu trách nhiệm bản bàn giao, sau đó NV-DuyManh review theo quy định, hoặc thiết kế enforcement mới qua PR được duyệt riêng. Không sử dụng ngoại lệ để vô hiệu hóa ruleset.
+
+**Áp dụng #40:** main cũ `8476ee3` chưa có CODEOWNERS; hai reviewer khác tác giả đã approve, 5/5 checks đạt, owner attestation gắn HEAD `4562245`; GitHub normal merge thành công tại `f445831`. Đây là release code, không phải deploy production. Đồng bộ lịch sử qua [PR #41](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/41). Bản cập nhật này ghi quyết định dài hạn; các tài liệu policy thuộc CODEOWNERS cần được cập nhật đồng nhất qua PR của thành viên khác nếu native approval yêu cầu.
+
 Ngày mở vòng mới: 06/11/2026.
 
 ## DT2-4 — quyết định của chủ yêu cầu ngày 13/11/2026
