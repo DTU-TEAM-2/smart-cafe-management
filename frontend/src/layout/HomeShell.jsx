@@ -89,6 +89,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const tableGuard = useRef({ dirty: false, busy: false, mustReload: false });
   const [tableBusy, setTableBusy] = useState(false);
   const [tableForbidden, setTableForbidden] = useState(false);
+  const [feedbackForbidden, setFeedbackForbidden] = useState(false);
   const onTableGuardChange = useCallback(value => { tableGuard.current = value; setTableBusy(value.busy); }, []);
   const hasChanges = useCallback(() => dirty.current || tableGuard.current.dirty || tableGuard.current.busy || tableGuard.current.mustReload, []);
   const newsGuard = useRef(null);
@@ -158,6 +159,11 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     setIdentity({ status: "loading", account: null });
     setAccountAttempt(value => value + 1);
   }, []);
+  const onFeedbackForbidden = useCallback(() => {
+    setFeedbackForbidden(true);
+    retryVerification();
+    recheckIdentity();
+  }, [retryVerification, recheckIdentity]);
   const onTableForbidden = useCallback(() => {
     restoreHash(); setTableForbidden(true); setPendingNavigation(null); recheckIdentity();
   }, [recheckIdentity, restoreHash]);
@@ -466,7 +472,18 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
         <a className="hero-cta" href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
       </section>
     ) : onAdminPage ? (
-      isAdmin ? <AdminDashboard onNavigate={handleNavigate} /> : <DashboardGate status={identityStatus} />
+      isAdmin ? hash === "#admin-feedback" && feedbackForbidden ? (
+        <section className="account-page">
+          <h1>Quản lý phản hồi</h1>
+          <p role="alert">Bạn không có quyền xem phản hồi. Dữ liệu cũ đã được ẩn.</p>
+          <button onClick={() => { retryVerification(); recheckIdentity(); setFeedbackForbidden(false); }}>
+            Xác minh lại quyền
+          </button>
+        </section>
+      ) : (
+        <AdminDashboard onNavigate={handleNavigate} feedback={hash === "#admin-feedback"}
+          onFeedbackForbidden={onFeedbackForbidden} />
+      ) : <DashboardGate status={identityStatus} />
     ) : onStaffPage ? (
       canUseStaffTools ? <StaffDashboard onNavigate={handleNavigate} /> : <DashboardGate status={identityStatus} />
     ) : onAccountPage ? (

@@ -80,3 +80,26 @@ Không tắt cưỡng bức tiến trình nếu muốn giữ ảnh mới nhất.
 | 403/404 ảnh | Kiểm token, role, audience, trạng thái bài/link; ảnh mới chưa gắn bài chỉ ADMIN đọc. Nếu có quyền mà object thiếu, kiểm export/DB có cùng bộ dữ liệu. |
 
 Adapter dùng credential rỗng, bucket local cố định `demo-smart-cafe-news.appspot.com`, không dùng ADC/key cloud. Rules từ chối SDK client trực tiếp; backend vẫn kiểm role/audience. Live adapter mặc định bị tắt bởi chính sách miễn phí, không bật để chữa 503. Emulator không mô phỏng IAM/billing và không chứng minh cloud đã chạy. Xem [giới hạn Firebase Emulator](https://firebase.google.com/docs/emulator-suite/connect_storage) và [import/export chính thức](https://firebase.google.com/docs/emulator-suite/install_and_configure#export_and_import_emulator_data).
+
+## Kiểm thử ảnh phản hồi riêng tư (DT2-5)
+
+Profile `firebase-emulator` cũng kết nối upload/đọc ảnh Feedback với cùng emulator
+trên loopback, tách object ở tiền tố `feedback/`. Không cần bật
+`FEEDBACK_FIREBASE_ENABLED`, không dùng credential hay bucket cloud. Khi không
+dùng profile, cấu hình Firebase Feedback cũ và trạng thái tắt mặc định giữ nguyên.
+
+Sau khi emulator sẵn sàng, dùng MySQL cô lập có tên kết thúc `_test` và nạp
+`backend/src/test/resources/schema.sql` theo quy trình trên. Đặt
+`NEWS_FIREBASE_EMULATOR_HOST`, `TEST_DB_URL`, `TEST_DB_USERNAME` và
+`TEST_DB_PASSWORD` cho DB này, rồi chạy trong `backend`:
+
+```bash
+sh mvnw -B -ntp -Dtest=FeedbackEmulatorStorageTest,FeedbackPrivateImageEmulatorTest test
+```
+
+Test kiểm tra multipart gửi bởi khách qua Spring MVC, metadata thật trong MySQL,
+Admin đọc lại đúng MIME/bytes qua API, khác vai trò bị từ chối, ảnh đã xóa không
+đọc được và yêu cầu ảnh trực tiếp không xác thực bị từ chối bởi rules emulator.
+Các ca cần dịch vụ local chỉ chạy khi biến môi trường tương ứng được đặt.
+Đây là kiểm thử không mock storage trên **emulator**, không phải nghiệm thu
+Firebase cloud, IAM hay môi trường production.
