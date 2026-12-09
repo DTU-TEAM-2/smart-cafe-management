@@ -1,4 +1,14 @@
-# DT2-5 — bàn giao BE + FE, cập nhật 20/11/2026
+# DT2-5 — bàn giao BE + FE
+
+## Trạng thái PR #22 — 09/12/2026
+
+- PR [#22](https://github.com/DTU-TEAM-2/smart-cafe-management/pull/22) vào `develop`. Kết quả giai đoạn A và ngày 20/11 bên dưới là lịch sử.
+- Trên `110cebb`, [CI](https://github.com/DTU-TEAM-2/smart-cafe-management/actions/runs/48216907108), [Postman](https://github.com/DTU-TEAM-2/smart-cafe-management/actions/runs/48216907262) và PR metadata đều đạt. Chọn toàn hàng, lọc ngày và kiểm quyền 401/403 đã được kiểm tra ở desktop/mobile.
+- Kiểm thử local đúng `110cebbe23d220d136809834ac300c5ae22fa629`: **11/11, 0 skip** (Storage Emulator **3/3**, MySQL đọc Feedback **8/8**). Upload ảnh tổng hợp qua Spring MVC, ADMIN đọc đúng MIME và bytes; ảnh unsigned không công khai; STAFF/CUSTOMER/anonymous bị từ chối. Ảnh đã xóa hoặc không thuộc feedback đều trả 404; ca sai liên kết dùng MySQL thật và storage stub. Xem [yêu cầu và bằng chứng](dt2-5-requirements.md#nghiệm-thu-ảnh-feedback-riêng-tư--09122026) và [cách chạy lại](../../backend/firebase-emulator/README.md#kiểm-thử-ảnh-phản-hồi-riêng-tư-dt2-5).
+- Khi lỗi tải ảnh tạm thời, Admin có thể bấm **Thử tải lại ảnh** ngay tại ảnh đó, không tải lại danh sách hoặc chi tiết. Ảnh không tồn tại không hiện nút thử lại; 401/403 vẫn ẩn dữ liệu và không truy cập URL dự phòng.
+- Nghiệm thu dùng Emulator và database `*_test`, không dùng Firebase cloud; cloud hoãn theo [chính sách miễn phí](dt2-7-firebase-setup.md). Không coi fixture hoặc Emulator là bằng chứng cloud/IAM. Trước merge vẫn cần xử lý thảo luận và đủ approval theo ruleset.
+
+## Bàn giao ban đầu — 20/11/2026
 
 - Owner: Nguyễn Xuân Lộc. Nhánh duy nhất: `feature/dt2-5_feedback-management`, tách `origin/develop@48bc136`.
 - Ngày 20/11/2026 owner yêu cầu đưa PR Task 5 lên GitHub. Đã xác minh #20 MERGED, merge commit `9a88ba6dfb82242b1c2f12fb1c4ebdd91b09a39b` thuộc origin/develop. Đồng bộ vào nhánh Task 5 bằng merge `4252dcf`, không conflict; không merge Task 5 vào develop/main.

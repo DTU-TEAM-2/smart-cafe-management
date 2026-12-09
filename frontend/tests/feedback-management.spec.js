@@ -308,6 +308,65 @@ test("Admin loads private Firebase image via authenticated backend proxy endpoin
   await evidence(page, info, "10-private-firebase-proxy");
 });
 
+test("Retry reloads only the failed private Feedback image without reloading its detail", async ({ page }) => {
+  let detailReads = 0;
+  let imageReads = 0;
+  let missingReads = 0;
+  await page.route(`${API}/${rows[0].id}`, route => {
+    detailReads++;
+    return route.fulfill({ json: { ...rows[0], images: [{ id: "1" }, { id: "2" }] } });
+  });
+  await page.route(`${API}/${rows[0].id}/images/1/content`, route => {
+    imageReads++;
+    if (imageReads === 1) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ path: "../docs/qa/postman/fixtures/feedback-test.png", contentType: "image/png" });
+  });
+  await page.route(`${API}/${rows[0].id}/images/2/content`, route => {
+    missingReads++;
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.goto("/#admin-feedback");
+  await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
+  const retry = page.getByRole("button", { name: "Thử tải lại ảnh 1", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText("Ảnh chưa khả dụng hoặc chưa được cấp quyền xem.", { exact: true })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Thử tải lại ảnh 2", exact: true })).toHaveCount(0);
+  expect(imageReads).toBe(1);
+  const detailReadsBeforeRetry = detailReads;
+  await retry.click();
+  const image = page.getByRole("img", { name: "Ảnh đính kèm phản hồi 1", exact: true });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toHaveAttribute("aria-pressed", "true");
+  expect({ detailReads, imageReads, missingReads }).toEqual({ detailReads: detailReadsBeforeRetry, imageReads: 2, missingReads: 1 });
+});
+
+for (const status of [401, 403]) test(`Retry respects Feedback authorization failure ${status}`, async ({ page }) => {
+  let imageReads = 0;
+  let fallbackReads = 0;
+  const metadataUrl = "https://storage.googleapis.com/smart-cafe-private/feedback/1.png";
+  await page.route(metadataUrl, route => {
+    fallbackReads++;
+    return route.abort();
+  });
+  await page.route(`${API}/${rows[0].id}`, route => route.fulfill({ json: {
+    ...rows[0], images: [{ id: "1", url: metadataUrl }],
+  } }));
+  await page.route(`${API}/${rows[0].id}/images/1/content`, route => {
+    imageReads++;
+    return route.fulfill({ status: imageReads === 1 ? 503 : status, json: {} });
+  });
+  await page.goto("/#admin-feedback");
+  await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
+  const retry = page.getByRole("button", { name: "Thử tải lại ảnh 1", exact: true });
+  await retry.click();
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.getByText("guest-a@example.invalid")).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  expect({ imageReads, fallbackReads }).toEqual({ imageReads: 2, fallbackReads: 0 });
+});
+
 test("Detail 401 expires session, clears list PII and shows login prompt", async ({ page }) => {
   await page.goto("/#admin-feedback");
   await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");

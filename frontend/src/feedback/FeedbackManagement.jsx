@@ -211,7 +211,8 @@ function FeedbackDetail({ id, token, captureSession, isCurrentSession, onAccessD
 function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSession, onAccessDenied }) {
   const [src, setSrc] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let objectUrl = null;
@@ -220,11 +221,13 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
     const controller = new AbortController();
 
     setLoading(true);
-    setFailed(false);
+    setFailure(null);
     setSrc(null);
 
     if (token && feedbackId && image.id) {
-      fetchFeedbackImageContent(feedbackId, image.id, token, controller.signal)
+      // Skip the request when an effect was already cleaned up (including StrictMode).
+      Promise.resolve()
+        .then(() => controller.signal.aborted ? null : fetchFeedbackImageContent(feedbackId, image.id, token, controller.signal))
         .then(url => {
           if (!cancelled && isCurrentSession(snapshot)) {
             objectUrl = url;
@@ -242,7 +245,8 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
             setSrc(fallback);
             setLoading(false);
           } else {
-            setFailed(true);
+            const retryable = !error.status || error.status === 408 || error.status === 429 || error.status >= 500;
+            setFailure(retryable ? "retryable" : "unavailable");
             setLoading(false);
           }
         });
@@ -252,7 +256,7 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
         setSrc(fallback);
         setLoading(false);
       } else {
-        setFailed(true);
+        setFailure("unavailable");
         setLoading(false);
       }
     }
@@ -264,14 +268,31 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [feedbackId, image.id, image.url, token, captureSession, isCurrentSession, onAccessDenied]);
+  }, [feedbackId, image.id, image.url, token, captureSession, isCurrentSession, onAccessDenied, retry]);
 
   if (loading) {
     return <p role="status">Đang tải ảnh…</p>;
   }
 
-  if (!src || failed) {
-    return <p>Ảnh chưa khả dụng hoặc chưa được cấp quyền xem.</p>;
+  if (!src || failure) {
+    return (
+      <div className="feedback-image-state">
+        <p>Ảnh chưa khả dụng hoặc chưa được cấp quyền xem.</p>
+        {failure === "retryable" && token && (
+          <button
+            type="button"
+            className="feedback-image-retry"
+            aria-label={`Thử tải lại ảnh ${image.id}`}
+            onClick={() => {
+              setLoading(true);
+              setRetry(value => value + 1);
+            }}
+          >
+            Thử tải lại ảnh
+          </button>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -280,7 +301,7 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
       alt={`Ảnh đính kèm phản hồi ${image.id}`}
       referrerPolicy="no-referrer"
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailure("retryable")}
     />
   );
 }
