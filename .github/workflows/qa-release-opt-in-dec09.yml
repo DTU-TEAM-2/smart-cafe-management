@@ -1,0 +1,101 @@
+name: Isolated release integration QA
+on:
+  push:
+    branches: ['bugfix/cf-01_release-integration-qa-dec09']
+permissions:
+  contents: read
+jobs:
+  opt-in:
+    name: Opt-in integration (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [firebase-emulator, menu-browser]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: smart_cafe_qa_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --protocol=TCP --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/smart_cafe_qa_test?connectionTimeZone=UTC
+      TEST_DB_USERNAME: root
+      TEST_DB_PASSWORD: ''
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'f445831e370afd52099ed18e277c007fd60c0967'
+          persist-credentials: false
+      - name: Verify immutable application revision
+        run: test "$(git rev-parse HEAD)" = 'f445831e370afd52099ed18e277c007fd60c0967'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+      - name: Prepare disposable test database
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          test "$(docker exec "$MYSQL_CONTAINER" mysql -uroot -N smart_cafe_qa_test -e 'SELECT DATABASE()')" = smart_cafe_qa_test
+          docker exec -i "$MYSQL_CONTAINER" mysql -uroot smart_cafe_qa_test < backend/src/test/resources/schema.sql
+      - name: Bootstrap pinned Maven
+        working-directory: backend
+        run: sh mvnw -v
+      - name: Install pinned Firebase CLI
+        if: matrix.suite == 'firebase-emulator'
+        working-directory: backend/firebase-emulator
+        run: npm ci
+      - name: Run actual Storage Emulator integration
+        if: matrix.suite == 'firebase-emulator'
+        working-directory: backend/firebase-emulator
+        env:
+          NEWS_FIREBASE_EMULATOR_HOST: http://127.0.0.1:19199
+        run: |
+          npm run check
+          ./node_modules/.bin/firebase emulators:exec --only storage --project demo-smart-cafe-news 'cd .. && sh mvnw -B -ntp -Dtest=FeedbackEmulatorStorageTest,FeedbackPrivateImageEmulatorTest test'
+      - name: Install frontend dependencies
+        if: matrix.suite == 'menu-browser'
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium
+        if: matrix.suite == 'menu-browser'
+        run: bash scripts/ci-install-playwright.sh
+      - name: Run browser through real Spring HTTP and MySQL
+        if: matrix.suite == 'menu-browser'
+        working-directory: backend
+        env:
+          MENU_BROWSER_TEST: 'true'
+          MENU_BROWSER_LIVE: 'false'
+        run: sh mvnw -B -ntp -Dtest=MenuBrowserIntegrationTest test
+      - name: Assert exact test counts and no skip
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import xml.etree.ElementTree as ET
+          names = ['FeedbackEmulatorStorageTest','FeedbackPrivateImageEmulatorTest'] if os.environ['SUITE']=='firebase-emulator' else ['MenuBrowserIntegrationTest']
+          expected = 3 if os.environ['SUITE']=='firebase-emulator' else 1
+          counts = {k:0 for k in ('tests','failures','errors','skipped')}
+          for name in names:
+              matches = list(Path('backend/target/surefire-reports').glob('TEST-*.' + name + '.xml'))
+              assert len(matches)==1, (name,len(matches))
+              root=ET.parse(matches[0]).getroot()
+              for k in counts:
+                  counts[k]+=int(root.attrib[k])
+          print(counts)
+          assert counts == dict(tests=expected, failures=0, errors=0, skipped=0)
+          PY
