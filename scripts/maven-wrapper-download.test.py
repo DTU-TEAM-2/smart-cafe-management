@@ -57,6 +57,7 @@ class WrapperDownloadTest(unittest.TestCase):
                 # Run the unchanged wrapper, masking only wget capability discovery
                 # for the curl case. All other command lookups use Bash's builtin.
                 launcher = '''
+sleep() { :; }
 command() {
   if [ "$#" -ge 2 ] && [ "$1" = "-v" ] && [ "$2" = "wget" ] && [ "$WRAPPER_TEST_DOWNLOADER" = "curl" ]; then
     return 1
@@ -83,13 +84,20 @@ command() {
                 self.assertEqual(requests, 3)
                 self.assertEqual(result.stdout.count("MAVEN_FIXTURE_STARTED"), 1)
 
-    def test_persistent_download_failure_stops_after_three_attempts(self):
+    def test_persistent_download_failure_stops_after_bounded_attempts(self):
         for downloader in ("wget", "curl"):
             with self.subTest(downloader=downloader):
                 result, requests = self.run_wrapper(failures=10, downloader=downloader)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual(requests, 3)
+                self.assertEqual(requests, 6 if downloader == "wget" else 3)
                 self.assertNotIn("MAVEN_FIXTURE_STARTED", result.stdout)
+
+    def test_curl_fallback_recovers_after_all_wget_attempts_fail(self):
+        result, requests = self.run_wrapper(failures=3, downloader="wget")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(requests, 4)
+        self.assertIn("falling back after wget failed", result.stdout)
+        self.assertEqual(result.stdout.count("MAVEN_FIXTURE_STARTED"), 1)
 
     def test_checksum_failure_still_prevents_execution(self):
         for downloader in ("wget", "curl"):
