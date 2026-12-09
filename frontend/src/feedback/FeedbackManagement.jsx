@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/useAuth.js";
 import { fetchFeedbackImageContent, imageUrl, readFeedback } from "./feedbackApi.js";
 import "./feedback.css";
@@ -8,7 +8,7 @@ function dateLabel(value) {
   return value?.split("-").reverse().join("/") || "—";
 }
 
-export default function FeedbackManagement() {
+export default function FeedbackManagement({ onForbidden }) {
   const { token, captureSession, isCurrentSession, expireSession } = useAuth();
   const [date, setDate] = useState("");
   const [sort, setSort] = useState("newest");
@@ -48,39 +48,46 @@ export default function FeedbackManagement() {
         captureSession={captureSession}
         isCurrentSession={isCurrentSession}
         expireSession={expireSession}
+        onForbidden={onForbidden}
       />
     )}
   </section>;
 }
 
-function FeedbackResults({ token, query, onPage, captureSession, isCurrentSession, expireSession }) {
+function FeedbackResults({ token, query, onPage, captureSession, isCurrentSession, expireSession, onForbidden }) {
   const [resource, setResource] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState(null);
 
-  const handleSessionExpired = (error, snapshot) => {
+  const handleAccessDenied = useCallback((error, snapshot) => {
+    if (![401, 403].includes(error.status) || !isCurrentSession(snapshot)) return false;
     setSelected(null);
     setResource({ error });
-    if (expireSession && snapshot) {
-      expireSession(snapshot);
-    }
-  };
+    if (error.status === 401) expireSession(snapshot);
+    else onForbidden?.();
+    return true;
+  }, [expireSession, isCurrentSession, onForbidden]);
 
   useEffect(() => {
+    const snapshot = captureSession();
     const controller = new AbortController();
     setResource({ loading: true });
     const params = new URLSearchParams({ page: String(query.page), size: String(PAGE_SIZE), sort: query.sort });
     if (query.date) params.set("date", query.date);
-    readFeedback(`?${params}`, token, controller.signal).then(data => {
-      if (!Array.isArray(data.content) || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0) throw new Error("Phản hồi máy chủ không hợp lệ.");
-      if (!controller.signal.aborted) setResource({ data });
+    // Skip requests for effects already cancelled by navigation or StrictMode cleanup.
+    Promise.resolve().then(() => {
+      if (!controller.signal.aborted) return readFeedback(`?${params}`, token, controller.signal);
+    }).then(data => {
+      if (controller.signal.aborted || !isCurrentSession(snapshot)) return;
+      if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0) throw new Error("Phản hồi máy chủ không hợp lệ.");
+      setResource({ data });
     }).catch(error => {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && isCurrentSession(snapshot) && !handleAccessDenied(error, snapshot)) {
         setResource({ error });
       }
     });
     return () => controller.abort();
-  }, [token, query, retry]);
+  }, [token, query, retry, captureSession, isCurrentSession, handleAccessDenied]);
   return <div className="feedback-columns">
     <section className="feedback-panel" aria-label="Danh sách phản hồi" aria-busy={Boolean(resource.loading)}>
       {resource.loading && <p role="status">Đang tải phản hồi…</p>}
@@ -88,19 +95,12 @@ function FeedbackResults({ token, query, onPage, captureSession, isCurrentSessio
       {resource.data && <>
         <p className="feedback-muted">{resource.data.totalElements} phản hồi · Trang {query.page + 1}</p>
         <div className="feedback-table-wrap" role="region" aria-label="Bảng phản hồi, cuộn ngang trên màn hình nhỏ" tabIndex={0}><table className="feedback-table">
-          <caption className="feedback-sr-only">Danh sách Feedback — chọn ID để xem chi tiết</caption>
+          <caption className="feedback-sr-only">Danh sách Feedback — chọn một hàng hoặc nút ID để xem chi tiết</caption>
           <thead><tr>{["ID", "Creator", "Email", "Date", "Feedback"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
           <tbody>{resource.data.content.map(item => <tr
             key={item.id}
             className={`feedback-row ${selected === item.id ? "is-selected" : ""}`}
             onClick={() => setSelected(item.id)}
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                setSelected(item.id);
-              }
-            }}
           >
             <th scope="row">
               <button
@@ -138,7 +138,7 @@ function FeedbackResults({ token, query, onPage, captureSession, isCurrentSessio
           token={token}
           captureSession={captureSession}
           isCurrentSession={isCurrentSession}
-          onSessionExpired={handleSessionExpired}
+          onAccessDenied={handleAccessDenied}
         />
       ) : (
         <p className="feedback-muted">Chọn một phản hồi để xem thông tin.</p>
@@ -153,7 +153,7 @@ function FeedbackError({ error, retry }) {
   </div>;
 }
 
-function FeedbackDetail({ id, token, captureSession, isCurrentSession, onSessionExpired }) {
+function FeedbackDetail({ id, token, captureSession, isCurrentSession, onAccessDenied }) {
   const [resource, setResource] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -162,17 +162,14 @@ function FeedbackDetail({ id, token, captureSession, isCurrentSession, onSession
     setResource({ loading: true });
     readFeedback(`/${encodeURIComponent(id)}`, token, controller.signal).then(data => {
       if (data.id !== id || !Array.isArray(data.images)) throw new Error("Phản hồi máy chủ không hợp lệ.");
-      if (!controller.signal.aborted) setResource({ data });
+      if (!controller.signal.aborted && isCurrentSession(snapshot)) setResource({ data });
     }).catch(error => {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && isCurrentSession(snapshot) && !onAccessDenied(error, snapshot)) {
         setResource({ error });
-        if (error.status === 401 && isCurrentSession && isCurrentSession(snapshot)) {
-          onSessionExpired?.(error, snapshot);
-        }
       }
     });
     return () => controller.abort();
-  }, [id, token, retry, captureSession, isCurrentSession, onSessionExpired]);
+  }, [id, token, retry, captureSession, isCurrentSession, onAccessDenied]);
   const data = resource.data;
   return <div aria-busy={Boolean(resource.loading)}>
     {resource.loading && <p role="status">Đang tải chi tiết…</p>}
@@ -190,7 +187,7 @@ function FeedbackDetail({ id, token, captureSession, isCurrentSession, onSession
               token={token}
               captureSession={captureSession}
               isCurrentSession={isCurrentSession}
-              onSessionExpired={onSessionExpired}
+              onAccessDenied={onAccessDenied}
             />
           ))}
         </div>
@@ -201,7 +198,7 @@ function FeedbackDetail({ id, token, captureSession, isCurrentSession, onSession
   </div>;
 }
 
-function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSession, onSessionExpired }) {
+function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSession, onAccessDenied }) {
   const [src, setSrc] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -219,7 +216,7 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
     if (token && feedbackId && image.id) {
       fetchFeedbackImageContent(feedbackId, image.id, token, controller.signal)
         .then(url => {
-          if (!cancelled) {
+          if (!cancelled && isCurrentSession(snapshot)) {
             objectUrl = url;
             setSrc(url);
             setLoading(false);
@@ -228,10 +225,8 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
           }
         })
         .catch((error) => {
-          if (cancelled) return;
-          if (error.status === 401 && isCurrentSession && isCurrentSession(snapshot)) {
-            onSessionExpired?.(error, snapshot);
-          }
+          if (cancelled || !isCurrentSession(snapshot)) return;
+          if (onAccessDenied(error, snapshot)) return;
           const fallback = imageUrl(image.url);
           if (fallback && !fallback.includes("storage.googleapis.com")) {
             setSrc(fallback);
@@ -259,7 +254,7 @@ function FeedbackImage({ feedbackId, image, token, captureSession, isCurrentSess
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [feedbackId, image.id, image.url, token, captureSession, isCurrentSession, onSessionExpired]);
+  }, [feedbackId, image.id, image.url, token, captureSession, isCurrentSession, onAccessDenied]);
 
   if (loading) {
     return <p role="status">Đang tải ảnh…</p>;

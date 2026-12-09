@@ -1,5 +1,16 @@
 # Database hệ thống — nguồn chuẩn
 
+## DT2-11 — backend theo QA 24–29, 02/12/2026
+
+Đã đọc DDL bàn giao `backend/src/main/resources/db/smart-cafe/V20261113_01__smart_cafe_schema.sql` cho `cafe_tables` và `table_sessions`, đối chiếu ảnh 11/11 và đọc `SHOW CREATE TABLE cafe_tables` trên schema local riêng `smart_cafe_dt2_11_20261202_test` provision từ fixture đã đối chiếu. Các cột dùng khớp: PK auto-increment, code ASCII case-insensitive unique, name, status ACTIVE/OUT_OF_SERVICE/ARCHIVED, qr_public_id unique, version; table_number nullable không dùng để tạo mã. Phiên mở là OPEN/CHECKOUT, FK sessions→tables giữ lịch sử. Không thay DDL/migration/constraint.
+
+Áp dụng [câu trả lời QA mới](../handover/dt2-11-source/qa-answers-2026-12-02.md): ID hiển thị là code, tên server tự tạo, độ trống tính từ phiên, xóa mềm bằng ARCHIVED. Cập nhật version và khóa hàng bảo vệ mutation. Dữ liệu được dùng trực tiếp bởi resolver QR DT2-4 và danh sách Sales DT2-6; không tạo kho bàn song song. Không kiểm tra/ghi DB hệ thống trong phiên này và không tuyên bố instance legacy đã chuyển sang verified. Chỉ vận hành API trên môi trường tương thích DDL đã bàn giao; chủ DB vẫn quyết định target/rollout.
+
+## DT2-11 — bản thử UI độc lập, 17/11/2026
+
+Đối chiếu hai nguồn DDL đang có trong repo: snapshot legacy `backend/src/test/resources/db/current-shared-2026-11-13.sql` có `cafe_tables` thiếu `code`, `qr_public_id`, `updated_at`, `version` so với ảnh chuẩn; `table_number` NOT NULL và CHECK `EMPTY/ACTIVE`. Gói verified `backend/src/main/resources/db/smart-cafe/V20261113_01__smart_cafe_schema.sql` có các trường theo ảnh, PK tự tăng, unique code/number/QR, nullable table_number và CHECK `ACTIVE/OUT_OF_SERVICE/ARCHIVED`. Đây là **hai môi trường/lineage khác nhau**, không phải thiếu DDL bàn giao toàn dự án. Không kiểm tra lại DB đang chạy ngày 17/11, không tự chuyển profile hoặc sửa schema.
+
+Người dùng chọn làm giao diện độc lập và lưu câu hỏi ID, State/On, Remove. Vì vậy bản thử không có persistence/API hay ánh xạ trạng thái; các quyết định nghiệp vụ và môi trường đích vẫn cần chốt trước tích hợp. [Câu hỏi](../product/open-questions.md#dt2-11--id-stateon-và-xóa-bàn-17112026), [bàn giao](../handover/dt2-11-table-ui-preview.md).
 ## DT2-3 — kiểm tra read-only 15/11/2026
 
 Đầu vào dùng nguyên byte DDL `20261113.1`, SHA-256 `84cb9f2e99073ea73b117e828dc7f144928052a8f8345cde6f903b82280e4b5e`; 10 checksum của ZIP local `SmartCafe-DDL-handoff-20261113.zip` khớp. File có hậu tố `(1)` trong yêu cầu không có trên máy; ZIP hiện có khớp SQL và ZIP đã đối chiếu ở handoff Auth. Đã đọc README/decision/manifest/gaps/evidence và xem ERD. Không sửa migration/manifest/contract fingerprint.

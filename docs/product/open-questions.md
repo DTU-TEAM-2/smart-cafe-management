@@ -6,6 +6,44 @@ Cập nhật20/11: owner đã yêu cầu tạo PR Task5; #20 xác minh MERGED v�
 
 Owner cung cấp prompt triển khai BE+FE quản lý danh sách/chi tiết Feedback, tìm ngày, Show All và metadata ảnh. Xác nhận ADMIN và ngày Asia/Ho_Chi_Minh trước đây được giữ. Quyết định tạm dừng DT2-5 trong phần lịch sử bên dưới đã được thay bằng phạm vi này; Firebase/QR vẫn tạm dừng. Không sửa/xóa phản hồi hoặc tự đổi READ/UNREAD. Làm trên `feature/dt2-5_feedback-management`, chưa tạo PR (kể cả Draft); chờ #20 MERGED vào develop và owner yêu cầu tạo PR, rồi mới đồng bộ/test lại trước một PR BE+FE. Jira/SRS/Figma hiện chưa truy cập đủ quyền; tiếp tục theo prompt owner và ghi giới hạn tại [kiểm kê](../handover/dt2-5-requirements.md).
 
+## DT2-73 — quyền đã có QA, layout còn chờ xác nhận, 04/12/2026
+
+QA No.28 đã trả lời “Ừm em” cho đề xuất chỉ ADMIN mở màn quản lý và thêm/sửa/xóa, STAFF xem bàn tại bán hàng (Status Answered; không có ngày/người trả lời trong nguồn). PR #30 bổ sung mẫu UI bị giới hạn, không có role selector/auth giả hoặc RBAC production. [Nguồn QA, checklist và giới hạn](../handover/dt2-73-permission-preview.md). Còn chờ QA nghiệm thu layout/toàn bộ prototype, không tự coi câu trả lời quyền là nghiệm thu thiết kế. Bảng ngày 17/11 bên dưới là lịch sử; không tiếp tục coi câu hỏi quyền đó là chưa có câu trả lời.
+
+## DT2-11 — cập nhật câu trả lời 02/12/2026
+
+Các câu hỏi nghiệp vụ phía dưới là lịch sử. Đã đọc Answer tại QA No.24–29, ghi nguyên văn trong [snapshot QA](../handover/dt2-11-source/qa-answers-2026-12-02.md), và triển khai theo [API contract](../api/dt2-11-table-management.md): code dạng TB001, tên tự tạo, Tốt/Lỗi, occupancy theo phiên, ADMIN quản lý, khóa sửa/xóa khi OPEN/CHECKOUT, xóa mềm giữ lịch sử và mã, tìm code chuỗi con không phân biệt hoa/thường. Không coi Status `Not Yet Started` là phủ nhận nội dung Answer đã có; nguồn để trống người/ngày trả lời nên không tự gán.
+
+Còn cần QA xác nhận nghiệm thu layout/prototype (AC riêng trên Jira), và chủ DB xác định môi trường triển khai tương thích verified DDL trước vận hành thật. Quyền mở/reset phiên, nhiều thiết bị, QR issuer/TTL vẫn thuộc module và QA-02 hiện hành, không được quyết định thêm trong CRUD bàn. Xác nhận xóa mềm No.27 không phải quyền đổi schema.
+
+## DT2-11 — đối chiếu nguồn Word ngày 30/11/2026 (lịch sử)
+
+Đã nhận [Word, trích xuất và ảnh gốc](../handover/dt2-11-source/README.md), đọc lại Jira DT2-11/74/75. Nguồn mới làm rõ Edit chỉ sửa trạng thái; ảnh có mã dạng TB001, trạng thái Tốt/Lỗi và cột Trống dạng công tắc. Các câu hỏi ngày 17/11 dưới đây vẫn chưa có câu trả lời được ghi nhận.
+
+Cần chủ repo/QA xác nhận trước các thao tác ghi backend:
+
+1. ID ánh xạ `code` hay `table_number`? Hai trường bắt buộc có phải code và trạng thái? `name` bắt buộc trong DDL lấy từ đâu, nếu giao diện không nhập tên?
+2. Tốt/Lỗi có ánh xạ ACTIVE/OUT_OF_SERVICE không? Cột Trống là giá trị dẫn xuất từ không có phiên OPEN/CHECKOUT hay là một thao tác riêng? CRUD bàn không tự mở/reset phiên.
+3. Remove có chuyển ARCHIVED và từ chối khi có phiên OPEN/CHECKOUT để giữ lịch sử hay chính sách khác? Điều kiện sửa State khi đang phục vụ là gì?
+4. Quyền quản lý CRUD có phải chỉ ADMIN? ID/State tìm chính xác hay chứa từ khóa?
+
+Đã gửi câu hỏi trong chat ngày 30/11; chưa coi đề xuất ánh xạ là quyết định được duyệt. Tiếp tục phần đối chiếu nguồn/schema và chuẩn bị tiêu chí; không đổi FE, thêm schema hoặc tick nghiệm thu chưa kiểm chứng.
+
+## DT2-11 — ID, State/On và xóa bàn, 17/11/2026 (lịch sử)
+
+Nguồn: [DT2-11](https://duymanhdnvn20092005.atlassian.net/browse/DT2-11), các task con DT2-73/74/75 và trao đổi trực tiếp ngày 17/11/2026. Người dùng chọn **làm giao diện độc lập và lưu lại câu hỏi**, chưa chốt các phương án nghiệp vụ dưới đây. PO/mentor xác nhận nghiệp vụ; chủ repo/người phụ trách DB xác nhận ánh xạ và DDL.
+
+| Câu hỏi | Phương án cần xác nhận | Phần bị ảnh hưởng |
+| --- | --- | --- |
+| ID trên giao diện là gì? | `cafe_tables.id`, `code` hay `table_number`; định dạng, tính duy nhất, trường bắt buộc và quyền sửa? | Add, validation, tìm ID và API payload |
+| State và On có nghĩa gì? | Trạng thái hoạt động của bàn, trạng thái có khách hay trạng thái phiên; tập giá trị hợp lệ; On chỉ hiển thị hay có quyền mở/reset phiên? | Edit, tìm State, hiển thị On, phối hợp DT2-4/6 và QA-02/08 |
+| Remove xử lý thế nào? | Xóa vật lý bàn chưa có lịch sử, lưu trữ/ngừng sử dụng, hay từ chối; bàn có phiên đang mở/đang thanh toán/hóa đơn xử lý ra sao? | Delete, khóa giao dịch, lịch sử bill DT2-8 và hành vi QR cũ |
+| Ai được xem/thêm/sửa/xóa? | Ma trận quyền từng thao tác và các trường cho phép sửa; cách đối sánh ID/State chính xác hay một phần? | API authorization, UI và tìm kiếm |
+
+DDL-only legacy tại `backend/src/test/resources/db/current-shared-2026-11-13.sql` khác sơ đồ chuẩn: `cafe_tables` thiếu `code`, `qr_public_id`, `updated_at`, `version`; `table_number` NOT NULL và trạng thái `EMPTY/ACTIVE`. Repo cũng đã có DDL bàn giao verified tại `backend/src/main/resources/db/smart-cafe/V20261113_01__smart_cafe_schema.sql` với các trường theo sơ đồ và CHECK `ACTIVE/OUT_OF_SERVICE/ARCHIVED`, thuộc môi trường/lineage khác. Không lấy snapshot legacy để kết luận toàn dự án thiếu DDL. Chưa kiểm lại DB ngày 17/11 hoặc chọn môi trường tích hợp DT2-11; giữ persistence ngoài phạm vi UI theo lựa chọn người dùng. Xem [database contract](../architecture/database-contract.md).
+
+Bản thử tại `/preview/tables` chỉ có trong Vite development, không gọi API, không lưu browser storage, không tạo người dùng/phiên. ID/State là chuỗi nhập thử, On ghi “Chưa chốt”. Tìm một phần không phân biệt hoa/thường, kiểm ID trùng và Remove khỏi bộ nhớ chỉ phục vụ review tương tác; chúng **không phải quyết định nghiệp vụ đã được duyệt**. Xem [bàn giao bản thử](../handover/dt2-11-table-ui-preview.md).
+
 ## DT2-3 / DT2-27 — trạng thái 15/11/2026
 
 QA #8 và biên hết hạn/password reuse đã được owner chốt trong chat, ghi tại [ADR-013](../architecture/decisions.md#adr-013--hồ-sơ-cá-nhân-và-vòng-đời-mật-khẩu-dt2-3-15112026); không còn blocker quyền STAFF sửa ba trường. Các phần còn lại:

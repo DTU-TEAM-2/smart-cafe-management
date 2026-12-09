@@ -142,7 +142,7 @@ test("HTTPS image is displayed; invalid URLs and broken private images have fall
   await evidence(page, info, "07-image");
 });
 
-for (const status of [401, 403, 500, 503]) test(`List ${status} has clear error with no stale data`, async ({ page }) => {
+for (const status of [500, 503]) test(`List ${status} has clear error with no stale data`, async ({ page }) => {
   await page.route(`${API}?*`, route => route.fulfill({ status, json: { detail: "internal-sensitive-details-not-for-display" } }));
   await page.goto("/#admin-feedback");
   await expect(page.locator(".feedback-error")).toBeVisible();
@@ -173,7 +173,7 @@ for (const role of ["STAFF", "CUSTOMER"]) test(`${role} cannot open Admin Feedba
   let reads = 0;
   await page.route(`${API}?*`, route => { reads++; return route.fulfill({ json: pageData() }); });
   await page.goto("/#admin-feedback");
-  await expect(page).toHaveURL(/#top$/);
+  await expect(page.getByText("Vui lòng dùng tài khoản có quyền truy cập khu vực này.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Feedback Management" })).toHaveCount(0);
   expect(reads).toBe(0);
 });
@@ -219,12 +219,12 @@ test("Row activation: clicking Creator, Email, Date, Feedback content, or pressi
   await page.getByRole("button", { name: "Xem phản hồi 95002" }).click();
   await expect(page.locator(".feedback-detail")).toContainText("Khách B");
 
-  // 6. Keyboard navigation: Focus row 1 and press Enter
-  await page.locator(".feedback-table tbody tr").nth(0).press("Enter");
+  // 6. Keyboard navigation: focus the ID button and press Enter.
+  await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).press("Enter");
   await expect(page.locator(".feedback-detail")).toContainText("Khách A");
 
-  // 7. Keyboard navigation: Focus row 2 and press Space
-  await page.locator(".feedback-table tbody tr").nth(1).press("Space");
+  // 7. The second ID button is also activatable with Space.
+  await page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` }).press("Space");
   await expect(page.locator(".feedback-detail")).toContainText("Khách B");
 
   await evidence(page, info, "08-row-activation");
@@ -330,25 +330,50 @@ test("Late 401 from old session does not log out fresh session", async ({ page }
   expect(currentToken).toBe("fresh-token-session-b");
 });
 
-test("Detail 403 (Forbidden) does not expire session or wipe table", async ({ page }) => {
+test("List 401 expires the current session and removes feedback data", async ({ page }) => {
+  await page.route(`${API}?*`, route => route.fulfill({ status: 401, json: {} }));
   await page.goto("/#admin-feedback");
-  await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+});
 
-  // Route 403 for detail
-  await page.route(`${API}/${rows[0].id}`, route => route.fulfill({
-    status: 403,
-    json: { title: "Forbidden", status: 403, detail: "Bạn không có quyền xem phản hồi này." }
-  }));
+test("List 403 keeps the feedback screen blocked after verifying the same admin", async ({ page }) => {
+  let attempts = 0;
+  await page.route(`${API}?*`, route => { attempts++; return route.fulfill({ status: 403, json: {} }); });
+  await page.goto("/#admin-feedback");
+  await expect(page.getByRole("button", { name: "Xác minh lại quyền" })).toBeVisible();
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  expect(attempts).toBe(1);
+});
 
-  // Click row 1
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-creator").click();
+test("Detail 403 clears the list and re-verifies the role without expiring a valid session", async ({ page }) => {
+  let role = "ADMIN";
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { ...user, role } }));
+  await page.route("**/api/v1/home/account", route => route.fulfill({ json: { ...user, role, name: user.fullName } }));
+  await page.route(`${API}/${rows[0].id}`, route => route.fulfill({ status: 403, json: {} }));
+  await page.goto("/#admin-feedback");
+  await expect(page.locator(".feedback-table")).toContainText(rows[0].email);
+  const verified = page.waitForResponse(response =>
+    response.url().endsWith("/api/v1/auth/me") && response.ok());
+  role = "STAFF";
+  await page.getByRole("cell", { name: rows[0].email }).click();
+  expect((await (await verified).json()).role).toBe("STAFF");
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.getByText(rows[0].email, { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBe("synthetic-feedback-test-only");
+});
 
-  // Table must remain visible
-  await expect(page.locator(".feedback-table")).toHaveCount(1);
-  // Detail shows error
-  await expect(page.locator(".feedback-detail")).toContainText("Bạn không có quyền xem phản hồi");
-
-  // Token remains active
-  const token = await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"));
-  expect(token).toBe("synthetic-feedback-test-only");
+test("Image 403 removes feedback data without falling back to an external URL", async ({ page }) => {
+  const external = "https://images.example.invalid/forbidden.png";
+  const outbound = [];
+  page.on("request", request => { if (request.url() === external) outbound.push(request.url()); });
+  await page.route(external, route => route.abort());
+  await page.route(`${API}/${rows[0].id}`, route => route.fulfill({ json: { ...rows[0], images: [{ id: "1", url: external }] } }));
+  await page.route(`${API}/${rows[0].id}/images/1/content`, route => route.fulfill({ status: 403, json: {} }));
+  await page.goto("/#admin-feedback");
+  await page.getByRole("cell", { name: rows[0].email }).click();
+  await expect(page.getByRole("button", { name: "Xác minh lại quyền" })).toBeVisible();
+  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.getByText(rows[0].email, { exact: true })).toHaveCount(0);
+  expect(outbound).toEqual([]);
 });
