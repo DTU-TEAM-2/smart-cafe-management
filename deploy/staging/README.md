@@ -25,13 +25,30 @@ both images by immutable GHCR digests and does not rebuild source.
    existing HTTPS proxy for this loopback port and enable WebSocket upgrades
    if the team wants a remotely accessible staging URL. Do not expose a
    test instance publicly without the team's access controls.
+   Keep test OTP mail and menu image uploads disabled unless staging-only SMTP
+   and Cloudinary configuration have been approved. Optional keys are listed
+   in staging.env.example; do not use production or paid credentials. Without
+   SMTP, registration/recovery OTP cannot be delivered; without Cloudinary,
+   menu image upload is unavailable. Firebase cloud is not enabled by this
+   workflow. This demo does not certify email delivery, file uploads to
+   external providers, or shared feedback admission/rate limits: the backend
+   counts the network peer and sees the proxy as one client. Do not trust
+   arbitrary client-supplied forwarding headers or open public feedback via
+   this proxy before a trusted forwarding policy is separately reviewed.
 3. If the GHCR packages are private, grant staging a dedicated read-only
    registry credential and log in as the deploy identity on that host.
    In the GitHub staging environment configure variables STAGING_HOST and
    STAGING_USER; set secrets STAGING_SSH_KEY and STAGING_KNOWN_HOSTS. Obtain the
    SSH fingerprint from the operator out of band. Do not discover or trust
-   a key during the deploy. Restrict the environment to main and enable an
-   approval gate if the repository's plan supports it.
+   a key during the deploy. GitHub evaluates the environment branch policy
+   against the `workflow_run` execution ref, which is this repository's default
+   branch, currently `develop`. Protect that branch, allow only it on the
+   staging environment and require manual approval. Do not configure a
+   main-only environment for this event: it would reject every staging job.
+   The triggering CI still has to be a successful push to current `main`;
+   the workflow separately checks the event, workflow path, repo, branch, SHA.
+   See [GitHub event refs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run)
+   and [environment branch rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#deployment-branches-and-tags).
 4. Before enabling delivery, agree with the stage operator on database setup.
    Only for this new isolated empty database, set staging environment variable
    STAGING_DB_BOOTSTRAP=true for the first run; the provision tool runs once,
@@ -55,8 +72,10 @@ For a first deploy with no previous release, it stops frontend/backend and
 keeps MySQL and its volume. If a runner was killed, confirm no deploy is
 still active before removing a stale .deploy-lock directory.
 
-Once a release is running, a changed migration tree stops deployment before
-switching images. Flyway migrations are not undone by container rollback.
+Once a release is running, a changed migration tree or Compose database
+service definition stops deployment before switching images. Routine rollout
+and rollback reconcile only the app containers; neither recreates MySQL.
+Flyway migrations are not undone by container rollback.
 The DBA must approve a migration rehearsal, backup/restore and compatibility
 plan before deploying a changed schema. Do not bypass the check to force a
 release. No new schema changes are introduced here.
@@ -69,8 +88,11 @@ smartcafe-cd-front:dev. Use a release folder with the same format as the
 workflow (<40-char SHA>-<build number>-<attempt>), its compose.yml,
 release.env (RELEASE_ID and the two image names), and migrations.sha256.
 Run bash deploy.sh PATH RELEASE_ID --rehearsal --bootstrap-db (only for the empty database on the first run).
-It uses a different Compose
-project and does not use GHCR or SSH. The staging path never accepts local
+Each rehearsal root gets its own Compose project and database volume.
+It does not use GHCR or SSH. The staging path never accepts local
 test tags. To exercise rollback locally, use a deliberately unavailable
 candidate image with the same migration fingerprint and verify a failed
 deployment leaves the previous pointer and API working.
+
+Run the isolated deployment-script regression with `bash deploy/staging/deploy.test.sh`.
+It checks control flow with fake Docker and HTTP commands and does not contact staging.

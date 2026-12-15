@@ -18,7 +18,9 @@ done
 envfile="$root/staging.env"
 release="$root/releases/$id"
 if [[ "$mode" == --rehearsal ]]; then
-  project=smartcafe-cd-rehearsal
+  # One Compose project per canonical rehearsal path; never reuse someone else's database.
+  rehearsal_digest="$(printf '%s' "$root" | sha256sum)"
+  project="smartcafe-cd-rehearsal-${rehearsal_digest:0:12}"
 else
   project=smartcafe-staging
   [[ "$root" == /opt/smart-cafe-staging ]] || usage
@@ -40,6 +42,8 @@ done
 [[ "$(value STAGING_DB_ROOT_PASSWORD "$envfile")" != "$(value STAGING_DB_PASSWORD "$envfile")" ]] || usage
 # Shell variables override --env-file in Compose. Use only the two explicit files.
 unset SMARTCAFE_BACKEND_IMAGE SMARTCAFE_FRONTEND_IMAGE STAGING_DB_PASSWORD STAGING_DB_ROOT_PASSWORD STAGING_AUTH_TOKEN_SECRET STAGING_PORT
+unset SMTP_HOST SMTP_PORT SMTP_USERNAME SMTP_PASSWORD SMTP_FROM SMTP_AUTH SMTP_STARTTLS SMTP_SSL
+unset CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET
 validate_bundle() {
   local path="$1" backend frontend
   local stage="$path/release.env"
@@ -87,11 +91,20 @@ if [[ -f "$root/current" ]]; then
     { echo "Migration set changed: stop for DBA-approved deploy and recovery plan" >&2; exit 2; }
 fi
 compose "$release" config --quiet
+if [[ -n "$previous" ]]; then
+  candidate_db="$(compose "$release" config --hash db)"
+  previous_db="$(compose "$previous" config --hash db)"
+  [[ -n "$candidate_db" && "$candidate_db" == "$previous_db" ]] ||
+    { echo "Compose database service changed: stop for DBA-approved deploy and recovery plan" >&2; exit 2; }
+fi
 if [[ "$mode" != --rehearsal ]]; then
-  compose "$release" pull db backend frontend
+  if [[ -z "$previous" ]]; then compose "$release" pull db; fi
+  compose "$release" pull backend frontend
+fi
+if [[ -z "$previous" ]]; then
+  compose "$release" up -d --wait --wait-timeout 180 --pull never db
 fi
 if [[ "$bootstrap" == true && -z "$previous" && ! -f "$root/database-provisioned" ]]; then
-  compose "$release" up -d --wait --wait-timeout 180 --pull never db
   # The existing Java tool refuses nonempty or non-*_test schemas.
   # Do not run this as part of Spring startup or use an automatic baseline.
   compose "$release" run --rm --no-deps -T --entrypoint sh backend -ec '
@@ -100,7 +113,7 @@ if [[ "$bootstrap" == true && -z "$previous" && ! -f "$root/database-provisioned
       -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher provision'
   printf '%s\n' "$id" > "$root/database-provisioned"
 fi
-if compose "$release" up -d --wait --wait-timeout 180 --pull never && smoke; then
+if compose "$release" up -d --no-deps --wait --wait-timeout 180 --pull never backend frontend && smoke; then
   printf '%s\n' "$id" > "$root/current.next"
   mv -f "$root/current.next" "$root/current"
   echo "DEPLOY_OK $id"
@@ -108,7 +121,7 @@ if compose "$release" up -d --wait --wait-timeout 180 --pull never && smoke; the
 fi
 echo "Candidate not healthy; leaving database and volumes intact." >&2
 if [[ -n "$previous" ]]; then
-  if compose "$previous" up -d --wait --wait-timeout 180 --pull never && smoke; then
+  if compose "$previous" up -d --no-deps --wait --wait-timeout 180 --pull never backend frontend && smoke; then
     echo "ROLLBACK_OK $prior_id"
   else
     echo "ROLLBACK_FAILED: manual recovery needed" >&2
