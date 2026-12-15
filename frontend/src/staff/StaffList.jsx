@@ -176,7 +176,7 @@ export default function StaffList({
                     </td>
                     <td>{row.fullName}</td>
                     <td>{row.email}</td>
-                    <td>{row.phone}</td>
+                    <td>{row.phone ?? "—"}</td>
                     <td>{row.address || "—"}</td>
                     <td>{GENDER_LABELS[row.gender] ?? "—"}</td>
                     <td>{formatBirthday(row.birthday)}</td>

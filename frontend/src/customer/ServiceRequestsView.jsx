@@ -1,21 +1,21 @@
 import { useState } from "react";
-import { useCustomer } from "./CustomerContext.jsx";
+import { guestSessionStatusCopy, useCustomer } from "./CustomerContext.jsx";
 import { sendWaiterRequest, sendBillRequest, fetchCsrfToken } from "./customerApi.js";
-import { clearAttempt, getOrCreateAttempt } from "./customerSession.js";
+import { clearAttempt, getOrCreateAttempt, guestSessionClosedReason, readCustomerSession } from "./customerSession.js";
 import OrderResultModal from "./OrderResultModal.jsx";
 
 export default function ServiceRequestsView({ onNavigateFeedback }) {
-  const { session } = useCustomer();
+  const { session, sessionClosedReason, endGuestSession } = useCustomer();
   const [loadingType, setLoadingType] = useState(null); // 'waiter' | 'bill' | null
   const [resultModal, setResultModal] = useState(null); // { status, title, detail }
 
   async function handleCallWaiter() {
-    if (loadingType) return;
+    if (loadingType || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi gọi nhân viên.",
+        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng gọi trực tiếp nhân viên.",
       });
       return;
     }
@@ -23,6 +23,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
     setLoadingType("waiter");
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
+      if (typeof csrf?.headerName !== "string" || !csrf.headerName || typeof csrf.token !== "string" || !csrf.token) {
+        throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
+      }
       const idempotencyKey = getOrCreateAttempt(session, "waiter", { type: "WAITER" });
       await sendWaiterRequest({
         sessionId: session.sessionId,
@@ -39,6 +43,15 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         detail: "Yêu cầu hỗ trợ của bạn đã được chuyển đến nhân viên phục vụ bàn. Chúng tôi sẽ có mặt ngay.",
       });
     } catch (err) {
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setResultModal({
+          status: "failure",
+          title: guestSessionStatusCopy(guestSessionClosedReason(session)),
+          detail: "Vui lòng liên hệ trực tiếp với nhân viên. Nếu đã gửi yêu cầu trước đó, hãy nhờ nhân viên kiểm tra.",
+        });
+        return;
+      }
       // 13-waiter-failure.png
       setResultModal({
         status: "failure",
@@ -51,12 +64,12 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
   }
 
   async function handleRequestBill() {
-    if (loadingType) return;
+    if (loadingType || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi yêu cầu thanh toán.",
+        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng yêu cầu thanh toán trực tiếp với nhân viên.",
       });
       return;
     }
@@ -64,6 +77,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
     setLoadingType("bill");
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
+      if (typeof csrf?.headerName !== "string" || !csrf.headerName || typeof csrf.token !== "string" || !csrf.token) {
+        throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
+      }
       const idempotencyKey = getOrCreateAttempt(session, "bill", { type: "BILL" });
       await sendBillRequest({
         sessionId: session.sessionId,
@@ -80,6 +97,15 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         detail: "Nhân viên thu ngân đang chuẩn bị hóa đơn và sẽ mang tới bàn của bạn trong ít phút.",
       });
     } catch (err) {
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setResultModal({
+          status: "failure",
+          title: guestSessionStatusCopy(guestSessionClosedReason(session)),
+          detail: "Vui lòng liên hệ trực tiếp với nhân viên. Nếu đã gửi yêu cầu trước đó, hãy nhờ nhân viên kiểm tra.",
+        });
+        return;
+      }
       // 15-bill-request-failure.png
       setResultModal({
         status: "failure",
@@ -115,7 +141,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           type="button"
           className="c-btn-primary"
           onClick={handleCallWaiter}
-          disabled={loadingType === "waiter"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "waiter"}
         >
           {loadingType === "waiter" ? "ĐANG GỬI YÊU CẦU..." : "GỌI PHỤC VỤ NGAY"}
         </button>
@@ -141,7 +167,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           className="c-btn-primary"
           style={{ background: "#f1bf77" }}
           onClick={handleRequestBill}
-          disabled={loadingType === "bill"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "bill"}
         >
           {loadingType === "bill" ? "ĐANG GỬI YÊU CẦU..." : "YÊU CẦU HÓA ĐƠN"}
         </button>

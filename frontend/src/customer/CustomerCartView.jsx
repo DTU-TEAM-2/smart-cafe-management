@@ -8,6 +8,7 @@ export default function CustomerCartView({ onNavigateMenu }) {
     cartTotal,
     isSubmittingOrder,
     hasPendingOrder,
+    sessionClosedReason,
     submitOrder,
   } = useCustomer();
 
@@ -128,12 +129,15 @@ export default function CustomerCartView({ onNavigateMenu }) {
       {(!isEmpty || hasPendingOrder) && (
         <div style={{ marginTop: "16px" }}>
           {hasPendingOrder && <p className="c-subtitle" id="pending-order-note">
-            Đơn trước chưa có kết quả. Gửi lại sẽ dùng đúng các món của lần gửi trước.
+            {sessionClosedReason
+              ? "Đơn trước chưa có kết quả. Hãy nhờ nhân viên kiểm tra trước khi đặt lại."
+              : "Đơn trước chưa có kết quả. Gửi lại sẽ dùng đúng các món của lần gửi trước."}
           </p>}
           <button type="button" className="c-btn-primary" onClick={submitOrder}
-            disabled={isSubmittingOrder} aria-describedby={hasPendingOrder ? "pending-order-note" : undefined}>
+            disabled={isSubmittingOrder || Boolean(sessionClosedReason)} aria-describedby={hasPendingOrder ? "pending-order-note" : undefined}>
             {isSubmittingOrder ? "ĐANG GỬI ĐƠN ĐẶT MÓN..."
-              : hasPendingOrder ? "GỬI LẠI ĐƠN CHỜ" : `GỬI ĐƠN ĐẶT MÓN • ${formatVnd(cartTotal)}`}
+              : sessionClosedReason ? "PHIÊN KHÔNG CÒN HIỆU LỰC"
+                : hasPendingOrder ? "GỬI LẠI ĐƠN CHỜ" : `GỬI ĐƠN ĐẶT MÓN • ${formatVnd(cartTotal)}`}
           </button>
         </div>
       )}

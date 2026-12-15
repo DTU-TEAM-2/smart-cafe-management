@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./tables.css";
 import { tableRequest, tableWriteBody } from "./tableApi.js";
+import TableGuestSession from "./TableGuestSession.jsx";
 
 const normalize = value => value.trim().toLocaleLowerCase("vi");
 const PAGE_SIZE = 10;
@@ -263,6 +264,10 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
           onDirtyChange={markDraft} onCancel={() => leaveDraft(() => {
           resetSelection(); clearFeedback(); addButton.current?.focus();
         })} live={live} /> : <p className="table-empty-info">Chọn một bàn trong danh sách để sửa State, hoặc chọn Thêm bàn.</p>}
+        {live && selected && !adding && <TableGuestSession key={selected.key} authorization={authorization} table={selected}
+          onAccessDenied={status => accessFailure({ status })}
+          onOpened={() => setTables(current => current.map(table => table.id === selected.id && table.empty ? { ...table, empty: false } : table))}
+          canOpen={() => !dirty.current && !operation.current} />}
       </section>
     </div>
     </fieldset>
@@ -282,7 +287,8 @@ function TableEditor({ table, onSave, onCancel, live, onDirtyChange }) {
   const [errors, setErrors] = useState({});
   const form = useRef(null);
 
-  useEffect(() => { form.current?.querySelector(table ? "input[name=state]" : "input[name=displayId]")?.focus(); }, [table]);
+  const isEditing = Boolean(table);
+  useEffect(() => { form.current?.querySelector(isEditing ? "input[name=state]" : "input[name=displayId]")?.focus(); }, [isEditing]);
 
   function changeDraft(nextId, nextState) {
     setDisplayId(nextId); setState(nextState);

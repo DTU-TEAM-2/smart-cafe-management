@@ -69,7 +69,7 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await expect(page).toHaveURL(/#customer$/);
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();
-  await expect(page.getByText("Quét mã QR tại bàn", { exact: false })).toBeVisible();
+  await expect(page.getByText("Chưa có phiên phục vụ tại bàn", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Về trang chủ" }).click();
   await page.getByRole("link", { name: "Khám phá thực đơn" }).click();
@@ -80,7 +80,7 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await expect(page).toHaveURL(/#customer$/);
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();
-  await expect(page.getByText("Quét mã QR tại bàn", { exact: false })).toBeVisible();
+  await expect(page.getByText("Chưa có phiên phục vụ tại bàn", { exact: false })).toBeVisible();
 });
 
 for (const role of [null, "CUSTOMER", "STAFF", "ADMIN"]) test(`header actions stay inside the viewport for ${role ?? "guests"} across breakpoints`, async ({ page }, info) => {

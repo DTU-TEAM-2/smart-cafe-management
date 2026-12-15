@@ -57,3 +57,11 @@
   .table-preview td, .table-preview th { padding: 10px 4px; }
   .table-remove-dialog { padding: 22px; }
 }
+
+.table-guest-session { margin-top: 20px; padding-top: 16px; border-top: 1px solid #66523b; min-width: 0; overflow-wrap: anywhere; }
+.table-guest-session h3 { margin: 0 0 8px; }
+.table-guest-session p { margin: 8px 0 12px; }
+.table-guest-invite { display: grid; gap: 10px; margin-top: 12px; min-width: 0; }
+.table-guest-qr { display: block; width: min(100%, 260px); height: auto; background: #fff; border-radius: 8px; }
+.table-guest-invite a { display: inline-flex; min-height: 44px; align-items: center; padding: 8px 12px; color: var(--gold); }
+.table-guest-session .table-guest-local-note { border-inline-start: 2px solid currentColor; padding-inline-start: .75rem; }

@@ -613,3 +613,15 @@ test("analyzeStaffConflict & mergeStaffConflict merge untouched server fields cl
   assert.equal(resolved.avatarFile, null);
   assert.equal(resolved.avatarMediaId, "602");
 });
+
+test("staff list accepts a legacy account without a phone, but not a non-text phone", async () => {
+  const account = { id: "1", username: "manager01", fullName: "Manager", email: "manager@example.test", phone: null,
+    role: "ADMIN", status: "ACTIVE", salary: null };
+  globalThis.fetch = async () => Response.json({
+    content: [account], page: 0, size: 10, totalElements: 1, totalPages: 1,
+  });
+  const page = await listStaff({}, "Bearer test");
+  assert.equal(page.content[0].phone, null);
+  account.phone = 123;
+  await assert.rejects(listStaff({}, "Bearer test"));
+});

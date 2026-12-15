@@ -165,6 +165,14 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(modal).toBeVisible();
     await expect(modal.getByRole("heading", { name: "Caramel Latte" })).toBeVisible();
 
+    const itemDialog = page.getByRole("dialog", { name: "Caramel Latte" });
+    await expect(itemDialog.getByRole("button", { name: "Đóng cửa sổ" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(itemDialog.getByRole("button", { name: /THÊM VÀO GIỎ/ })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(itemDialog).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Xem chi tiết Caramel Latte/ })).toBeFocused();
+    await page.getByText("Caramel Latte").click();
     // Increase quantity to 2
     await modal.getByRole("button", { name: "Tăng số lượng" }).click();
     await expect(modal.locator(".c-stepper-value")).toHaveText("2");
@@ -175,6 +183,26 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     // Verify cart dock badge is updated to 2
     const cartBadge = page.locator(".c-dock-badge");
     await expect(cartBadge).toHaveText("2");
+  });
+
+  test("closing and reopening item detail does not inherit the old dismissal timer", async ({ page }) => {
+    await page.goto("/#customer");
+    const trigger = page.getByRole("button", { name: "Xem chi tiết Caramel Latte" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Caramel Latte" });
+    await expect(dialog).toBeVisible();
+    // Dispatch in one browser turn so the old 600 ms callback is definitely still pending.
+    await dialog.getByRole("button", { name: /THÊM VÀO GIỎ/ }).evaluate(button => {
+      const sheet = button.closest("dialog");
+      button.click();
+      sheet.querySelector("button[aria-label]").click();
+    });
+    await expect(dialog).toHaveCount(0);
+    await trigger.press("Enter");
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 700)));
+    await expect(dialog).toBeVisible();
+    await expect(page.locator(".c-dock-badge")).toHaveText("1");
   });
 
   test("3. Submits order from cart and verifies success modal", async ({ page }) => {
@@ -319,6 +347,24 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     // Verify timer badge is visible
     await expect(page.locator(".c-timer-badge")).toContainText("Sửa/hủy:");
 
+    // Both destructive/edit sheets must isolate keyboard focus and restore it on dismiss.
+    const editActions = page.getByTitle("Sửa số lượng", { exact: true }).or(page.getByTitle("Hủy món", { exact: true }));
+    await expect(editActions).toHaveCount(2);
+    for (const trigger of await editActions.all()) {
+      await trigger.click();
+      const sheet = page.getByRole("dialog");
+      const dismiss = sheet.getByRole("button").filter({ hasText: /^(H.Y B.|GI. L.I)$/i });
+      await expect(dismiss).toBeFocused();
+      for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
+
+        expect(await sheet.evaluate(element => element.contains(document.activeElement))).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
+    expect(expectedVersions).toEqual([]);
     // Three consecutive edits must use versions 0, 1 and 2 from server responses.
     for (let update = 0; update < 3; update += 1) {
       await page.getByTitle("Sửa số lượng").click();

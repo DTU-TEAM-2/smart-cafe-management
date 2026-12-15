@@ -8,10 +8,16 @@ import {
   finishOrderAttempt,
   getOrCreateOrderAttempt,
   readOrderAttempt,
+  guestSessionClosedReason,
+  markCustomerSessionEnded,
 } from "./customerSession.js";
 import { createOrder, fetchCsrfToken, fetchMenuItem } from "./customerApi.js";
 
 const CustomerContext = createContext(null);
+
+export function guestSessionStatusCopy(reason) {
+  return reason === "expired" ? "Phiên phục vụ đã hết hạn" : "Phiên phục vụ đã kết thúc";
+}
 
 export function formatVnd(amount) {
   if (amount == null || amount === "") return "0 đ";
@@ -28,6 +34,37 @@ export function CustomerProvider({ children }) {
   // The QR/session module must save the server-issued credential with
   // saveCustomerSession(). Credentials are deliberately never read from URLs.
   const [session] = useState(readCustomerSession);
+  const [sessionClosedReason, setSessionClosedReason] = useState(() => guestSessionClosedReason(session));
+  const closedReasonRef = useRef(sessionClosedReason);
+
+  const endGuestSession = useCallback(() => {
+    if (!session) return;
+    closedReasonRef.current ??= "ended";
+    setSessionClosedReason(closedReasonRef.current);
+    try { markCustomerSessionEnded(session); } catch { /* Preserve the in-memory ended state. */ }
+  }, [session]);
+
+  useEffect(() => {
+    if (!session?.expiresAt || sessionClosedReason) return;
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      if (guestSessionClosedReason(session) === "expired") {
+        closedReasonRef.current ??= "expired";
+        setSessionClosedReason(closedReasonRef.current);
+      } else {
+        timer = setTimeout(check, Math.min(2147483647, Math.max(1, Date.parse(session.expiresAt) - Date.now())));
+      }
+    }
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [session, sessionClosedReason]);
 
   // Cart lines keep their identity across reload and while an order is pending.
   const [cart, setCart] = useState(() => {
@@ -164,11 +201,18 @@ export function CustomerProvider({ children }) {
     const signal = orderLifecycle.current?.signal;
     if (!signal || signal.aborted || submittingOrderRef.current) return;
 
+    const closed = closedReasonRef.current ?? guestSessionClosedReason(session);
+    if (closed) {
+      closedReasonRef.current = closed;
+      setSessionClosedReason(closed);
+      return;
+    }
     if (!session || !session.sessionId || !session.token) {
       setOrderModalResult({
         status: "failure",
+        action: "requiresSession",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên đặt món trước khi gửi đơn.",
+        detail: "Bàn chưa có phiên phục vụ trên thiết bị này. Giỏ hàng vẫn còn; vui lòng liên hệ trực tiếp với nhân viên để được hỗ trợ đặt món.",
       });
       return;
     }
@@ -211,6 +255,12 @@ export function CustomerProvider({ children }) {
 
       const csrf = await fetchCsrfToken();
       if (signal.aborted) return;
+      const closedAfterCsrf = closedReasonRef.current ?? guestSessionClosedReason(session);
+      if (closedAfterCsrf) {
+        closedReasonRef.current = closedAfterCsrf;
+        setSessionClosedReason(closedAfterCsrf);
+        return;
+      }
       if (typeof csrf?.headerName !== "string" || !csrf.headerName
           || typeof csrf.token !== "string" || !csrf.token) {
         throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
@@ -258,6 +308,18 @@ export function CustomerProvider({ children }) {
       });
     } catch (err) {
       if (signal.aborted) return;
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setOrderModalResult({
+          status: "failure",
+          action: "requiresSession",
+          title: guestSessionStatusCopy(sessionClosedReason ?? guestSessionClosedReason(session)),
+          detail: attempt && replay
+            ? "Vui lòng xin mã mới. Đơn trước có thể đã được ghi nhận; hãy nhờ nhân viên kiểm tra trước khi đặt lại."
+            : "Giỏ hàng vẫn còn trên thiết bị. Vui lòng liên hệ nhân viên để đặt món hoặc xin mã mới.",
+        });
+        return;
+      }
       if (err.name === "TimeoutError") {
         setOrderModalResult({
           status: "failure",
@@ -287,11 +349,13 @@ export function CustomerProvider({ children }) {
       submittingOrderRef.current = false;
       if (!signal.aborted) setIsSubmittingOrder(false);
     }
-  }, [cart, session, subtractFromCart, updateCartItemPrice]);
+  }, [cart, session, sessionClosedReason, endGuestSession, subtractFromCart, updateCartItemPrice]);
 
   const value = useMemo(
     () => ({
       session,
+      sessionClosedReason,
+      endGuestSession,
       cart,
       addToCart,
       updateCartQuantity,
@@ -314,6 +378,8 @@ export function CustomerProvider({ children }) {
     }),
     [
       session,
+      sessionClosedReason,
+      endGuestSession,
       cart,
       addToCart,
       updateCartQuantity,
