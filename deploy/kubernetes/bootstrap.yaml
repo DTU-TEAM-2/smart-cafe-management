@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: flyway-bootstrap
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: flyway
+          image: smartcafe-kind-backend:local
+          imagePullPolicy: Never
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              export TEST_DB_URL="$DB_URL" TEST_DB_USERNAME="$DB_USERNAME" TEST_DB_PASSWORD="$DB_PASSWORD"
+              exec java -Dloader.main=vn.codegym.smartcafe.database.DatabaseRehearsal -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher provision
+          env:
+            - name: DB_URL
+              value: "jdbc:mysql://mysql:3306/smart_cafe_kind_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+            - name: DB_USERNAME
+              value: cafe_app
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: smart-cafe-local, key: db-password }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }

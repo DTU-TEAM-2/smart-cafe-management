@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector: { app: smart-cafe-backend }
+  ports:
+    - { name: http, port: 8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector: { app: smart-cafe-frontend }
+  ports:
+    - { name: http, port: 8080 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 150
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: smart-cafe-backend }
+  template:
+    metadata:
+      labels: { app: smart-cafe-backend }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: backend
+          image: smartcafe-kind-backend:local
+          imagePullPolicy: Never
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: DB_URL
+              value: "jdbc:mysql://mysql:3306/smart_cafe_kind_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
+            - name: DB_USERNAME
+              value: cafe_app
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: smart-cafe-local, key: db-password }
+            - name: SPRING_PROFILES_ACTIVE
+              value: prod,verified-db
+            - name: AUTH_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef: { name: smart-cafe-local, key: auth-secret }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 150m, memory: 256Mi }
+            limits: { memory: 576Mi }
+          startupProbe:
+            httpGet: { path: /actuator/health, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: { path: /actuator/health, port: http }
+            periodSeconds: 4
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 30
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: smart-cafe-frontend }
+  template:
+    metadata:
+      labels: { app: smart-cafe-frontend }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: frontend
+          image: smartcafe-kind-frontend:local
+          imagePullPolicy: Never
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 3
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 25m, memory: 24Mi }
+            limits: { memory: 96Mi }
+          volumeMounts:
+            - { name: nginx, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf, readOnly: true }
+      volumes:
+        - name: nginx
+          configMap: { name: smart-cafe-nginx }
