@@ -42,8 +42,9 @@ Use an unused port (`-Port`, default 28290); the script opens it only on loopbac
 The script verifies that the kubeconfig points to this dedicated Docker node before writing anything.
 If Kubernetes waits on MySQL, check the default StorageClass and Docker memory. If bootstrap fails,
 inspect its Job logs and fix the problem; do not bypass validation or rerun it on a populated database.
-To test a different migration set, provision a fresh isolated cluster; this runbook does not
-automate migrations or undo them.
+The runner fingerprints the Flyway files embedded in the backend image and blocks a different
+migration set before it applies any cluster workloads. Start a fresh demo cluster to try new
+migrations. This runbook does not upgrade or roll back a database schema.
 
 ## Open and inspect the local demo
 

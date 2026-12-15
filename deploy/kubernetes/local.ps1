@@ -33,11 +33,65 @@ function Local-Tag([string] $source, [string] $name) {
     if ($LASTEXITCODE -ne 0) { throw "Could not tag $source" }
     return $tag
 }
+function Get-MigrationFingerprint([string] $Image) {
+    if ($Image -notmatch '^smartcafe-kind-backend:[0-9a-f]{24}$') { throw 'No verified local bootstrap image.' }
+    $jar = Join-Path ([IO.Path]::GetTempPath()) ('smart-cafe-' + [Guid]::NewGuid().ToString('N') + '.jar')
+    $cid = docker create --entrypoint /bin/false $Image
+    if ($LASTEXITCODE -ne 0 -or $cid -notmatch '^[0-9a-f]{64}$') { throw 'Could not inspect the backend image.' }
+    try {
+        docker cp "$($cid):/app/app.jar" $jar
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the backend migration source.' }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($jar)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $names = [string[]]@($zip.Entries | Where-Object {
+                $_.FullName -match '^BOOT-INF/classes/(db/(migration|smart-cafe|contracts)/.+|application-verified-db\.properties)$' -and
+                -not $_.FullName.EndsWith('/')
+            } | ForEach-Object FullName)
+            [Array]::Sort($names,[StringComparer]::Ordinal)
+            if ($names.Count -lt 2 -or $names -notcontains 'BOOT-INF/classes/application-verified-db.properties') {
+                throw 'Backend is missing verified Flyway sources.'
+            }
+            $lines = foreach ($name in $names) {
+                $stream = $zip.GetEntry($name).Open()
+                try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+                finally { $stream.Dispose() }
+                "$hash $name"
+            }
+            $payload = [Text.Encoding]::UTF8.GetBytes(($lines -join [char]10))
+            return ([BitConverter]::ToString($sha.ComputeHash($payload))).Replace('-','').ToLowerInvariant()
+        } finally {
+            $sha.Dispose()
+            $zip.Dispose()
+        }
+    } finally {
+        docker rm $cid | Out-Null
+        if (Test-Path -LiteralPath $jar) { Remove-Item -LiteralPath $jar }
+    }
+}
 function New-RandomSecret {
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     return ([BitConverter]::ToString($bytes)).Replace('-','').ToLowerInvariant()
+}
+function Wait-FrontendRestored([string] $ExpectedImage) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $deploy = K get deployment frontend -o json | ConvertFrom-Json
+        $progress = ($deploy.status.conditions | Where-Object type -eq 'Progressing').reason
+        if ($deploy.spec.template.spec.containers[0].image -eq $ExpectedImage -and
+            $deploy.status.observedGeneration -ge $deploy.metadata.generation -and
+            $deploy.status.updatedReplicas -eq $deploy.spec.replicas -and
+            $deploy.status.availableReplicas -eq $deploy.spec.replicas -and
+            $progress -ne 'ProgressDeadlineExceeded') {
+            Write-Host 'Frontend rollback is ready.'
+            return
+        }
+        Start-Sleep -Seconds 2
+    } while ($watch.Elapsed.TotalSeconds -lt 60)
+    throw 'Frontend rollback did not become ready within 60 seconds.'
 }
 function Test-SmartCafe {
     $pf = Start-Process -FilePath $Kubectl -ArgumentList @('--context',$context,'--namespace',$ns,'port-forward','--address','127.0.0.1','service/frontend',"$($Port):8080") -WindowStyle Hidden -PassThru
@@ -88,9 +142,47 @@ try {
 
     $front = Local-Tag $FrontendImage 'frontend'
     $back = Local-Tag $BackendImage 'backend'
-    & $Kind load docker-image $front $back --name $ns
-    if ($LASTEXITCODE -ne 0) { throw 'Application image load failed.' }
-    if (-not (K get namespace $ns --ignore-not-found -o name)) { K create namespace $ns }
+    $fingerprint = Get-MigrationFingerprint $back
+    $namespaceExists = K get namespace $ns --ignore-not-found -o name
+    $job = $null
+    if ($namespaceExists) {
+        $jobJson = K get job flyway-bootstrap --ignore-not-found -o json
+        if ($jobJson) { $job = $jobJson | ConvertFrom-Json }
+        if (-not $job -and (K get pvc data-mysql-0 --ignore-not-found -o name)) {
+            throw 'Existing MySQL data without a bootstrap record. Refusing to reprovision.'
+        }
+        if ($job) {
+            $stored = $job.metadata.annotations.'smart-cafe.local/migrations-sha256'
+            if (-not $stored) {
+                $stored = Get-MigrationFingerprint $job.spec.template.spec.containers[0].image
+            }
+            if ($stored -ne $fingerprint) {
+                throw 'MIGRATIONS_CHANGED: use a fresh, isolated demo cluster; existing MySQL has not been modified.'
+            }
+        }
+    }
+    $readyImages = @{}
+    if ($namespaceExists) {
+        $running = (K get deployment -o json | ConvertFrom-Json).items
+        foreach ($d in $running) {
+            if ($d.status.observedGeneration -ge $d.metadata.generation -and
+                $d.status.updatedReplicas -eq $d.spec.replicas -and
+                $d.status.availableReplicas -eq $d.spec.replicas -and
+                $d.spec.replicas -gt 0) {
+                $readyImages[$d.metadata.name] = $d.spec.template.spec.containers[0].image
+            }
+        }
+    }
+    $imagesToLoad = @()
+    if ($readyImages['frontend'] -ne $front) { $imagesToLoad += $front }
+    if ($readyImages['backend'] -ne $back) { $imagesToLoad += $back }
+    if ($imagesToLoad.Count -gt 0) {
+        & $Kind load docker-image @imagesToLoad --name $ns
+        if ($LASTEXITCODE -ne 0) { throw 'Application image load failed.' }
+    } else {
+        Write-Host 'Reusing matching images from ready local deployments.'
+    }
+    if (-not $namespaceExists) { K create namespace $ns }
     if (-not (K get secret smart-cafe-local --ignore-not-found -o name)) {
         if ((K get pvc data-mysql-0 --ignore-not-found -o name) -or (K get job flyway-bootstrap --ignore-not-found -o name)) {
             throw 'Database exists but its Secret is missing. Do not replace its credentials.'
@@ -102,8 +194,8 @@ try {
     }
     K apply -f (Join-Path $PSScriptRoot 'mysql.yaml')
     K rollout status statefulset/mysql --timeout=180s
-    if (-not (K get job flyway-bootstrap --ignore-not-found -o name)) {
-        (Get-Content (Join-Path $PSScriptRoot 'bootstrap.yaml') -Raw).Replace('smartcafe-kind-backend:local',$back) | K create -f -
+    if (-not $job) {
+        (Get-Content (Join-Path $PSScriptRoot 'bootstrap.yaml') -Raw).Replace('smartcafe-kind-backend:local',$back).Replace('MIGRATION_FINGERPRINT',$fingerprint) | K create -f -
     }
     try {
         K wait --for=condition=complete job/flyway-bootstrap --timeout=190s
@@ -137,7 +229,7 @@ try {
             Test-SmartCafe
         } finally {
             K rollout undo deployment/frontend
-            K rollout status deployment/frontend --timeout=60s
+            Wait-FrontendRestored $old
         }
         if ((K get deployment frontend -o 'jsonpath={.spec.template.spec.containers[0].image}') -ne $old) { throw 'Prior image was not restored' }
         if ((K get pvc data-mysql-0 -o 'jsonpath={.metadata.uid}') -ne $pvc -or (K get pod mysql-0 -o 'jsonpath={.metadata.uid}') -ne $mysqlPod) { throw 'MySQL changed during rollback' }

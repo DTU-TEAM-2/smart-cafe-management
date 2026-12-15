@@ -2,6 +2,8 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: flyway-bootstrap
+  annotations:
+    smart-cafe.local/migrations-sha256: 'MIGRATION_FINGERPRINT'
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 180
