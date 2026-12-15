@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCustomer, formatVnd } from "./CustomerContext.jsx";
+
+import CustomerDialog from "./CustomerDialog.jsx";
 
 export default function ItemDetailModal({ item, onClose }) {
   const { addToCart, isSubmittingOrder } = useCustomer();
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+
+  const dismissTimer = useRef(null);
+  useEffect(() => () => clearTimeout(dismissTimer.current), []);
 
   if (!item) return null;
 
@@ -14,17 +19,17 @@ export default function ItemDetailModal({ item, onClose }) {
   const isAvailable = item.available !== false;
 
   function handleAdd() {
-    if (!isAvailable || isSubmittingOrder) return;
+    if (added || !isAvailable || isSubmittingOrder) return;
     addToCart(item, quantity);
     setAdded(true);
-    setTimeout(() => {
+    dismissTimer.current = setTimeout(() => {
       onClose();
     }, 600);
   }
 
   return (
-    <div className="c-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-item-title" onClick={onClose}>
-      <div className="c-modal-dialog" onClick={(e) => e.stopPropagation()}>
+    <CustomerDialog onDismiss={onClose} dismissOnBackdrop>
+      {({ id, dismissRef }) => <>
         {item.imageUrl ? (
           <img src={item.imageUrl} alt={item.name} className="c-modal-image" />
         ) : (
@@ -43,12 +48,12 @@ export default function ItemDetailModal({ item, onClose }) {
             <span className="c-category-pill" style={{ padding: "4px 10px", fontSize: "11px", marginBottom: "8px", display: "inline-block" }}>
               {item.categoryName || "Thực đơn"}
             </span>
-            <h2 id="modal-item-title" className="c-title" style={{ fontSize: "18px", margin: "4px 0" }}>
+            <h2 id={id + "-title"} className="c-title" style={{ fontSize: "18px", margin: "4px 0" }}>
               {item.name}
             </h2>
-            <span style={{ fontSize: "12px", color: "#8c7e70" }}>Mã món: {item.code || item.id}</span>
+            <span id={id + "-detail"} style={{ fontSize: "12px", color: "#8c7e70" }}>Mã món: {item.code || item.id}</span>
           </div>
-          <button className="c-btn-icon" onClick={onClose} aria-label="Đóng cửa sổ">
+          <button type="button" className="c-btn-icon" ref={dismissRef} onClick={onClose} aria-label="Đóng cửa sổ">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -95,7 +100,7 @@ export default function ItemDetailModal({ item, onClose }) {
             {!isAvailable ? "MÓN TẠM HẾT" : added ? "✓ ĐÃ THÊM VÀO GIỎ" : `THÊM VÀO GIỎ • ${formatVnd(totalPrice)}`}
           </button>
         </div>
-      </div>
-    </div>
+      </>}
+    </CustomerDialog>
   );
 }

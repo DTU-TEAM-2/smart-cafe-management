@@ -1,11 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useCustomer, formatVnd } from "./CustomerContext.jsx";
 import { updateOrderItem, cancelOrderItem, fetchCsrfToken, fetchOrder } from "./customerApi.js";
 import { guestSessionClosedReason, readCustomerSession } from "./customerSession.js";
 import OrderResultModal from "./OrderResultModal.jsx";
+import CustomerDialog from "./CustomerDialog.jsx";
 
 export default function ActiveOrdersView({ onNavigateMenu }) {
   const { orders, session, sessionClosedReason, endGuestSession, replacePlacedBatch } = useCustomer();
+  const ordersHeadingRef = useRef(null);
   const [now, setNow] = useState(Date.now());
   const [editingItem, setEditingItem] = useState(null); // { batchId, item, newQuantity }
   const [cancellingItem, setCancellingItem] = useState(null); // { batchId, item }
@@ -110,6 +112,18 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
     return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   }
 
+  function dismissEditingSheet() {
+    if (submittingAction) return;
+    setEditingItem(null);
+    setActionError(null);
+  }
+
+  function dismissCancellingSheet() {
+    if (submittingAction) return;
+    setCancellingItem(null);
+    setActionError(null);
+  }
+
   async function handleConfirmEdit() {
     if (!editingItem || submittingAction || sessionClosedReason || guestSessionClosedReason(session)) return;
     setSubmittingAction(true);
@@ -163,7 +177,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
 
   return (
     <div className="c-content">
-      <h1 className="c-title">Đơn hàng của bạn</h1>
+      <h1 className="c-title" ref={ordersHeadingRef} tabIndex={-1}>Đơn hàng của bạn</h1>
       <p className="c-subtitle">
         {hasOrders
           ? sessionClosedReason ? "Bản lưu trên thiết bị. Hãy nhờ nhân viên kiểm tra tình trạng đơn."
@@ -312,10 +326,11 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
 
       {/* Edit Quantity Modal */}
       {editingItem && !sessionClosedReason && (
-        <div className="c-modal-overlay" role="dialog" aria-modal="true">
-          <div className="c-modal-dialog" style={{ borderRadius: "16px" }}>
-            <h2 className="c-title" style={{ fontSize: "18px" }}>Chỉnh sửa số lượng</h2>
-            <p className="c-subtitle">
+        <CustomerDialog radius={16} busy={submittingAction} fallbackFocusRef={ordersHeadingRef}
+          onDismiss={dismissEditingSheet}>
+          {({ id, dismissRef }) => <>
+            <h2 id={id + "-title"} className="c-title" style={{ fontSize: "18px" }}>Chỉnh sửa số lượng</h2>
+            <p id={id + "-detail"} className="c-subtitle">
               Món: <strong>{editingItem.item.name}</strong>
             </p>
 
@@ -351,7 +366,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
             </div>
 
             {actionError && (
-              <div style={{ color: "#ff8b8b", fontSize: "12px", marginBottom: "12px" }}>
+              <div role="alert" style={{ color: "#ff8b8b", fontSize: "12px", marginBottom: "12px" }}>
                 {actionError}
               </div>
             )}
@@ -361,10 +376,9 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                 type="button"
                 className="c-btn-icon"
                 style={{ flex: 1, height: "44px", border: "1px solid #3d3128" }}
-                onClick={() => {
-                  setEditingItem(null);
-                  setActionError(null);
-                }}
+                ref={dismissRef}
+                disabled={submittingAction}
+                onClick={dismissEditingSheet}
               >
                 HỦY BỎ
               </button>
@@ -378,21 +392,22 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                 {submittingAction ? "ĐANG LƯU..." : "CẬP NHẬT"}
               </button>
             </div>
-          </div>
-        </div>
+          </>}
+        </CustomerDialog>
       )}
 
       {/* Cancel Item Modal */}
       {cancellingItem && !sessionClosedReason && (
-        <div className="c-modal-overlay" role="dialog" aria-modal="true">
-          <div className="c-modal-dialog" style={{ borderRadius: "16px" }}>
-            <h2 className="c-title" style={{ fontSize: "18px", color: "#ff6b6b" }}>Xác nhận hủy món</h2>
-            <p className="c-subtitle">
+        <CustomerDialog radius={16} busy={submittingAction} fallbackFocusRef={ordersHeadingRef}
+          onDismiss={dismissCancellingSheet}>
+          {({ id, dismissRef }) => <>
+            <h2 id={id + "-title"} className="c-title" style={{ fontSize: "18px", color: "#ff6b6b" }}>Xác nhận hủy món</h2>
+            <p id={id + "-detail"} className="c-subtitle">
               Bạn có chắc chắn muốn hủy <strong>{cancellingItem.item.name}</strong> (SL: {cancellingItem.item.quantity}) khỏi đơn đặt không?
             </p>
 
             {actionError && (
-              <div style={{ color: "#ff8b8b", fontSize: "12px", marginBottom: "12px" }}>
+              <div role="alert" style={{ color: "#ff8b8b", fontSize: "12px", marginBottom: "12px" }}>
                 {actionError}
               </div>
             )}
@@ -402,10 +417,9 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                 type="button"
                 className="c-btn-icon"
                 style={{ flex: 1, height: "44px", border: "1px solid #3d3128" }}
-                onClick={() => {
-                  setCancellingItem(null);
-                  setActionError(null);
-                }}
+                ref={dismissRef}
+                disabled={submittingAction}
+                onClick={dismissCancellingSheet}
               >
                 GIỮ LẠI
               </button>
@@ -419,8 +433,8 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                 {submittingAction ? "ĐANG HỦY..." : "XÁC NHẬN HỦY"}
               </button>
             </div>
-          </div>
-        </div>
+          </>}
+        </CustomerDialog>
       )}
 
       {/* Action General Error Modal */}

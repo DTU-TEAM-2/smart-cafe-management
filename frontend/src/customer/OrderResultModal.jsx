@@ -1,42 +1,12 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import CustomerDialog from "./CustomerDialog.jsx";
 
 export default function OrderResultModal({
   status = "success", title, detail, onClose, onPrimaryAction, onSecondaryAction, primaryText, secondaryText,
 }) {
   const isSuccess = status === "success";
-  const dialogId = useId();
-  const dialogRef = useRef(null);
-  const closeRef = useRef(null);
-
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    const trigger = document.activeElement;
-    dialog.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
-    };
-  }, []);
-
-  function keepTabInDialog(event) {
-    if (event.key !== "Tab") return;
-    const buttons = dialogRef.current.querySelectorAll("button:not(:disabled)");
-    const first = buttons[0];
-    const last = buttons[buttons.length - 1];
-    const active = document.activeElement;
-    if ((event.shiftKey && active === first) || (!event.shiftKey && active === last)) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
-  }
-
   return (
-    <dialog className="c-result-dialog" ref={dialogRef} aria-labelledby={dialogId + "-title"}
-      aria-describedby={dialogId + "-detail"} onCancel={event => { event.preventDefault(); onClose?.(); }}
-      onKeyDown={keepTabInDialog}>
-      <div className="c-modal-overlay" onClick={onClose}>
-        <div className="c-modal-dialog" style={{ borderRadius: "20px" }} onClick={(e) => e.stopPropagation()}>
+    <CustomerDialog onDismiss={onClose} dismissOnBackdrop>
+      {({ id, dismissRef }) => (
           <div className="c-result-box">
             <div className={`c-result-icon ${isSuccess ? "success" : "failure"}`}>
               {isSuccess ? (
@@ -52,8 +22,8 @@ export default function OrderResultModal({
               )}
             </div>
 
-            <h3 id={dialogId + "-title"} className="c-result-title">{title}</h3>
-            <p id={dialogId + "-detail"} className="c-result-detail">{detail}</p>
+            <h3 id={id + "-title"} className="c-result-title">{title}</h3>
+            <p id={id + "-detail"} className="c-result-detail">{detail}</p>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%" }}>
               {onPrimaryAction && (
@@ -70,7 +40,7 @@ export default function OrderResultModal({
               )}
               <button
                 type="button"
-                ref={closeRef}
+                ref={dismissRef}
                 className="c-btn-icon"
                 style={{ width: "100%", height: "44px", color: "#b9aa98", fontSize: "13px" }}
                 onClick={onSecondaryAction ?? onClose}
@@ -79,8 +49,7 @@ export default function OrderResultModal({
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </dialog>
+      )}
+    </CustomerDialog>
   );
 }

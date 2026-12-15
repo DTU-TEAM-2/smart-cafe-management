@@ -29,3 +29,13 @@
 - [Focus bàn phím ở 200% trên hộp thoại](07-customer-dialog-focus-200.png)
 - [Tên và mã bàn trước khi tham gia](08-verified-table-200.png)
 - [Thông báo phiên đã đóng và giỏ được giữ lại](09-ended-guest-cart-200.png)
+
+
+## Vòng mô phỏng bàn phím và gián đoạn
+
+- Khách dùng Tab, Shift+Tab và Escape ở chi tiết món, sửa số lượng và hủy món. Focus không thoát ra nền; đóng hộp trả focus về nút mở nếu nút vẫn còn. Khi đã hủy món và nút không còn, màn hình đơn nhận focus thay thế.
+- Đóng rồi mở lại chi tiết ngay sau khi thêm món: bộ đếm của hộp cũ không đóng nhầm hộp mới.
+- Chrome 200% với MySQL QA: mất phản hồi sau khi mở phiên khách và sau khi đã ghi đơn; thử lại dùng cùng phiên khách và cùng đơn. Số lượng mới được lưu từ chính giao diện sửa món.
+- [Sửa số lượng bằng bàn phím ở 200%](10-edit-order-keyboard-200.png)
+- [Xác nhận hủy món bằng bàn phím ở 200%](11-cancel-order-keyboard-200.png)
+- Luồng thử bổ sung đi đủ ba vai trò đến thu tiền thử, đóng bàn và đối soát báo cáo; 84 lượt kiểm tra điều khiển, không thấy nút tràn hoặc bị che.
