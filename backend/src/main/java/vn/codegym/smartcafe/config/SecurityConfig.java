@@ -91,6 +91,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/home/highlights").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customer/tables/qr/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/customer/tables/qr/*/join").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/customer/menu/**").permitAll()
                         .requestMatchers(guestCsrf, feedbackPost).permitAll()
                         // The controller/service verifies an existing guest token against session_clients.

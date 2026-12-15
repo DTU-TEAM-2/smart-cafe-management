@@ -63,14 +63,14 @@ function normalizeOrder(data, response, sessionId, batchId = null) {
   };
 }
 
-export async function fetchCsrfToken(url = "/api/v1/customer/csrf") {
+export async function fetchCsrfToken(url = "/api/v1/customer/csrf", signal) {
   try {
     const res = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },
       credentials: "same-origin",
       cache: "no-store",
-      signal: AbortSignal.timeout(12000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     });
     if (!res.ok) return null;
     return await res.json();

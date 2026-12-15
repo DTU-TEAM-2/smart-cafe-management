@@ -18,9 +18,11 @@ import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 
 import useNewsSocket from "../news/useNewsSocket.js";
 import { readCustomerSession } from "../customer/customerSession.js";
+import { isCustomerJoinRoute } from "../customer/guestSessionApi.js";
 
 const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
 const TableManagement = lazy(() => import("../tables/TableManagementPage.jsx"));
+const CustomerJoinPage = lazy(() => import("../customer/CustomerJoinPage.jsx"));
 const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
 const StaffWorkspace = lazy(() => import("../staff/StaffWorkspace.jsx"));
 
@@ -337,11 +339,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const onNewsPage = /^#news(?:\/|$)/.test(hash);
   const onSalesPage = hash === "#sale" || hash === "#sale-income";
   const onCustomerPage = hash.startsWith("#customer");
+  const onCustomerJoinPage = isCustomerJoinRoute(hash);
   const onStatistics = hash === "#statistics";
   const onBillsPage = onStatistics || ["#bills", "#manage/bills", "#manage-bills"].includes(hash);
 
   const isAuthPage = onLoginPage || onRegisterPage || onForgotPasswordPage || onOtpPage || onResetPasswordPage;
-  const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onNewsPage || onBillsPage;
+  const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onCustomerJoinPage || onNewsPage || onBillsPage;
 
   useEffect(() => {
     if (!isSpecialPage && hash) {
@@ -369,6 +372,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       acceptHash(target);
     }} />;
 
+  if (onCustomerJoinPage) return <Suspense fallback={<main><p role="status">Đang mở mã tham gia bàn…</p></main>}>
+    <CustomerJoinPage key={hash} hash={hash} onBrowse={() => {
+      window.history.replaceState(window.history.state, "", "#customer");
+      acceptHash("#customer");
+    }} />
+  </Suspense>;
   if (onCustomerPage) return <CustomerApp onNavigateHome={() => handleNavigate("#top")} />;
   const tableMenuHref = readCustomerSession() ? "#customer" : undefined;
   if (onMenuAdminPage || hash === "#admin-tables") {

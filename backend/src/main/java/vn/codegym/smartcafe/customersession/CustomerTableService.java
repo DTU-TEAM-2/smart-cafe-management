@@ -18,9 +18,13 @@ class CustomerTableService {
     record TableContext(String tableId, String tableCode, String tableName) { }
     private record TableRow(String id, String code, String name, String status) { }
 
+    static boolean validQr(String value) {
+        return value != null && QR.matcher(value).matches();
+    }
+
     @Transactional(readOnly = true)
     public TableContext resolve(String qrPublicId) {
-        if (qrPublicId == null || !QR.matcher(qrPublicId).matches()) {
+        if (!validQr(qrPublicId)) {
             throw new CustomerTableException(HttpStatus.BAD_REQUEST, "Mã QR không hợp lệ.");
         }
         var table = jdbc.sql("SELECT id,code,name,status FROM cafe_tables WHERE qr_public_id=?")

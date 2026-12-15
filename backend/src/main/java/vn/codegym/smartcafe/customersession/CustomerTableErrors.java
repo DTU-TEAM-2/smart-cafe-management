@@ -7,7 +7,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = CustomerTableController.class)
+@RestControllerAdvice(assignableTypes = {CustomerTableController.class, AdminGuestTableSessionController.class})
 class CustomerTableErrors {
     @ExceptionHandler(CustomerTableException.class)
     ProblemDetail invalid(CustomerTableException error) {

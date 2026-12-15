@@ -1,0 +1,35 @@
+.c-join-shell {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: clamp(0.75rem, 4vw, 2rem);
+}
+.c-join-panel {
+  width: min(100%, 34rem);
+  min-width: 0;
+  padding: clamp(0.875rem, 4vw, 2rem);
+  border: 1px solid #695232;
+  border-radius: 1rem;
+  background: #241d17;
+  color: #fbf3e3;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.c-join-panel h1 { margin: 0.65rem 0; font-size: clamp(1.3rem, 5vw, 2rem); line-height: 1.2; }
+.c-join-panel p { margin: 0.75rem 0; }
+.c-join-panel .c-join-error { color: #ffbcac; }
+.c-join-actions { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1rem; }
+.c-join-actions button { flex: 1 1 12rem; min-width: 0; white-space: normal; }
+
+.c-join-actions .c-btn-secondary {
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #816746;
+  border-radius: 0.6rem;
+  background: #30271e;
+  color: #fbf3e3;
+  font: inherit;
+  cursor: pointer;
+}
+.c-join-actions button:focus-visible { outline: 2px solid #e5bb68; outline-offset: 3px; }
+.c-join-actions button:disabled { cursor: default; opacity: 0.6; }

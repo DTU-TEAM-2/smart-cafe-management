@@ -63,7 +63,7 @@ export default function CustomerLayout({ onNavigateHome }) {
             justifyContent: "space-between",
           }}
         >
-          <span>Quét mã QR tại bàn để xác thực phiên đặt món và gọi phục vụ.</span>
+          <span>Chưa có phiên phục vụ tại bàn. Bạn vẫn có thể xem thực đơn; hãy liên hệ trực tiếp với nhân viên để đặt món hoặc yêu cầu hỗ trợ.</span>
         </div>
       )}
 
@@ -109,6 +109,7 @@ export default function CustomerLayout({ onNavigateHome }) {
                   setOrderModalResult(null);
                   setCurrentTab("cart");
                 }
+              : orderModalResult.action === "requiresSession" ? undefined
               : () => {
                   setOrderModalResult(null);
                   submitOrder();

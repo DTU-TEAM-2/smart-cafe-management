@@ -19,7 +19,7 @@ export default function StaffDashboard({ onNavigate }) {
   return (
     <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "40px 24px", minHeight: "80vh" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginBottom: "32px", borderBottom: "1px solid var(--border)", paddingBottom: "20px" }}>
-        <div>
+        <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
           <span style={{ color: "var(--gold)", fontSize: "12px", letterSpacing: "2px", textTransform: "uppercase" }}>Không gian Vận hành</span>
           <h1 style={{ fontFamily: "var(--font-display)", fontSize: "28px", margin: "4px 0" }}>Bảng Phục Vụ Nhân Viên</h1>
           <p style={{ color: "var(--muted)", margin: 0 }}>Xin chào, <strong>{user.fullName}</strong> ({user.username})</p>

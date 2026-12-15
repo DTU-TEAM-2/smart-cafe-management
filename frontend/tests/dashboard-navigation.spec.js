@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const role of ["ADMIN", "STAFF"]) {
   test(role + " dashboard cards fit a narrow screen", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
-    const identity = { id: 1, username: "fixture-user", fullName: "Fixture User", role, status: "ACTIVE" };
+    const identity = { id: 1, username: "u".repeat(64), fullName: "N".repeat(160), role, status: "ACTIVE" };
     await page.route("**/api/v1/auth/login", route => route.fulfill({
       json: { accessToken: "dashboard-ui-fixture", tokenType: "Bearer", expiresIn: 600, user: identity },
     }));
@@ -21,6 +21,7 @@ for (const role of ["ADMIN", "STAFF"]) {
     const heading = role === "STAFF" ? "Bảng Phục Vụ Nhân Viên" : "Bảng Điều Khiển Quản Lý";
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
 
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     const card = page.getByRole("heading", { name: role === "STAFF" ? /Tiếp nhận Gọi món/ : /Quản lý Nhân viên/ }).locator("..");
     expect(await card.evaluate(node => node.getBoundingClientRect().right - node.parentElement.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
     if (role === "STAFF") {

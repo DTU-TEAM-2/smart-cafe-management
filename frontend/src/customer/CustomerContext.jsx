@@ -167,8 +167,9 @@ export function CustomerProvider({ children }) {
     if (!session || !session.sessionId || !session.token) {
       setOrderModalResult({
         status: "failure",
+        action: "requiresSession",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên đặt món trước khi gửi đơn.",
+        detail: "Bàn chưa có phiên phục vụ trên thiết bị này. Giỏ hàng vẫn còn; vui lòng liên hệ trực tiếp với nhân viên để được hỗ trợ đặt món.",
       });
       return;
     }

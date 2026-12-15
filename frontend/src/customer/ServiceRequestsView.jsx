@@ -15,7 +15,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi gọi nhân viên.",
+        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng gọi trực tiếp nhân viên.",
       });
       return;
     }
@@ -56,7 +56,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi yêu cầu thanh toán.",
+        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng yêu cầu thanh toán trực tiếp với nhân viên.",
       });
       return;
     }
