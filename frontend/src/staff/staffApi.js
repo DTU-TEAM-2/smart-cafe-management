@@ -73,7 +73,7 @@ function validateStaffRecord(record) {
     typeof record.username === "string" &&
     typeof record.fullName === "string" &&
     typeof record.email === "string" &&
-    typeof record.phone === "string" &&
+    (record.phone === null || typeof record.phone === "string") &&
     ["ADMIN", "STAFF"].includes(record.role) &&
     record.status === "ACTIVE" &&
     (record.salary == null || (typeof record.salary === "string" && /^\d{1,18}$/.test(record.salary))) &&
