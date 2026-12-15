@@ -36,6 +36,17 @@ async function responseBody(request) {
   return response.json().catch(() => { throw invalid(); });
 }
 
+export async function resolveGuestTable(qrPublicId, signal) {
+  if (typeof qrPublicId !== "string" || !qrId.test(qrPublicId)) throw invalid();
+  const data = await responseBody(fetch("/api/v1/customer/tables/qr/" + encodeURIComponent(qrPublicId), {
+    method: "GET", credentials: "omit", cache: "no-store", headers: { Accept: "application/json" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+  }));
+  if (!identifier(data?.tableId) || typeof data.tableCode !== "string" || !/^[\x21-\x7e]{1,32}$/.test(data.tableCode)
+    || !tableLabel(data.tableName)) throw invalid();
+  return { code: data.tableCode, name: data.tableName };
+}
+
 export async function openGuestSession(authorization, table, signal) {
   if (!identifier(table.id)) throw invalid();
   const data = await responseBody(fetch("/api/v1/admin/tables/" + table.id + "/guest-session", {
@@ -49,7 +60,17 @@ export async function openGuestSession(authorization, table, signal) {
   return data;
 }
 
-export async function joinGuestSession({ qrPublicId, joinProof }, signal) {
+export function createGuestJoinAttemptId() {
+  // getRandomValues is also available on local-network HTTP origins; do not use
+  // predictable values as the replay key or persist it in URL/storage.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+export async function joinGuestSession({ qrPublicId, joinProof }, attemptId, signal) {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
   const csrf = await fetchCsrfToken("/api/v1/customer/csrf", requestSignal);
   if (!csrf || typeof csrf.headerName !== "string" || !csrf.headerName
@@ -59,7 +80,7 @@ export async function joinGuestSession({ qrPublicId, joinProof }, signal) {
   const data = await responseBody(fetch("/api/v1/customer/tables/qr/" + encodeURIComponent(qrPublicId) + "/join", {
     method: "POST", credentials: "same-origin", cache: "no-store", signal: requestSignal,
     headers: { Accept: "application/json", "Content-Type": "application/json", [csrf.headerName]: csrf.token },
-    body: JSON.stringify({ joinProof }),
+    body: JSON.stringify({ joinProof, attemptId }),
   }));
   if (!identifier(data?.sessionId) || typeof data.token !== "string" || !/^[A-Za-z0-9_-]{43,256}$/.test(data.token)
     || !tableLabel(data.tableNumber) || !tableLabel(data.tableName) || !expiry(data.expiresAt)) throw invalid();

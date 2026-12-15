@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clearCustomerSession, readCustomerSession, saveCustomerSession } from "./customerSession.js";
-import { customerJoinHash, joinGuestSession, parseGuestInvitation } from "./guestSessionApi.js";
+import { createGuestJoinAttemptId, customerJoinHash, joinGuestSession, parseGuestInvitation, resolveGuestTable } from "./guestSessionApi.js";
 import "./customer.css";
 import "./customer-join.css";
 
@@ -11,12 +11,24 @@ const errors = {
   409: "Chưa thể tham gia bàn lúc này. Bàn có thể chưa mở phiên, đang thanh toán hoặc đã đủ thiết bị. Hãy liên hệ nhân viên.",
 };
 
+const lookupErrors = {
+  400: "Mã bàn không hợp lệ. Hãy quét lại mã tại bàn.",
+  404: "Không tìm thấy bàn. Hãy nhờ nhân viên kiểm tra mã.",
+  409: "Bàn hiện không phục vụ. Hãy liên hệ nhân viên.",
+};
+
 export default function CustomerJoinPage({ hash, onBrowse }) {
   const [invitation, setInvitation] = useState(() => parseGuestInvitation(hash));
   const [status, setStatus] = useState("ready");
   const [error, setError] = useState("");
   const [existing] = useState(() => readCustomerSession());
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const [lookupResult, setLookupResult] = useState(null);
+  const qrPublicId = invitation?.qrPublicId;
+  const lookup = qrPublicId && lookupResult?.qrPublicId === qrPublicId && lookupResult.attempt === lookupAttempt
+    ? lookupResult : null;
   const pending = useRef(null);
+  const joinAttemptId = useRef(null);
 
   useLayoutEffect(() => {
     // The fragment carries a short-lived invitation, not the issued session credential.
@@ -25,15 +37,30 @@ export default function CustomerJoinPage({ hash, onBrowse }) {
     }
   }, [hash]);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!qrPublicId) return;
+    const controller = new AbortController();
+    resolveGuestTable(qrPublicId, controller.signal).then(table => {
+      if (!controller.signal.aborted) setLookupResult({ qrPublicId, attempt: lookupAttempt, table });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setLookupResult({ qrPublicId, attempt: lookupAttempt,
+        error: lookupErrors[failure.status] || "Chưa xác minh được bàn. Hãy kiểm tra kết nối và thử lại.",
+        retry: !lookupErrors[failure.status] });
+    });
+    return () => controller.abort();
+  }, [qrPublicId, lookupAttempt]);
 
   async function join() {
-    if (!invitation || pending.current) return;
+    if (!invitation || !lookup?.table || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setStatus("joining");
     setError("");
     try {
-      const data = await joinGuestSession(invitation, controller.signal);
+      // A timeout can happen after the server has already joined this device.
+      // Retry the same attempt without allocating another device behind the scenes.
+      joinAttemptId.current ??= createGuestJoinAttemptId();
+      const data = await joinGuestSession(invitation, joinAttemptId.current, controller.signal);
       if (controller.signal.aborted) return;
       // Each join issues a different server client, even at the same table.
       // Never carry over a cart, local orders, or a pending operation.
@@ -68,13 +95,23 @@ export default function CustomerJoinPage({ hash, onBrowse }) {
     <div className="c-join-panel">
       <span className="c-brand-logo">LECKER</span>
       <h1 id="customer-join-title">Tham gia bàn gọi món</h1>
-      {invitation ? <p>Xác nhận tham gia để mở thực đơn của bàn. Không cần đăng nhập.
-        {existing && " Nếu tham gia bằng mã này, giỏ hàng và đơn đã lưu của phiên trước sẽ không chuyển sang lượt mới."}</p>
-        : !error && <p role="alert">Thiếu mã mời hoặc mã không hợp lệ. Hãy quét mã đang mở do quản lý cung cấp.</p>}
+      {invitation && !lookup && <p role="status">Đang xác minh bàn…</p>}
+      {invitation && lookup?.table && <>
+        <div className="c-join-table" role="status">
+          <strong>{lookup.table.name}</strong>
+          <span>Mã bàn: {lookup.table.code}</span>
+        </div>
+        <p>Kiểm tra đây là đúng bàn của bạn trước khi tham gia. Không cần đăng nhập.
+          {existing && " Nếu tham gia bằng mã này, giỏ hàng và đơn đã lưu của phiên trước sẽ không chuyển sang lượt mới."}</p>
+      </>}
+      {!invitation && !error && <p role="alert">Thiếu mã mời hoặc mã không hợp lệ. Hãy quét mã đang mở do quản lý cung cấp.</p>}
+      {invitation && lookup?.error && <p className="c-join-error" role="alert">{lookup.error}</p>}
       {error && <p className="c-join-error" role="alert">{error}</p>}
       {status === "joining" && <p role="status">Đang kết nối với bàn…</p>}
       <div className="c-join-actions">
-        {invitation && <button className="c-btn-primary" type="button" disabled={status === "joining"} onClick={join}>Tham gia và mở thực đơn</button>}
+        {invitation && lookup?.table && <button className="c-btn-primary" type="button" disabled={status === "joining"} onClick={join}>Tham gia và mở thực đơn</button>}
+        {invitation && lookup?.retry && <button className="c-btn-primary" type="button"
+          onClick={() => setLookupAttempt(attempt => attempt + 1)}>Thử xác minh lại</button>}
         <button className="c-btn-secondary" type="button" disabled={status === "joining"} onClick={onBrowse}>
           {existing ? "Quay lại phiên trước" : "Chỉ xem thực đơn"}
         </button>

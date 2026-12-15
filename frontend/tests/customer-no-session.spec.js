@@ -31,3 +31,26 @@ test("a guest without a table session can browse but cannot send orders or servi
   }
   expect(writes).toEqual([]);
 });
+
+test("a customer can use Esc and Tab in a service result without losing their place", async ({ page }) => {
+  await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({
+    json: { content: [], totalElements: 0, page: 0, size: 20 },
+  }));
+  await page.goto("/#customer");
+  await page.getByRole("button", { name: "Dịch vụ và gọi phục vụ" }).click();
+  const trigger = page.getByRole("button", { name: "GỌI PHỤC VỤ NGAY", exact: true });
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Chưa xác thực bàn" });
+  const close = dialog.getByRole("button", { name: "ĐÓNG", exact: true });
+  await expect(dialog).toHaveAccessibleDescription(/chưa có phiên phục vụ tại bàn/);
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});

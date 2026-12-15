@@ -335,6 +335,25 @@
 }
 
 /* Modal Overlay & Dialog */
+.c-result-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+}
+
+.c-result-dialog::backdrop {
+  background: transparent;
+}
+
 .c-modal-overlay {
   position: fixed;
   inset: 0;

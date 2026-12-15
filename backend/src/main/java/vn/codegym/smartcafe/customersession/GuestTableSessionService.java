@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -24,10 +25,14 @@ import vn.codegym.smartcafe.customeractions.CustomerAccess;
 @Service
 public class GuestTableSessionService {
     private static final byte[] PURPOSE = "smartcafe.table-guest-join.v1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] RETRY_PURPOSE = "smartcafe.table-guest-bearer.v1".getBytes(StandardCharsets.UTF_8);
+    private static final Pattern RETRY_ID = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}");
     private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
     private final JdbcClient jdbc;
     private final Clock clock;
     private final SecretKeySpec signingKey;
+    private final SecretKeySpec retryKey;
     private final SecureRandom random = new SecureRandom();
     private final int proofSeconds;
     private final int guestSeconds;
@@ -41,6 +46,7 @@ public class GuestTableSessionService {
         byte[] key = secret.getBytes(StandardCharsets.UTF_8);
         // No local/test fallback: all instances agree only with a configured 256-bit key.
         this.signingKey = key.length >= 32 ? new SecretKeySpec(sign(key, PURPOSE), "HmacSHA256") : null;
+        this.retryKey = key.length >= 32 ? new SecretKeySpec(sign(key, RETRY_PURPOSE), "HmacSHA256") : null;
         if (proofSeconds < 1 || proofSeconds > 900 || guestSeconds < 1 || guestSeconds > 86400) {
             throw new IllegalArgumentException("Guest session expiration settings out of bounds");
         }
@@ -53,6 +59,7 @@ public class GuestTableSessionService {
     public record Joined(String sessionId, String token, String tableNumber, String tableName, Instant expiresAt) {}
     private record Table(long id, String code, Integer number, String name, String status, String qrPublicId) {}
     private record Session(long id, String status) {}
+    private record GuestCredential(LocalDateTime expiresAt, LocalDateTime revokedAt) {}
 
     @Transactional
     public Opened open(long tableId, UserRecord actor) {
@@ -81,13 +88,16 @@ public class GuestTableSessionService {
     }
 
     @Transactional
-    public Joined join(String qrPublicId, String proof) {
+    public Joined join(String qrPublicId, String proof, String attemptId) {
         requireConfigured();
         if (!CustomerTableService.validQr(qrPublicId)) {
             throw failure(HttpStatus.BAD_REQUEST, "Mã QR không hợp lệ.");
         }
         if (proof == null || !proof.matches("[1-9][0-9]{0,11}\\.[1-9][0-9]{0,18}\\.[A-Za-z0-9_-]{43}")) {
             throw failure(HttpStatus.BAD_REQUEST, "Thiếu hoặc sai định dạng mã tham gia.");
+        }
+        if (attemptId != null && !RETRY_ID.matcher(attemptId).matches()) {
+            throw failure(HttpStatus.BAD_REQUEST, "Mã thử lại không hợp lệ.");
         }
         int separator = proof.indexOf('.');
         long expires = Long.parseLong(proof.substring(0, separator));
@@ -109,18 +119,47 @@ public class GuestTableSessionService {
         var now = clock.instant();
         // Recheck expiry after waiting for the table/session lock.
         if (expires <= now.getEpochSecond()) throw deniedProof();
+        // A lost response can be retried without allocating a second device. The database stores
+        // only the hash; the token can be reproduced with the separately derived server key.
+        String bearer = attemptId == null ? randomBearer() : BASE64.encodeToString(sign(retryKey,
+                (table.id() + ":" + session.id() + ":" + attemptId).getBytes(StandardCharsets.UTF_8)));
+        String hash = CustomerAccess.hash(bearer);
+        if (attemptId != null) {
+            var existing = jdbc.sql("""
+                    SELECT expires_at, revoked_at FROM session_clients
+                    WHERE session_id=? AND access_token_hash=? FOR UPDATE
+                    """).param(session.id()).param(hash).query((row, index) -> new GuestCredential(
+                    row.getObject("expires_at", LocalDateTime.class), row.getObject("revoked_at", LocalDateTime.class)))
+                    .optional();
+            if (existing.isPresent()) {
+                var credential = existing.get();
+                if (credential.revokedAt() != null || !credential.expiresAt().isAfter(utc(now))) {
+                    throw failure(HttpStatus.FORBIDDEN, "Lần tham gia đã hết hiệu lực. Vui lòng quét lại mã tại bàn.");
+                }
+                return joined(table, session, bearer, credential.expiresAt().toInstant(ZoneOffset.UTC));
+            }
+        }
         var liveClients = jdbc.sql("""
                 SELECT COUNT(*) FROM session_clients WHERE session_id=? AND revoked_at IS NULL AND expires_at>?
                 """).param(session.id()).param(utc(now)).query(Long.class).single();
         if (liveClients >= 32) throw failure(HttpStatus.CONFLICT, "Bàn đã đạt giới hạn thiết bị. Vui lòng liên hệ nhân viên.");
+        // Match MySQL DATETIME(6) precision so a replay returns exactly the first expiry.
+        now = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var validUntil = now.plusSeconds(guestSeconds);
-        byte[] deviceSecret = new byte[32];
-        random.nextBytes(deviceSecret);
-        var bearer = BASE64.encodeToString(deviceSecret);
         jdbc.sql("""
                 INSERT INTO session_clients(session_id, access_token_hash, joined_at, expires_at)
                 VALUES (?, ?, ?, ?)
-                """).param(session.id()).param(CustomerAccess.hash(bearer)).param(utc(now)).param(utc(validUntil)).update();
+                """).param(session.id()).param(hash).param(utc(now)).param(utc(validUntil)).update();
+        return joined(table, session, bearer, validUntil);
+    }
+
+    private String randomBearer() {
+        byte[] deviceSecret = new byte[32];
+        random.nextBytes(deviceSecret);
+        return BASE64.encodeToString(deviceSecret);
+    }
+
+    private static Joined joined(Table table, Session session, String bearer, Instant validUntil) {
         String number = table.number() == null ? table.code() : String.valueOf(table.number());
         return new Joined(String.valueOf(session.id()), bearer, number, table.name(), validUntil);
     }

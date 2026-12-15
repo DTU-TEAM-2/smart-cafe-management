@@ -16,3 +16,16 @@
 - [Khách đặt món thành công](04-guest-order-200.png)
 - [Từ chối khách mới lúc đang thanh toán](05-guest-checkout-blocked-200.png)
 - [Thu ngân: xác nhận hóa đơn 40.000 ₫](06-cash-confirmation-200.png)
+
+## Vòng dùng thử bổ sung
+
+- Tái hiện trên Chrome 390 và 1280 px: sau khi mở kết quả dịch vụ, focus vẫn ở nút sau lớp phủ, Tab thoát ra ngoài, Escape không đóng. Đổi hộp kết quả sang dialog native có tên/mô tả, giới hạn Tab trong hộp và trả focus về nút mở. Kiểm lại ở desktop, mobile và zoom trình duyệt 200% (361 × 322 CSS px).
+- Màn tham gia hiển thị tên và mã bàn lấy từ API trước khi khách xác nhận. Địa chỉ chỉ dùng trên chính máy quản lý có cảnh báo trước khi chia sẻ QR với điện thoại.
+- Hết hạn hoặc tab còn mở sau khi bàn đóng: báo rõ trạng thái, giữ giỏ và lịch sử đã lưu trên thiết bị, không lặp gửi đơn/gọi phục vụ. Nếu chưa rõ kết quả của đơn cũ, khuyên nhờ nhân viên đối chiếu trước khi đặt lại.
+- Khi phản hồi tham gia bị mất sau khi máy chủ đã ghi nhận: lần thử lại sử dụng cùng quy chiếu ngẫu nhiên trong RAM, phục hồi đúng thiết bị và hạn dùng cũ; không thêm thiết bị và không đưa quy chiếu hay bearer lên URL. Không thay schema hoặc hạ kiểm tra quyền, hạn và trạng thái của bàn.
+- Chạy hai lượt Chrome 200% với MySQL QA: ADMIN mở phiên; khách kiểm tên bàn và gửi đơn; STAFF thấy cùng đơn nhưng không có quyền thu tiền; khách mới bị chặn khi thanh toán; ADMIN thu tiền thử và đặt lại bàn; khách giữ tab cũ vẫn thấy món trong giỏ nhưng không gửi lại. Một lượt đã chặn phản hồi đúng sau khi backend nhận POST; trình duyệt thử lại thành công với cùng thông tin thiết bị. Cả hai lượt đối soát tổng doanh thu và không thấy nút bị che trong 78 lượt kiểm mỗi lần.
+- Hồi quy bổ sung: 145 Playwright đạt, 5 bỏ qua đúng cấu hình thiết bị; 97 unit đạt; 4/4 MySQL integration của mở/tham gia QR và thử lại đạt. Playwright có ca giả lập HTTP; hai luồng Chrome/MySQL ở trên dùng backend thật. Các ảnh đều là dữ liệu thử.
+
+- [Focus bàn phím ở 200% trên hộp thoại](07-customer-dialog-focus-200.png)
+- [Tên và mã bàn trước khi tham gia](08-verified-table-200.png)
+- [Thông báo phiên đã đóng và giỏ được giữ lại](09-ended-guest-cart-200.png)

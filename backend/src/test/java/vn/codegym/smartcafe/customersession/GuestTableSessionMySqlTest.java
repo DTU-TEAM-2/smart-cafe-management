@@ -82,13 +82,13 @@ class GuestTableSessionMySqlTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM table_sessions WHERE table_id=?", Long.class, TABLE)).isZero();
         var opened = open();
         String proof = opened.get("joinProof").asText();
-        String payload = json.writeValueAsString(new CustomerTableController.Join(proof));
+        String payload = json.writeValueAsString(new CustomerTableController.Join(proof, null));
         mvc.perform(post(ROOT + QR + "/join").contentType("application/json").content(payload))
                 .andExpect(status().isForbidden());
         mvc.perform(post(ROOT + OTHER_QR + "/join").with(csrf()).contentType("application/json").content(payload))
                 .andExpect(status().isForbidden());
         mvc.perform(post(ROOT + QR + "/join").with(csrf()).contentType("application/json")
-                .content(json.writeValueAsString(new CustomerTableController.Join("1" + proof.substring(proof.indexOf('.'))))))
+                .content(json.writeValueAsString(new CustomerTableController.Join("1" + proof.substring(proof.indexOf('.')), null))))
                 .andExpect(status().isForbidden());
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_clients WHERE session_id=?", Long.class,
                 opened.get("sessionId").asText())).isZero();
@@ -100,7 +100,7 @@ class GuestTableSessionMySqlTest {
         var opened = open();
         String session = opened.get("sessionId").asText();
         String oldProof = opened.get("joinProof").asText();
-        String payload = json.writeValueAsString(new CustomerTableController.Join(oldProof));
+        String payload = json.writeValueAsString(new CustomerTableController.Join(oldProof, null));
         jdbc.update("UPDATE table_sessions SET status='CHECKOUT' WHERE id=?", session);
         mvc.perform(post(ROOT + QR + "/join").with(csrf()).contentType("application/json").content(payload))
                 .andExpect(status().isConflict());
@@ -115,6 +115,33 @@ class GuestTableSessionMySqlTest {
                 .andExpect(status().isForbidden());
         assertThat(join(replacement.get("joinProof").asText()).get("sessionId").asText())
                 .isEqualTo(replacement.get("sessionId").asText());
+    }
+
+    @Test
+    void retryAfterLostResponseReturnsTheOriginalBearerEvenAtDeviceCapacity() throws Exception {
+        fixtures();
+        var opened = open();
+        String session = opened.get("sessionId").asText();
+        String proof = opened.get("joinProof").asText();
+        String attemptId = "7d57e0b0-dfca-4ed3-846a-5b77e4451999";
+        var first = join(proof, attemptId);
+        for (int i = 0; i < 31; i++) join(proof);
+        var replayed = join(proof, attemptId);
+        assertThat(replayed).isEqualTo(first);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_clients WHERE session_id=?", Long.class, session))
+                .isEqualTo(32L);
+
+        var payload = json.writeValueAsString(new CustomerTableController.Join(proof, attemptId));
+        var expiredProof = "1" + proof.substring(proof.indexOf('.'));
+        mvc.perform(post(ROOT + QR + "/join").with(csrf()).contentType("application/json")
+                .content(json.writeValueAsString(new CustomerTableController.Join(expiredProof, attemptId))))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE session_clients SET revoked_at=UTC_TIMESTAMP(6) WHERE session_id=? AND access_token_hash=?",
+                session, CustomerAccess.hash(first.get("token").asText()));
+        mvc.perform(post(ROOT + QR + "/join").with(csrf()).contentType("application/json").content(payload))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM session_clients WHERE session_id=?", Long.class, session))
+                .isEqualTo(32L);
     }
 
     private void fixtures() {
@@ -141,8 +168,12 @@ class GuestTableSessionMySqlTest {
     }
 
     private JsonNode join(String proof) throws Exception {
+        return join(proof, null);
+    }
+
+    private JsonNode join(String proof, String attemptId) throws Exception {
         var response = mvc.perform(post(ROOT + QR + "/join").with(csrf()).contentType("application/json")
-                        .content(json.writeValueAsString(new CustomerTableController.Join(proof))))
+                        .content(json.writeValueAsString(new CustomerTableController.Join(proof, attemptId))))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse();
         return json.readTree(response.getContentAsString());

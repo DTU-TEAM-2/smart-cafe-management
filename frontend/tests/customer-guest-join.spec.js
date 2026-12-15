@@ -5,6 +5,7 @@ const proof = "1893456000.123." + "P".repeat(43);
 const bearer = "T".repeat(43);
 const joinHash = "#join-table?" + new URLSearchParams({ qr, proof });
 const sessionKey = "lecker_customer_session";
+const uuidV4 = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
 async function publicStubs(page) {
   await page.route("**/api/v1/home/account", route => route.fulfill({ status: 401, json: {} }));
@@ -13,6 +14,9 @@ async function publicStubs(page) {
     json: { content: [], totalElements: 0, page: 0, size: 20 },
   }));
   await page.route("**/api/v1/customer/csrf", route => route.fulfill({ json: { headerName: "X-CSRF-TOKEN", token: "fixture" } }));
+  await page.route("**/api/v1/customer/tables/qr/" + qr, route => route.fulfill({
+    json: { tableId: "42", tableCode: "TB042", tableName: "Bàn 42" },
+  }));
 }
 
 test("an anonymous guest confirms the invitation, stores the response only and opens the matching table menu", async ({ page }) => {
@@ -25,7 +29,7 @@ test("an anonymous guest confirms the invitation, stores the response only and o
     expect(route.request().method()).toBe("POST");
     expect(route.request().headers().authorization).toBeUndefined();
     expect(route.request().headers()["x-csrf-token"]).toBe("fixture");
-    expect(route.request().postDataJSON()).toEqual({ joinProof: proof });
+    expect(route.request().postDataJSON()).toEqual({ joinProof: proof, attemptId: expect.stringMatching(uuidV4) });
     return route.fulfill({ json: { sessionId: "123", token: bearer, tableNumber: "42", tableName: "Bàn 42",
       expiresAt: "2030-01-01T00:00:00Z" } });
   });
@@ -33,6 +37,7 @@ test("an anonymous guest confirms the invitation, stores the response only and o
   await page.goto("/" + joinHash);
   await expect(page.getByRole("heading", { name: "Tham gia bàn gọi món" })).toBeVisible();
   await expect(page).toHaveURL(/#join-table$/);
+  await expect(page.getByText("Bàn 42", { exact: true })).toBeVisible();
   expect(posted).toBe(0);
   await page.getByRole("button", { name: "Tham gia và mở thực đơn" }).click();
   await expect(page).toHaveURL(/#customer$/);
@@ -119,4 +124,92 @@ test("joining the same table again never reuses the previous device's order name
   expect(saved).toMatchObject({ sessionId: "123", token: bearer });
   expect(saved.clientStorageId).toBeTruthy();
   expect(saved.clientStorageId).not.toBe("previous-client");
+});
+
+test("a valid invitation does not allow join while table identity is unverified", async ({ page }) => {
+  await publicStubs(page);
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  let verification;
+  let issued = 0;
+  await page.route("**/api/v1/customer/tables/qr/" + qr, async route => {
+    verification = route.request();
+    await wait;
+    await route.fulfill({ json: { tableId: "81", tableCode: "TB081", tableName: "Bàn cạnh cửa sổ" } });
+  });
+  await page.route("**/api/v1/customer/tables/qr/" + qr + "/join", route => {
+    issued++;
+    return route.fulfill({ status: 500, json: {} });
+  });
+  await page.goto("/" + joinHash);
+  try {
+    await expect(page.getByRole("status")).toContainText("Đang xác minh bàn");
+    await expect(page.getByRole("button", { name: "Tham gia và mở thực đơn" })).toHaveCount(0);
+    await expect.poll(() => verification?.method()).toBe("GET");
+    expect(verification.url()).not.toContain(proof);
+    expect(verification.headers().authorization).toBeUndefined();
+    expect(issued).toBe(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByText("Bàn cạnh cửa sổ", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mã bàn: TB081", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tham gia và mở thực đơn" })).toBeVisible();
+  expect(issued).toBe(0);
+});
+
+for (const lookupStatus of [404, 409]) {
+  test("a failed table lookup " + lookupStatus + " explains why joining is unavailable", async ({ page }) => {
+    await publicStubs(page);
+    await page.route("**/api/v1/customer/tables/qr/" + qr, route => route.fulfill({ status: lookupStatus, json: {} }));
+    await page.goto("/" + joinHash);
+    await expect(page.getByRole("alert")).toContainText(lookupStatus === 404 ? "Không tìm thấy bàn" : "Bàn hiện không phục vụ");
+    await expect(page.getByRole("button", { name: "Tham gia và mở thực đơn" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Chỉ xem thực đơn" }).click();
+    await expect(page).toHaveURL(/#customer$/);
+  });
+}
+
+test("customer can retry a failed table lookup without restoring the invitation URL", async ({ page }) => {
+  await publicStubs(page);
+  let readable = false;
+  await page.route("**/api/v1/customer/tables/qr/" + qr, route => {
+    return !readable ? route.abort("failed") : route.fulfill({
+      json: { tableId: "81", tableCode: "TB081", tableName: "Bàn cạnh cửa sổ" },
+    });
+  });
+  await page.goto("/" + joinHash);
+  await expect(page.getByRole("alert")).toContainText("Chưa xác minh được bàn");
+  await expect(page).toHaveURL(/#join-table$/);
+  readable = true;
+  await page.getByRole("button", { name: "Thử xác minh lại" }).click();
+  await expect(page.getByText("Bàn cạnh cửa sổ", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#join-table$/);
+});
+
+test("retry after losing a join response keeps the same private attempt ID", async ({ page }) => {
+  await publicStubs(page);
+  const attempts = [];
+  await page.route("**/api/v1/customer/tables/qr/" + qr + "/join", route => {
+    const body = route.request().postDataJSON();
+    attempts.push(body.attemptId);
+    expect(body).toEqual({ joinProof: proof, attemptId: expect.stringMatching(uuidV4) });
+    if (attempts.length === 1) return route.abort("failed");
+    return route.fulfill({ json: { sessionId: "123", token: bearer, tableNumber: "42", tableName: "Bàn 42",
+      expiresAt: "2030-01-01T00:00:00Z" } });
+  });
+
+  await page.goto("/" + joinHash);
+  const join = page.getByRole("button", { name: "Tham gia và mở thực đơn" });
+  await join.click();
+  await expect(page.getByRole("alert")).toContainText("Chưa thể tham gia phiên");
+  await expect(page).toHaveURL(/#join-table$/);
+  expect(await page.evaluate(key => sessionStorage.getItem(key), sessionKey)).toBeNull();
+  await join.click();
+  await expect(page).toHaveURL(/#customer$/);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toBe(attempts[1]);
+  expect(page.url()).not.toContain(attempts[0]);
+  expect(await page.evaluate(attempt => [...Object.values(sessionStorage), ...Object.values(localStorage)]
+    .some(value => value.includes(attempt)), attempts[0])).toBe(false);
 });

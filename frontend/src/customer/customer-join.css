@@ -33,3 +33,14 @@
 }
 .c-join-actions button:focus-visible { outline: 2px solid #e5bb68; outline-offset: 3px; }
 .c-join-actions button:disabled { cursor: default; opacity: 0.6; }
+
+.c-join-table {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #816746;
+  border-radius: 0.6rem;
+  background: #30271e;
+}
+.c-join-table strong { color: #f6cf80; font-size: 1.15rem; }
+.c-join-table span { color: #e3d3be; }

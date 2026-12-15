@@ -20,6 +20,16 @@ const isDecimal = value => typeof value === "string" ? /^\d+$/.test(value) : isC
 const isId = value => typeof value === "string" ? /^[1-9]\d*$/.test(value) : isCount(value) && value > 0;
 const itemStatuses = ["SUBMITTED", "PREPARING", "SERVED", "CANCELLED"];
 
+function guestActionError(response, data, fallback) {
+  const error = new Error(data?.detail || data?.title || fallback);
+  error.status = response.status;
+  // Only the customer actions' specific business authorization failure ends
+  // the local lease. CSRF 403 and an intermediary's 401 must not end it.
+  error.guestSessionEnded = response.status === 401 && data?.status === 401
+    && data.detail === "Quyền truy cập phiên không hợp lệ hoặc đã hết hạn.";
+  return error;
+}
+
 function validOrderItem(item) {
   return item != null && isId(item.id) && isId(item.menuItemId) && typeof item.name === "string"
     && isDecimal(item.unitPrice) && isDecimal(item.lineTotal) && isDecimal(item.version)
@@ -146,8 +156,8 @@ export async function fetchOrder({ sessionId, token, batchId }) {
     credentials: "same-origin",
     cache: "no-store",
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || "Không thể tải lại đơn món. Vui lòng thử lại.");
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw guestActionError(res, data, "Không thể tải lại đơn món. Vui lòng thử lại.");
   return normalizeOrder(data, res, sessionId, batchId);
 }
 
@@ -182,8 +192,7 @@ export async function createOrder({ sessionId, token, items, idempotencyKey, csr
   const data = await res.json().catch(() => null);
   signal.throwIfAborted();
   if (!res.ok) {
-    const error = new Error(data?.detail || data?.title || "Gửi đơn gọi món thất bại.");
-    error.status = res.status;
+    const error = guestActionError(res, data, "Gửi đơn gọi món thất bại.");
     // This describes only this HTTP request. A rejection cannot settle an
     // earlier request whose outcome was unknown.
     error.requestRejected = [400, 409].includes(res.status) && typeof data?.detail === "string"
@@ -235,7 +244,7 @@ export async function updateOrderItem({ sessionId, token, itemId, quantity, expe
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || data.title || "Không thể cập nhật số lượng món.");
+    throw guestActionError(res, data, "Không thể cập nhật số lượng món.");
   }
   return normalizeOrder(data, res, sessionId);
 }
@@ -263,7 +272,7 @@ export async function cancelOrderItem({ sessionId, token, itemId, expectedVersio
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || data.title || "Không thể hủy món.");
+    throw guestActionError(res, data, "Không thể hủy món.");
   }
   return normalizeOrder(data, res, sessionId);
 }
@@ -288,7 +297,7 @@ export async function sendWaiterRequest({ sessionId, token, idempotencyKey, csrf
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || data.title || "Không thể gửi yêu cầu phục vụ.");
+    throw guestActionError(res, data, "Không thể gửi yêu cầu phục vụ.");
   }
   return data;
 }
@@ -313,7 +322,7 @@ export async function sendBillRequest({ sessionId, token, idempotencyKey, csrf =
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.detail || data.title || "Không thể gửi yêu cầu thanh toán.");
+    throw guestActionError(res, data, "Không thể gửi yêu cầu thanh toán.");
   }
   return data;
 }

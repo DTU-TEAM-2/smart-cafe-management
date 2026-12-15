@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useCustomer, formatVnd } from "./CustomerContext.jsx";
 import { updateOrderItem, cancelOrderItem, fetchCsrfToken, fetchOrder } from "./customerApi.js";
+import { guestSessionClosedReason, readCustomerSession } from "./customerSession.js";
 import OrderResultModal from "./OrderResultModal.jsx";
 
 export default function ActiveOrdersView({ onNavigateMenu }) {
-  const { orders, session, replacePlacedBatch } = useCustomer();
+  const { orders, session, sessionClosedReason, endGuestSession, replacePlacedBatch } = useCustomer();
   const [now, setNow] = useState(Date.now());
   const [editingItem, setEditingItem] = useState(null); // { batchId, item, newQuantity }
   const [cancellingItem, setCancellingItem] = useState(null); // { batchId, item }
@@ -15,7 +16,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
 
   const batchIds = orders.map((batch) => batch.id).join(",");
   useEffect(() => {
-    if (!batchIds || !session?.token) return;
+    if (!batchIds || !session?.token || sessionClosedReason) return;
     let active = true;
     setRefreshing(true);
     setUnverifiedBatches(batchIds.split(","));
@@ -26,14 +27,16 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
         setUnverifiedBatches((prev) => prev.filter((id) => id !== batchId));
       }
     })).catch((err) => {
-      if (active) setActionError(err.message);
+      if (active && err.guestSessionEnded) endGuestSession();
+      else if (active) setActionError(err.message);
     }).finally(() => {
       if (active) setRefreshing(false);
     });
     return () => { active = false; };
-  }, [batchIds, session, replacePlacedBatch]);
+  }, [batchIds, session, sessionClosedReason, endGuestSession, replacePlacedBatch]);
 
   async function refreshOrders() {
+    if (sessionClosedReason || guestSessionClosedReason(session)) return;
     setRefreshing(true);
     setActionError(null);
     try {
@@ -44,19 +47,32 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
       setCancellingItem(null);
       setUnverifiedBatches([]);
     } catch (err) {
-      setActionError(err.message);
+      if (err.guestSessionEnded) endGuestSession();
+      else setActionError(err.message);
     } finally {
       setRefreshing(false);
     }
   }
 
   async function recoverBatch(batchId, error) {
+    if (error.guestSessionEnded) {
+      endGuestSession();
+      setEditingItem(null);
+      setCancellingItem(null);
+      return;
+    }
     try {
       replacePlacedBatch(await fetchOrder({ ...session, batchId }));
       setEditingItem(null);
       setCancellingItem(null);
       setActionError("Đã tải trạng thái mới nhất. Vui lòng kiểm tra đơn trước khi thao tác tiếp.");
-    } catch {
+    } catch (err) {
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setEditingItem(null);
+        setCancellingItem(null);
+        return;
+      }
       setUnverifiedBatches((prev) => [...new Set([...prev, String(batchId)])]);
       setEditingItem(null);
       setCancellingItem(null);
@@ -95,12 +111,13 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
   }
 
   async function handleConfirmEdit() {
-    if (!editingItem || submittingAction) return;
+    if (!editingItem || submittingAction || sessionClosedReason || guestSessionClosedReason(session)) return;
     setSubmittingAction(true);
     setActionError(null);
 
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
       const updated = await updateOrderItem({
         sessionId: session.sessionId,
         token: session.token,
@@ -120,12 +137,13 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
   }
 
   async function handleConfirmCancel() {
-    if (!cancellingItem || submittingAction) return;
+    if (!cancellingItem || submittingAction || sessionClosedReason || guestSessionClosedReason(session)) return;
     setSubmittingAction(true);
     setActionError(null);
 
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
       const updated = await cancelOrderItem({
         sessionId: session.sessionId,
         token: session.token,
@@ -148,10 +166,11 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
       <h1 className="c-title">Đơn hàng của bạn</h1>
       <p className="c-subtitle">
         {hasOrders
-          ? "Danh sách các món đã gửi tới quầy bar trong phiên phục vụ này"
+          ? sessionClosedReason ? "Bản lưu trên thiết bị. Hãy nhờ nhân viên kiểm tra tình trạng đơn."
+            : "Danh sách các món đã gửi tới quầy bar trong phiên phục vụ này"
           : "Chưa có đơn món nào được gửi"}
       </p>
-      {hasOrders && <button type="button" className="c-btn-icon" onClick={refreshOrders} disabled={refreshing || submittingAction}>
+      {hasOrders && !sessionClosedReason && <button type="button" className="c-btn-icon" onClick={refreshOrders} disabled={refreshing || submittingAction}>
         {refreshing ? "ĐANG TẢI LẠI..." : "TẢI LẠI ĐƠN"}
       </button>}
 
@@ -184,7 +203,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
           {orders.map((batch, index) => {
             const batchId = batch.id || `Batch-${index + 1}`;
             const remaining = getRemainingSeconds(batch.editableUntil, batch.createdAt, batch.editableClientDeadline);
-            const isEditable = remaining > 0;
+            const isEditable = !sessionClosedReason && remaining > 0;
 
             return (
               <div key={batchId} className="c-order-batch">
@@ -206,7 +225,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                     </div>
                   ) : (
                     <div className="c-timer-badge expired">
-                      <span>Đang chế biến</span>
+                      <span>{sessionClosedReason ? "Đã lưu" : "Đang chế biến"}</span>
                     </div>
                   )}
                 </div>
@@ -292,7 +311,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
       )}
 
       {/* Edit Quantity Modal */}
-      {editingItem && (
+      {editingItem && !sessionClosedReason && (
         <div className="c-modal-overlay" role="dialog" aria-modal="true">
           <div className="c-modal-dialog" style={{ borderRadius: "16px" }}>
             <h2 className="c-title" style={{ fontSize: "18px" }}>Chỉnh sửa số lượng</h2>
@@ -364,7 +383,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
       )}
 
       {/* Cancel Item Modal */}
-      {cancellingItem && (
+      {cancellingItem && !sessionClosedReason && (
         <div className="c-modal-overlay" role="dialog" aria-modal="true">
           <div className="c-modal-dialog" style={{ borderRadius: "16px" }}>
             <h2 className="c-title" style={{ fontSize: "18px", color: "#ff6b6b" }}>Xác nhận hủy món</h2>

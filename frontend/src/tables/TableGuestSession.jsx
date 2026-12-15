@@ -13,6 +13,8 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
   const copiedLink = useRef(null);
   const { id, code, name, status } = table;
   const url = invitation?.url ?? "";
+  const host = window.location.hostname.toLowerCase();
+  const localOnly = host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
 
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => {
@@ -85,6 +87,10 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
     {invitation && <div className="table-guest-invite">
       {qr && <img className="table-guest-qr" src={qr} alt={"Mã QR tham gia bàn " + code} />}
       <p>Chỉ chia sẻ với khách tại bàn này. Hạn dùng mã: {formatExpiry.format(new Date(invitation.joinExpiresAt))}.</p>
+      {localOnly && <p className="table-guest-local-note">
+        Mã từ địa chỉ cục bộ chỉ mở được trên máy này. Để khách quét bằng điện thoại,
+        hãy mở LECKER bằng địa chỉ mà điện thoại truy cập được rồi lấy mã lại.
+      </p>}
       <label htmlFor="table-guest-link">Liên kết mời vào bàn</label>
       <input id="table-guest-link" ref={copiedLink} value={url} readOnly />
       <div className="table-preview-actions">

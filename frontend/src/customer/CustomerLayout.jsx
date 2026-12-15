@@ -1,4 +1,4 @@
-import { useCustomer } from "./CustomerContext.jsx";
+import { guestSessionStatusCopy, useCustomer } from "./CustomerContext.jsx";
 import CustomerDock from "./CustomerDock.jsx";
 import CustomerMenuView from "./CustomerMenuView.jsx";
 import CustomerCartView from "./CustomerCartView.jsx";
@@ -13,6 +13,7 @@ export default function CustomerLayout({ onNavigateHome }) {
     currentTab,
     setCurrentTab,
     session,
+    sessionClosedReason,
     orderModalResult,
     setOrderModalResult,
     submitOrder,
@@ -27,7 +28,7 @@ export default function CustomerLayout({ onNavigateHome }) {
             LECKER
           </a>
           <span className="c-table-badge">
-            {session?.tableNumber ? `BÀN ${session.tableNumber}` : "KHÁCH VÃNG LAI"}
+            {sessionClosedReason ? "CHỈ XEM THỰC ĐƠN" : session?.tableNumber ? `BÀN ${session.tableNumber}` : "KHÁCH VÃNG LAI"}
           </span>
         </div>
 
@@ -50,8 +51,9 @@ export default function CustomerLayout({ onNavigateHome }) {
       </header>
 
       {/* Notice if unauthenticated */}
-      {!session?.token && (
+      {(!session?.token || sessionClosedReason) && (
         <div
+          role="status"
           style={{
             background: "rgba(213, 169, 83, 0.12)",
             borderBottom: "1px solid rgba(213, 169, 83, 0.25)",
@@ -63,7 +65,10 @@ export default function CustomerLayout({ onNavigateHome }) {
             justifyContent: "space-between",
           }}
         >
-          <span>Chưa có phiên phục vụ tại bàn. Bạn vẫn có thể xem thực đơn; hãy liên hệ trực tiếp với nhân viên để đặt món hoặc yêu cầu hỗ trợ.</span>
+          <span>{sessionClosedReason ? <>
+            <strong>{guestSessionStatusCopy(sessionClosedReason)}.</strong>{" "}
+            Bạn vẫn có thể xem thực đơn và thông tin đã lưu. Hãy xin mã mới từ nhân viên; nếu chưa rõ đơn trước đã gửi chưa, nhờ nhân viên kiểm tra trước khi đặt lại.
+          </> : "Chưa có phiên phục vụ tại bàn. Bạn vẫn có thể xem thực đơn; hãy liên hệ trực tiếp với nhân viên để đặt món hoặc yêu cầu hỗ trợ."}</span>
         </div>
       )}
 
@@ -109,7 +114,7 @@ export default function CustomerLayout({ onNavigateHome }) {
                   setOrderModalResult(null);
                   setCurrentTab("cart");
                 }
-              : orderModalResult.action === "requiresSession" ? undefined
+              : (orderModalResult.action === "requiresSession" || sessionClosedReason) ? undefined
               : () => {
                   setOrderModalResult(null);
                   submitOrder();
