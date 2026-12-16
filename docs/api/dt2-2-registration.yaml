@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: Smart Cafe Customer Registration
+  version: 1.0.0
+paths:
+  /api/v1/auth/register:
+    post:
+      summary: Send a registration OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationDetails'
+      responses:
+        '200':
+          $ref: '#/components/responses/RegistrationCodeSent'
+        '400':
+          $ref: '#/components/responses/InvalidRegistration'
+        '429':
+          $ref: '#/components/responses/RegistrationLimit'
+        '503':
+          $ref: '#/components/responses/RegistrationMailFailed'
+  /api/v1/auth/register/resend:
+    post:
+      summary: Send a new OTP for an existing registration
+      description: The code and registration token rotate after SMTP accepts the new message. Failed verification attempts carry over.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registration, registrationToken]
+              properties:
+                registration:
+                  $ref: '#/components/schemas/RegistrationDetails'
+                registrationToken: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          $ref: '#/components/responses/RegistrationCodeSent'
+        '400':
+          $ref: '#/components/responses/InvalidRegistration'
+        '429':
+          $ref: '#/components/responses/RegistrationLimit'
+        '503':
+          $ref: '#/components/responses/RegistrationMailFailed'
+  /api/v1/auth/register/verify:
+    post:
+      summary: Verify an OTP and create the customer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [registration, registrationToken, otp]
+              properties:
+                registration:
+                  $ref: '#/components/schemas/RegistrationDetails'
+                registrationToken: { type: string, pattern: '^[0-9a-f]{64}$' }
+                otp: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '201':
+          description: The account has been created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+        '400':
+          $ref: '#/components/responses/InvalidRegistration'
+        '409':
+          description: The email or username is already in use.
+        '429':
+          $ref: '#/components/responses/RegistrationLimit'
+components:
+  schemas:
+    RegistrationDetails:
+      type: object
+      required: [username, email, password, confirmPassword]
+      properties:
+        username: { type: string, pattern: '^[A-Za-z0-9._-]{1,64}$' }
+        email: { type: string, format: email, maxLength: 254 }
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 64
+          description: Contains an uppercase letter, a digit and a special character. Maximum 72 UTF-8 bytes.
+        confirmPassword: { type: string, format: password }
+    RegistrationProblem:
+      type: object
+      required: [type, title, status, detail, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+        retryAfterSeconds: { type: integer }
+  responses:
+    RegistrationCodeSent:
+      description: The SMTP server accepted the message.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [registrationToken, expiresInSeconds, retryAfterSeconds]
+            properties:
+              registrationToken: { type: string, pattern: '^[0-9a-f]{64}$' }
+              expiresInSeconds: { type: integer, minimum: 0 }
+              retryAfterSeconds: { type: integer, minimum: 0 }
+    InvalidRegistration:
+      description: Invalid input, OTP mismatch or an expired confirmation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/RegistrationProblem'
+    RegistrationLimit:
+      description: Send rate exceeded or address locked after five failed OTP attempts.
+      headers:
+        Retry-After:
+          description: Seconds remaining when the resend cooldown or registration lock applies.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/RegistrationProblem'
+    RegistrationMailFailed:
+      description: SMTP delivery failed. An earlier OTP, if present, stays valid until its existing expiry.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/RegistrationProblem'
