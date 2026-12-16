@@ -58,6 +58,19 @@ public class AuthErrorHandler {
         return ResponseEntity.status(status).headers(headers).contentType(PROBLEM_JSON).body(body);
     }
 
+    @ExceptionHandler(RegistrationService.Failure.class)
+    public ResponseEntity<Map<String, Object>> handleRegistrationFailure(RegistrationService.Failure failure) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setCacheControl("no-store");
+        Map<String, Object> body = buildProblem(failure.status, failure.code, "Đăng ký tài khoản",
+                failure.getMessage(), failure.fields);
+        if (failure.retryAfterSeconds != null) {
+            headers.set(HttpHeaders.RETRY_AFTER, failure.retryAfterSeconds.toString());
+            body.put("retryAfterSeconds", failure.retryAfterSeconds);
+        }
+        return ResponseEntity.status(failure.status).headers(headers).contentType(PROBLEM_JSON).body(body);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidationException(MethodArgumentNotValidException ex) {
         Map<String, String> fieldErrors = new HashMap<>();

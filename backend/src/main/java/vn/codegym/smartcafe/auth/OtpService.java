@@ -183,6 +183,7 @@ public class OtpService {
         }
 
         OtpChallengeRecord challenge = authRepository.findOtpChallengeById(challengeId)
+                .filter(challengeRecord -> !RegistrationService.ownsChallenge(challengeRecord))
                 .orElseThrow(() -> new OtpException("Yêu cầu xác minh không hợp lệ hoặc phiên đã kết thúc."));
 
         if (challenge.usedAt() != null) {
@@ -269,6 +270,7 @@ public class OtpService {
         // reserve resend generation, and commit BEFORE any external SMTP network I/O.
         ResendReservation reservation = transactionTemplate.execute(status -> {
             OtpChallengeRecord challenge = authRepository.findOtpChallengeByIdForUpdate(challengeId)
+                    .filter(challengeRecord -> !RegistrationService.ownsChallenge(challengeRecord))
                     .orElseThrow(() -> new OtpException("Yêu cầu xác minh không hợp lệ hoặc phiên đã kết thúc."));
 
             if (challenge.usedAt() != null) {

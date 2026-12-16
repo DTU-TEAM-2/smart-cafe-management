@@ -38,7 +38,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(page.getByRole("button", { name: "Hủy", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "← Về trang chủ", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Quên mật khẩu?", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Đăng ký (Chưa khả dụng)", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Đăng ký", exact: true })).toBeVisible();
 
     // Verify submit button is reachable and not clipped
     const submitBtn = page.getByRole("button", { name: "Đăng nhập", exact: true });
@@ -233,7 +233,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await expect(page.getByRole("button", { name: "Đăng nhập ngay" })).toBeVisible();
   });
 
-  test("Register shows its unavailable notice immediately without collecting personal data", async ({ page }) => {
+  test("Registration marks all four blank fields invalid and sends no request", async ({ page }) => {
     const mutations = [];
     page.on("request", request => {
       if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) mutations.push(request.url());
@@ -241,25 +241,27 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await page.goto("/#register");
     await expect(page.locator(".auth-sidebar")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Đăng ký tài khoản", exact: true })).toBeVisible();
-    await expect(page.getByRole("status")).toHaveText(
-      "Đăng ký tài khoản trực tuyến hiện chưa khả dụng. Vui lòng đăng nhập bằng tài khoản hiện có hoặc liên hệ nhân viên quán để được hỗ trợ."
-    );
-    await expect(page.locator("main input, main textarea, main select, main form")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /ĐĂNG KÝ & NHẬN OTP|KÍCH HOẠT TÀI KHOẢN/i })).toHaveCount(0);
-    await expect(page.getByText(/Xem Frame|Xem thử màn|Verify Demo|Preview OTP/i)).toHaveCount(0);
-    await page.getByRole("button", { name: "QUAY VỀ ĐĂNG NHẬP", exact: true }).click();
+    await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+    for (const label of ["Tên đăng nhập", "Email", "Mật khẩu", "Xác nhận mật khẩu"]) {
+      const field = page.getByLabel(label, { exact: true });
+      await expect(field).toHaveAttribute("required", "");
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      await expect(field).toHaveAccessibleDescription(/Vui lòng/);
+      await expect(field).toHaveCSS("border-top-color", "rgb(217, 83, 79)");
+    }
+    await expect(page.getByLabel("Tên đăng nhập", { exact: true })).toBeFocused();
+    await page.locator(".auth-content").getByRole("link", { name: "Đăng nhập", exact: true }).click();
     await expect(page).toHaveURL(/#login$/);
     await expect(page.getByRole("heading", { name: "Đăng nhập", exact: true })).toBeVisible();
     expect(mutations).toEqual([]);
   });
 
-  test("Login identifies registration as unavailable and keeps working navigation", async ({ page }) => {
+  test("Login links to registration and registration links home", async ({ page }) => {
     await page.goto("/#login");
-    const registration = page.getByRole("link", { name: "Đăng ký (Chưa khả dụng)", exact: true });
-    await expect(registration).toContainText("Chưa khả dụng");
+    const registration = page.getByRole("link", { name: "Đăng ký", exact: true });
     await registration.click();
     await expect(page).toHaveURL(/#register$/);
-    await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
+    await expect(page.getByRole("heading", { name: "Đăng ký tài khoản", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "← Về trang chủ", exact: true }).click();
     await expect(page).toHaveURL(/#top$/);
   });
@@ -271,11 +273,10 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
         if (!["GET", "HEAD", "OPTIONS"].includes(request.method())) mutations.push(request.url());
       });
       await page.goto(`/${legacyRoute}`);
-      await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
-      await expect(page.locator("main input, main form")).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "Xác minh tài khoản", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "KÍCH HOẠT TÀI KHOẢN", exact: true })).toHaveCount(0);
-      await page.getByRole("button", { name: "QUAY VỀ ĐĂNG NHẬP", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Đăng ký tài khoản", exact: true })).toBeVisible();
+      await expect(page.getByLabel("Mã OTP", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Xác minh và tạo tài khoản", exact: true })).toHaveCount(0);
+      await page.locator(".auth-content").getByRole("link", { name: "Đăng nhập", exact: true }).click();
       await expect(page).toHaveURL(/#login$/);
       expect(mutations).toEqual([]);
     });
@@ -324,8 +325,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
         await expect(page.locator(".auth-card")).toBeVisible();
 
         if (r.label === "register") {
-          const submitBtn = page.getByRole("button", { name: "QUAY VỀ ĐĂNG NHẬP", exact: true });
-          await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
+          const submitBtn = page.getByRole("button", { name: "Tạo tài khoản", exact: true });
           await submitBtn.scrollIntoViewIfNeeded();
           await expect(submitBtn).toBeVisible();
         }
@@ -432,8 +432,7 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
         }
 
         if (r.label === "register") {
-          const submitBtn = page.getByRole("button", { name: "QUAY VỀ ĐĂNG NHẬP", exact: true });
-          await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
+          const submitBtn = page.getByRole("button", { name: "Tạo tài khoản", exact: true });
           await submitBtn.scrollIntoViewIfNeeded();
           await expect(submitBtn).toBeVisible();
         }

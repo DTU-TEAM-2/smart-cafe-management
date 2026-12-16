@@ -44,6 +44,7 @@ async function handleResponse(res, identityFromResponse) {
     const error = new Error(message || `Yêu cầu thất bại với mã lỗi HTTP ${res.status}`);
     error.status = res.status;
     error.code = data?.code;
+    error.fieldErrors = data?.fieldErrors;
     error.retryAfterSeconds = data?.retryAfterSeconds;
     throw error;
   }
@@ -59,6 +60,16 @@ export async function loginApi(username, password, signal) {
     signal,
   });
   return handleResponse(res, data => data?.user);
+}
+
+export async function submitRegistration(path, body, signal) {
+  const res = await fetch(`/api/v1/auth/register${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  return handleResponse(res);
 }
 
 export async function getCurrentUserApi(token, signal) {

@@ -196,6 +196,53 @@ public class AuthRepository {
         }
     }
 
+    void replaceRegistrationChallenge(OtpChallengeRecord challenge) {
+        jdbcTemplate.update("""
+            UPDATE auth_otp_challenges
+            SET code_hash = ?, attempts = ?, sends = 1, expires_at = ?, next_send_at = ?, created_at = ?,
+                delivery_status = 'PENDING', used_at = NULL, sent_at = NULL, last_error_code = NULL
+            WHERE id = ? AND purpose = 'REGISTER'
+            """, challenge.codeHash(), challenge.attempts(), Timestamp.from(challenge.expiresAt()),
+                Timestamp.from(challenge.nextSendAt()), Timestamp.from(challenge.createdAt()), challenge.id());
+    }
+
+    void reserveRegistrationResend(String challengeId, Instant nextSendAt) {
+        jdbcTemplate.update("""
+            UPDATE auth_otp_challenges
+            SET sends = sends + 1, next_send_at = ?, delivery_status = 'PENDING', last_error_code = NULL
+            WHERE id = ? AND purpose = 'REGISTER'
+            """, Timestamp.from(nextSendAt), challengeId);
+    }
+
+    int recordRegistrationDelivery(OtpChallengeRecord generation, Instant finalizedAt, boolean sent, boolean resend) {
+        String status = sent || resend ? "SENT" : "FAILED";
+        return jdbcTemplate.update("""
+            UPDATE auth_otp_challenges
+            SET code_hash = CASE WHEN ? THEN ? ELSE code_hash END,
+                created_at = CASE WHEN ? THEN ? ELSE created_at END,
+                expires_at = CASE WHEN ? THEN ? ELSE expires_at END,
+                sent_at = CASE WHEN ? THEN ? ELSE sent_at END,
+                delivery_status = ?, last_error_code = ?
+            WHERE id = ? AND next_send_at = ? AND purpose = 'REGISTER'
+              AND delivery_status = 'PENDING' AND used_at IS NULL
+            """, sent, generation.codeHash(), sent, Timestamp.from(generation.createdAt()),
+                sent, Timestamp.from(generation.expiresAt()), sent, Timestamp.from(finalizedAt),
+                status, sent ? null : "SMTP_DELIVERY_FAILED", generation.id(), Timestamp.from(generation.nextSendAt()));
+    }
+
+    void recordRegistrationAttempt(String challengeId, int attempts, Instant usedAt) {
+        jdbcTemplate.update("""
+            UPDATE auth_otp_challenges SET attempts = ?, used_at = ? WHERE id = ? AND purpose = 'REGISTER'
+            """, attempts, usedAt == null ? null : Timestamp.from(usedAt), challengeId);
+    }
+
+    void createRegisteredCustomer(String username, String email, String passwordHash, Instant verifiedAt) {
+        jdbcTemplate.update("""
+            INSERT INTO users (username, full_name, email, password_hash, role, status, email_verified_at)
+            VALUES (?, ?, ?, ?, 'CUSTOMER', 'ACTIVE', ?)
+            """, username, username, email, passwordHash, Timestamp.from(verifiedAt));
+    }
+
     public int incrementOtpAttemptsIfCurrent(String challengeId, String expectedCodeHash, int expectedSends) {
         String sql = """
             UPDATE auth_otp_challenges SET attempts = attempts + 1
