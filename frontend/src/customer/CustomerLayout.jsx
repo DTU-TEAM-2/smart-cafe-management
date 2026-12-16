@@ -114,6 +114,10 @@ export default function CustomerLayout({ onNavigateHome }) {
                   submitOrder();
                 }
           }
+          onSecondaryAction={orderModalResult.status === "success" ? () => {
+            setOrderModalResult(null);
+            setCurrentTab("menu");
+          } : undefined}
           onClose={() => setOrderModalResult(null)}
         />
       )}

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-export default function LeaveProfileDialog({ onCancel, onLeave }) {
+export default function LeaveProfileDialog({ onCancel, onLeave, busy = false }) {
   const dialog = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -13,6 +13,6 @@ export default function LeaveProfileDialog({ onCancel, onLeave }) {
     <h2 id="leave-profile-title">Rời trang đang chỉnh sửa?</h2>
     <p id="leave-profile-description">Các thay đổi đang nhập sẽ không được giữ trên màn hình này. Yêu cầu đã gửi vẫn có thể được máy chủ xử lý.</p>
     <div className="personnel-form-actions"><button className="account-secondary" autoFocus onClick={onCancel}>Tiếp tục chỉnh sửa</button>
-      <button className="hero-cta" onClick={onLeave}>Rời trang</button></div>
+      <button className="hero-cta" disabled={busy} onClick={onLeave}>Rời trang</button></div>
   </dialog>;
 }

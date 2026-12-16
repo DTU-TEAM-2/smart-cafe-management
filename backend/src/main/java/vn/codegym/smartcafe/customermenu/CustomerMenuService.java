@@ -69,9 +69,14 @@ class CustomerMenuService {
         }
         if (!normalizedKeyword.isEmpty()) {
             String pattern = "%" + escapeLike(normalizedKeyword.toLowerCase(Locale.ROOT)) + "%";
-            where.append(" AND (LOWER(m.name) LIKE ? ESCAPE '!' OR LOWER(m.code) LIKE ? ESCAPE '!')");
+            where.append(" AND (LOWER(m.name) LIKE ? ESCAPE '!'");
             params.add(pattern);
-            params.add(pattern);
+            // Menu codes are ASCII; a Unicode pattern can only match the UTF-8 item name.
+            if (normalizedKeyword.chars().allMatch(character -> character <= 0x7f)) {
+                where.append(" OR LOWER(m.code) LIKE ? ESCAPE '!'");
+                params.add(pattern);
+            }
+            where.append(")");
         }
 
         String fromClause = """

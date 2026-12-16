@@ -15,8 +15,8 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -64,11 +64,20 @@ class StaffHttpReportTest {
     void removeReportFixtures() {
         if (suffix == null) return;
         StaffTestDatabaseGuard.requireTestCatalog(jdbc);
-        // HTTP requests commit outside the test thread; rollback cannot clean them up.
-        jdbc.update("DELETE p FROM staff_profiles p JOIN users u ON u.id=p.user_id WHERE LOCATE(?,u.username)>0", suffix);
-        jdbc.update("DELETE o FROM auth_otp_challenges o JOIN users u ON u.id=o.user_id WHERE LOCATE(?,u.username)>0", suffix);
-        jdbc.update("DELETE FROM users WHERE LOCATE(?,username)>0", suffix);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE LOCATE(?,username)>0", Integer.class, suffix)).isZero();
+        // HTTP requests commit on the server thread, outside JUnit rollback.
+        String fixtureNames = "^(adm|stf|cust|nv_moi|adm2|adm3|sal19|cadm[01])_"
+                + suffix + "$|^extra_" + suffix + "_[0-9]{2}$";
+        jdbc.update("""
+                DELETE p FROM staff_profiles p JOIN users u ON u.id = p.user_id
+                WHERE u.username REGEXP ?
+                """, fixtureNames);
+        jdbc.update("""
+                DELETE o FROM auth_otp_challenges o JOIN users u ON u.id = o.user_id
+                WHERE u.username REGEXP ?
+                """, fixtureNames);
+        jdbc.update("DELETE FROM users WHERE username REGEXP ?", fixtureNames);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE username REGEXP ?", Integer.class, fixtureNames))
+                .isZero();
     }
 
     private String token(String username, String role) throws Exception {
