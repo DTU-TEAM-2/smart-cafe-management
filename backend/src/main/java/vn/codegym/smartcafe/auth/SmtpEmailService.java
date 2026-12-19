@@ -104,7 +104,7 @@ public class SmtpEmailService implements EmailService {
             mailSender.send(message);
             log.info("MAIL_SEND_SUCCESS: OTP email sent to recipient domain for purpose '{}'", purpose);
         } catch (Exception ex) {
-            log.error("MAIL_SEND_FAILURE: Failed to send OTP email: {}", ex.getMessage());
+            log.warn("MAIL_SEND_FAILURE: SMTP could not send the {} message ({})", purpose, ex.getClass().getSimpleName());
             throw new RuntimeException("Không thể gửi email OTP qua SMTP. Vui lòng thử lại sau.", ex);
         }
     }

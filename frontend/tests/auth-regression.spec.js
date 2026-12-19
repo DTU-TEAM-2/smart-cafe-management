@@ -41,10 +41,20 @@ test("required login fields prevent requests and Staff login reaches its dashboa
     : route.fallback());
   await page.goto("/#login");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Vui lòng nhập đầy đủ");
+  const usernameField = page.getByLabel("Tên đăng nhập", { exact: true });
+  const passwordField = page.getByLabel("Mật khẩu", { exact: true });
+  await expect(usernameField).toHaveAccessibleDescription("Vui lòng nhập tên đăng nhập.");
+  await expect(passwordField).toHaveAccessibleDescription("Vui lòng nhập mật khẩu.");
+  await expect(usernameField).toHaveAttribute("aria-invalid", "true");
+  await expect(passwordField).toHaveAttribute("aria-invalid", "true");
+  await expect(usernameField).toBeFocused();
   expect(loginRequests).toBe(0);
-  await page.getByLabel("Tên đăng nhập", { exact: true }).fill(user.username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture123!");
+  await usernameField.fill(user.username);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(usernameField).toHaveAttribute("aria-invalid", "false");
+  await expect(passwordField).toHaveAttribute("aria-invalid", "true");
+  expect(loginRequests).toBe(0);
+  await passwordField.fill("Fixture123!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page).toHaveURL(/#staff$/);
   await expect(page.getByRole("button", { name: "Đăng xuất", exact: true })).toBeVisible();
@@ -70,16 +80,11 @@ for (const [width, height] of viewports) {
         await page.getByRole("button", { name: "Gửi mã OTP", exact: true }).click();
         await expect(page).toHaveURL(/#verify-otp$/);
       } else await page.goto(`/#${route}`);
-      if (route === "register") {
-        await expect(page.getByRole("status")).toContainText("Đăng ký tài khoản trực tuyến hiện chưa khả dụng.");
-        await expect(page.locator("main input, main form")).toHaveCount(0);
-      } else await expect(page.locator(".auth-form")).toBeVisible();
+      await expect(page.locator(".auth-form")).toBeVisible();
       await expect(page.getByRole("contentinfo")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const submit = route === "register"
-        ? page.getByRole("button", { name: "QUAY VỀ ĐĂNG NHẬP", exact: true })
-        : page.locator(".auth-form button[type=submit]");
+      const submit = page.locator(".auth-form button[type=submit]");
       await submit.scrollIntoViewIfNeeded();
       await expect(submit).toBeInViewport();
       const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();

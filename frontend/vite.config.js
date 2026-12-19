@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
     // Optional separate DT2-2 instance during local integration; no browser-side cross-origin token transport.
     const api = proxy["/api"];
     delete proxy["/api"];
-    proxy["^/api/v1/auth/(?:login|me|logout)(?:$|\\?)"] = { target: env.VITE_AUTH_PROXY_TARGET };
+    proxy["^/api/v1/auth/(?:login|me|logout|register(?:/verify|/resend)?)(?:$|\\?)"] = { target: env.VITE_AUTH_PROXY_TARGET };
     proxy["/api"] = api;
   }
   return { plugins: [react()], server: { proxy }, preview: { proxy } };
