@@ -35,7 +35,7 @@ class MenuController {
         catalog.deleteCategory(code, version); return ResponseEntity.noContent().build();
     }
     @GetMapping("/items") Page<Item> items(
-            @RequestParam(defaultValue = "name") @Pattern(regexp = "code|name|price|category") String field,
+            @RequestParam(defaultValue = "name") @Pattern(regexp = "all|code|name|price|category") String field,
             @RequestParam(defaultValue = "") @Size(max = 160) String keyword,
             @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,32}") String categoryCode,
             @RequestParam(defaultValue = "0") @Min(0) int page,

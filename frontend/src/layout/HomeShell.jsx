@@ -611,7 +611,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     currentPage={onCustomerPage ? "menu" : onGamesPage ? "games" : onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
     isAuthPage={isAuthPage} showHeader={!isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
     {expiryNotice}
-    {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
+    {identityStatus === "error" && (authorization || !onCustomerPage) && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
       <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
     {onCustomerPage ? (
       <CustomerApp embeddedInSite onNavigateHome={() => handleNavigate("#top")} />

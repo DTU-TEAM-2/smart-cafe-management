@@ -1814,6 +1814,8 @@ main:focus,
 }
 
 .mfilm-search-form {
+  background: #1a1511;
+  border-radius: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1832,8 +1834,8 @@ main:focus,
   min-height: 42px;
   padding: 9px 74px 9px 15px;
   border-radius: 10px;
-  background: rgba(16, 13, 11, 0.75);
-  border: 1px solid rgba(213, 169, 83, 0.45);
+  background: #17120e;
+  border: 1px solid #8f744c;
   box-shadow: 0 0 14px rgba(213, 169, 83, 0.14), inset 0 0 6px rgba(213, 169, 83, 0.08);
   color: #f9edda;
   font-size: 13.5px;
@@ -1841,11 +1843,11 @@ main:focus,
 }
 
 .mfilm-search-input::placeholder {
-  color: rgba(224, 206, 184, 0.48);
+  color: #ae9a81;
 }
 
 .mfilm-search-input:hover {
-  border-color: rgba(244, 211, 134, 0.75);
+  border-color: #d5b678;
   box-shadow: 0 0 18px rgba(213, 169, 83, 0.28);
 }
 

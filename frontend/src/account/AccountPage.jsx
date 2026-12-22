@@ -19,13 +19,13 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
   const wasEditing = useRef(false);
   const profile = account.profile;
   useEffect(() => {
-    if (changingPassword || !profile) return;
-    if (routeEditing && !account.snapshot && profile.canUpdateProfile) {
+    if (changingPassword || !profile || access !== "verified") return;
+    if (routeEditing && window.location.hash === "#account/edit" && !account.snapshot && profile.canUpdateProfile && !account.blockedWrite) {
       account.startEdit();
     } else if (!routeEditing && account.snapshot) {
       account.cancelEdit();
     }
-  }, [changingPassword, profile, routeEditing, account.snapshot, account.startEdit, account.cancelEdit]);
+  }, [access, changingPassword, profile, routeEditing, account.snapshot, account.blockedWrite, account.startEdit, account.cancelEdit]);
   useEffect(() => {
     if (account.snapshot && !wasEditing.current) document.getElementById("profile-name")?.focus();
     if (!account.snapshot && wasEditing.current) editButton.current?.focus();
@@ -54,7 +54,7 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
     if (result.ok && auth.isCurrentSession(session) && currentScope && `${currentScope.id}:${currentScope.role}` === scopeKey) {
       onDirtyChange(false);
       navigateHash("#account");
-      setSuccess(result.unchanged ? "Không có thay đổi." : "Đã cập nhật thông tin.");
+      setSuccess(result.unchanged ? "Không có thay đổi." : "Thông tin cá nhân đã được cập nhật thành công.");
     }
   }
 
@@ -115,7 +115,7 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
               saving={account.saving || account.blockedWrite} onChange={account.updateField} />
             <div className="personnel-form-actions">
               {account.blockedWrite ? account.reloaded
-                ? <button className="hero-cta" type="button" onClick={account.cancelEdit}>Bỏ bản nháp và dùng hồ sơ mới</button>
+                ? <button className="hero-cta" type="button" onClick={() => { onDirtyChange(false); account.cancelEdit(); navigateHash("#account"); }}>Bỏ bản nháp và dùng hồ sơ mới</button>
                 : <button className="hero-cta" type="button" onClick={account.retry}>Tải lại hồ sơ</button>
                 : account.snapshot ? <><button className="account-secondary" type="button" disabled={account.saving} onClick={() => { onDirtyChange(false); account.cancelEdit(); navigateHash("#account"); }}>Hủy thay đổi</button>
                   <button key="save-profile" className="hero-cta" type="submit" disabled={account.saving}>{account.saving ? "Đang lưu…" : "Lưu thay đổi"}</button></>

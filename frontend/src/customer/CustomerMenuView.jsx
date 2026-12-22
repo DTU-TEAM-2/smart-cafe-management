@@ -60,6 +60,8 @@ export default function CustomerMenuView() {
     const controller = new AbortController();
     filterRequest.current = controller;
     setLoading(true);
+    setItems([]);
+    setTotalElements(0);
     setNextPage(1);
     setLoadingMore(false);
     setError(null);

@@ -207,6 +207,7 @@ export default function LoginPage({ onNavigate, returnHref = "#top" }) {
               <a
                 href="#register"
                 className="auth-link auth-register-composite"
+                aria-label="Đăng ký"
                 onClick={(e) => {
                   e.preventDefault();
                   handleNavigate("#register");

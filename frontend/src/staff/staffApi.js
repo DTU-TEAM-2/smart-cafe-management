@@ -299,7 +299,7 @@ async function requestStaff(
   throw error;
 }
 
-export async function listStaff({ username = "", name = "", phone = "", keyword = "", page = 0, size = STAFF_PAGE_SIZE } = {}, authorization, signal) {
+export async function listStaff({ username = "", name = "", phone = "", keyword = "", role = "", page = 0, size = STAFF_PAGE_SIZE } = {}, authorization, signal) {
   const requestedPage = Math.max(0, Number.isSafeInteger(page) ? page : 0);
   const requestedSize = Number.isSafeInteger(size) && size > 0 ? Math.min(size, 100) : STAFF_PAGE_SIZE;
   const params = new URLSearchParams({
@@ -310,6 +310,7 @@ export async function listStaff({ username = "", name = "", phone = "", keyword 
   if (name.trim()) params.set("name", name.trim());
   if (phone.trim()) params.set("phone", phone.trim());
   if (keyword.trim()) params.set("keyword", keyword.trim());
+  if (role) params.set("role", role);
 
   const data = await requestStaff(`?${params}`, authorization, {
     signal,

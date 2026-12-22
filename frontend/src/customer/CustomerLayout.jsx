@@ -58,11 +58,13 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
                   type="button"
                   className={`c-web-tab${active ? " is-active" : ""}`}
                   aria-current={active ? "page" : undefined}
+                  aria-label={tab.key === "cart" ? `Giỏ hàng, ${cartCount} món`
+                    : tab.key === "service" ? "Dịch vụ và gọi phục vụ" : undefined}
                   onClick={() => setCurrentTab(tab.key)}
                 >
                   <span>{tab.label}</span>
                   {tab.key === "cart" && cartCount > 0 ? (
-                    <span className="c-web-tab-badge">{cartCount}</span>
+                    <span className="c-web-tab-badge" aria-hidden="true">{cartCount}</span>
                   ) : null}
                   {tab.key === "orders" && hasActiveOrders ? (
                     <span className="c-web-tab-dot" aria-hidden="true" />
@@ -106,7 +108,7 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
                 Vẫn xem được thực đơn · Liên hệ nhân viên để lấy mã mới.
               </>
             ) : (
-              "Chế độ xem thực đơn · Quét mã QR tại bàn để đặt món."
+              "Chưa có phiên phục vụ tại bàn. Quét mã QR tại bàn để đặt món."
             )}
           </span>
         </div>

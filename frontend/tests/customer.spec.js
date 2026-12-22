@@ -105,7 +105,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.goto("/#customer?sessionId=10&token=legacy-token-that-must-not-remain&table=04");
 
     // Header assertions
-    await expect(page.locator(".c-brand-logo")).toContainText("LECKER");
+    await expect(page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ" })).toBeVisible();
     await expect(page.locator(".c-table-badge")).toContainText("BÀN 04");
 
     // Menu category pills
@@ -124,14 +124,14 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.route("**/api/v1/home/account", route => route.fulfill({ status: 401, json: {} }));
     await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest: [], mostOrdered: [] } }));
     await page.goto("/#customer");
-    await page.getByRole("button", { name: "Về trang chủ" }).click();
+    await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ" }).click();
     await expect(page).toHaveURL(/#top$/);
     await page.getByRole("link", { name: "Về thực đơn tại bàn" }).click();
     await expect(page).toHaveURL(/#customer$/);
     await expect(page.locator(".c-table-badge")).toContainText("BÀN 04");
     await expect(page.getByText("Caramel Latte")).toBeVisible();
 
-    await page.getByRole("button", { name: "Về trang chủ" }).click();
+    await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ" }).click();
     await expect(page).toHaveURL(/#top$/);
     await page.getByRole("contentinfo").getByRole("link", { name: "Thực đơn", exact: true }).click();
     await expect(page).toHaveURL(/#customer$/);
@@ -146,14 +146,14 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
 
     await quickAdd.press("Enter");
     await expect(modal).toHaveCount(0);
-    await expect(page.locator(".c-dock-badge")).toHaveText("1");
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("1");
     await quickAdd.press("Space");
     await expect(modal).toHaveCount(0);
-    await expect(page.locator(".c-dock-badge")).toHaveText("2");
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("2");
 
     await page.getByRole("button", { name: "Xem chi tiết Caramel Latte" }).press("Enter");
     await expect(modal.getByRole("heading", { name: "Caramel Latte" })).toBeVisible();
-    await expect(page.locator(".c-dock-badge")).toHaveText("2");
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("2");
   });
 
   test("2. Adds item to cart via item detail modal and verifies cart badge", async ({ page }) => {
@@ -181,7 +181,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await modal.getByRole("button", { name: /THÊM VÀO GIỎ/ }).click();
 
     // Verify cart dock badge is updated to 2
-    const cartBadge = page.locator(".c-dock-badge");
+    const cartBadge = page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible");
     await expect(cartBadge).toHaveText("2");
   });
 
@@ -202,7 +202,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(dialog).toBeVisible();
     await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 700)));
     await expect(dialog).toBeVisible();
-    await expect(page.locator(".c-dock-badge")).toHaveText("1");
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("1");
   });
 
   test("3. Submits order from cart and verifies success modal", async ({ page }) => {
@@ -473,7 +473,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
         await expect.poll(() => attempts.length).toBe(2);
         await expect(page.locator(".c-result-title")).toHaveText("Đặt món thất bại");
       }
-      await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+      await page.getByRole("button", { name: /^Đóng$/i }).click();
       if (!keepCart) await page.getByRole("button", { name: "Xóa Caramel Latte khỏi giỏ" }).click();
       await page.reload();
       await page.getByRole("button", { name: /Giỏ hàng/ }).click();
@@ -604,7 +604,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
     try {
       await expect.poll(() => keys.length).toBe(1);
-      await page.getByRole("button", { name: "Về trang chủ" }).click();
+      await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ" }).click();
       await expect(page.locator(".c-container")).toHaveCount(0);
     } finally {
       const response = page.waitForResponse((result) => result.url().endsWith("/sessions/10/orders"), { timeout: 5000 });
@@ -622,7 +622,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
   test("6. Isolates cart and orders when the customer session changes", async ({ page }) => {
     await page.goto("/#customer");
     await page.getByLabel("Thêm Caramel Latte vào giỏ hàng").click();
-    await expect(page.locator(".c-dock-badge")).toHaveText("1");
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("1");
 
     await page.evaluate(() => {
       sessionStorage.setItem(
@@ -638,7 +638,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.reload();
 
     await expect(page.locator(".c-table-badge")).toContainText("BÀN 08");
-    await expect(page.locator(".c-dock-badge")).toHaveCount(0);
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveCount(0);
     await page.getByRole("button", { name: /Giỏ hàng/ }).click();
     await expect(page.getByRole("heading", { name: "Giỏ hàng trống" })).toBeVisible();
     await page.getByRole("button", { name: "Đơn món" }).click();
@@ -687,7 +687,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     expect(waiterCalled).toBe(true);
 
     // Close modal
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
 
     // Request bill: Client B without local orders can still request bill, server accepts because session has items
     await page.getByRole("button", { name: "YÊU CẦU HÓA ĐƠN" }).click();
@@ -709,7 +709,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.goto("/#customer");
     await page.getByRole("button", { name: /^(Gọi phục vụ|Dịch vụ và gọi phục vụ)$/ }).click();
     const call = page.getByRole("button", { name: "GỌI PHỤC VỤ NGAY", exact: true });
-    const close = page.getByRole("button", { name: "ĐÓNG", exact: true });
+    const close = page.getByRole("button", { name: /^Đóng$/i });
     await call.click();
     await expect(page.locator(".c-result-title")).toHaveText("Đã gọi nhân viên!");
     await close.click();
@@ -893,7 +893,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     // Verify cart still preserves Item B (Bạc xỉu Sài Gòn)
     await page.getByRole("button", { name: /Giỏ hàng/ }).click();
     await expect(page.getByText("Bạc xỉu Sài Gòn")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Giỏ hàng/ }).locator(".c-dock-badge")).toHaveText("1");
+    await expect(page.getByRole("button", { name: /Giỏ hàng/ }).locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveText("1");
 
     // Now submit Item B as its own separate batch
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
@@ -1071,7 +1071,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.getByRole("button", { name: /Giỏ hàng/ }).click();
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
     await expect(page.locator(".c-result-detail")).toContainText("Món đã ngừng phục vụ");
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
     await page.getByLabel("Xóa Caramel Latte khỏi giỏ").click();
     await page.getByRole("button", { name: "Thực đơn", exact: true }).click();
     await page.getByLabel("Thêm Bạc xỉu Sài Gòn vào giỏ hàng").click();
@@ -1103,7 +1103,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(quickAdd).toBeDisabled();
     await page.getByText("Cold Brew", { exact: true }).click();
     await expect(page.getByRole("button", { name: "MÓN TẠM HẾT" })).toBeDisabled();
-    await expect(page.locator(".c-dock-badge")).toHaveCount(0);
+    await expect(page.locator(".c-dock-badge:visible, .c-web-tab-badge:visible")).toHaveCount(0);
   });
 
   test("14. Uses the server clock for the three-minute edit window", async ({ page }) => {
@@ -1342,7 +1342,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.getByRole("button", { name: "XÁC NHẬN HỦY" }).click();
     await expect(page.getByText(/Chưa thể xác minh kết quả/)).toBeVisible();
     failRecovery = false;
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
     await page.getByRole("button", { name: "TẢI LẠI ĐƠN", exact: true }).click();
     await expect(page.locator(".c-item-status-badge")).toHaveText("Đã hủy");
     await expect(page.getByTitle("Hủy món")).toHaveCount(0);
@@ -1382,13 +1382,13 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
     await expect(page.getByText("Chưa xác minh được giá")).toBeVisible();
     expect(posts).toBe(0);
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
     unavailable = false;
     wrongMenuItem = true;
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
     await expect(page.getByText("Chưa xác minh được giá")).toBeVisible();
     expect(posts).toBe(0);
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
     await expect(page.locator(".c-summary-total-price")).toHaveText("50.000 đ");
     wrongMenuItem = false;
     await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
@@ -1440,10 +1440,10 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     for (const [width, height, type, error] of [[4032, 3024, "image/jpeg", "4 triệu điểm ảnh"], [2001, 2000, "image/png", "4 triệu điểm ảnh"], [4097, 1, "image/png", "4096"]]) {
       await page.locator('input[type="file"]').setInputFiles(await file(width, height, type));
       await expect(page.locator(".c-result-detail")).toContainText(error);
-      if (info.project.name === "mobile" && type === "image/jpeg") await page.screenshot({ path: "../docs/handover/evidence/dt2-4/screenshots/10-fe-image-pixel-limit.png" });
+      if (info.project.name === "mobile" && type === "image/jpeg") await page.screenshot({ path: info.outputPath("10-fe-image-pixel-limit.png") });
       await expect(page.locator(".c-image-upload-preview img")).toHaveCount(0);
       expect(posts).toBe(0);
-      await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+      await page.getByRole("button", { name: /^Đóng$/i }).click();
     }
     await page.locator('input[type="file"]').setInputFiles(await file(2000, 2000, "image/png"));
     await expect(page.locator(".c-image-upload-preview img")).toHaveCount(1);
@@ -1496,7 +1496,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await expect(page.getByLabel("Tăng số lượng", { exact: true })).toBeDisabled();
     releasePost();
     await expect(page.getByText("Đặt món thất bại", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "ĐÓNG", exact: true }).click();
+    await page.getByRole("button", { name: /^Đóng$/i }).click();
     await expect(page.getByLabel("Tăng số lượng", { exact: true })).toBeEnabled();
   });
 

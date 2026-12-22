@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import AccountAvatar from "../layout/AccountAvatar.jsx";
 import { AdminIcon } from "../layout/AdminChrome.jsx";
 import {
@@ -6,7 +6,6 @@ import {
   AdminSearchBar,
   BulkDeleteDialog,
   DeleteBar,
-  matchesAnyViField,
   useSelectRows,
 } from "../layout/AdminTableKit.jsx";
 import {
@@ -25,6 +24,8 @@ export default function StaffList({
   error,
   currentUserId,
   currentUsername,
+  onSearch,
+  onRoleChange,
   onShowAll,
   onPageChange,
   onRetry,
@@ -35,29 +36,14 @@ export default function StaffList({
   onBulkDelete,
 }) {
   const [draftKeyword, setDraftKeyword] = useState(query.keyword ?? "");
-  const [roleFilter, setRoleFilter] = useState("ALL");
-  const [localPage, setLocalPage] = useState(0);
   const [bulkError, setBulkError] = useState("");
 
-  const allRows = data?.content ?? [];
-  const filteredRows = useMemo(() => {
-    return allRows.filter((row) => {
-      if (roleFilter !== "ALL" && row.role !== roleFilter) return false;
-      return matchesAnyViField(
-        [row.username, row.fullName, row.phone, row.email, row.address, ROLE_LABELS[row.role]],
-        draftKeyword,
-      );
-    });
-  }, [allRows, roleFilter, draftKeyword]);
-
-  const totalElements = filteredRows.length;
-  const totalPages = Math.max(1, Math.ceil(totalElements / STAFF_PAGE_SIZE));
-  const currentPage = Math.min(localPage, totalPages - 1);
-  const rows = useMemo(
-    () => filteredRows.slice(currentPage * STAFF_PAGE_SIZE, (currentPage + 1) * STAFF_PAGE_SIZE),
-    [filteredRows, currentPage],
-  );
-  const hasFilter = Boolean(draftKeyword.trim()) || roleFilter !== "ALL";
+  const rows = data?.content ?? [];
+  const totalElements = data?.totalElements ?? 0;
+  const totalPages = data?.totalPages ?? 0;
+  const currentPage = data?.page ?? 0;
+  const roleFilter = query.role;
+  const hasFilter = Boolean(query.keyword || roleFilter);
 
   const isRowDeletable = (row) => {
     const isSelf =
@@ -80,8 +66,6 @@ export default function StaffList({
 
   function handleReset() {
     setDraftKeyword("");
-    setRoleFilter("ALL");
-    setLocalPage(0);
     onShowAll();
   }
 
@@ -99,26 +83,18 @@ export default function StaffList({
   }
 
   return (
-    <section aria-labelledby="staff-list-heading">
+    <section aria-label="Danh sách nhân viên">
       <AdminSearchBar
         title="Quản lý nhân viên"
         subtitle="Hồ sơ, vai trò và thông tin liên hệ nhân sự"
         headingRef={headingRef}
         placeholder="Tìm nhanh nhân viên theo tên, tài khoản, SĐT…"
+        searchLabel="Tìm kiếm nhân viên"
         value={draftKeyword}
         disabled={busy}
-        onChange={(val) => {
-          setDraftKeyword(val);
-          setLocalPage(0);
-        }}
-        onSubmit={(val) => {
-          setDraftKeyword(val);
-          setLocalPage(0);
-        }}
-        onClear={() => {
-          setDraftKeyword("");
-          setLocalPage(0);
-        }}
+        onChange={setDraftKeyword}
+        onSubmit={onSearch}
+        onClear={() => onSearch("")}
         onAdd={onAdd}
         addLabel="Thêm nhân viên"
         filterSummary={
@@ -130,7 +106,7 @@ export default function StaffList({
         extraControls={
           <div className="mfilm-filter-pills" role="group" aria-label="Lọc theo vai trò">
             {[
-              ["ALL", "Tất cả"],
+              ["", "Tất cả"],
               ["ADMIN", "Quản trị viên"],
               ["STAFF", "Nhân viên"],
             ].map(([val, label]) => (
@@ -139,10 +115,7 @@ export default function StaffList({
                 type="button"
                 className="mfilm-filter-pill"
                 aria-pressed={roleFilter === val}
-                onClick={() => {
-                  setRoleFilter(val);
-                  setLocalPage(0);
-                }}
+                onClick={() => onRoleChange(val)}
               >
                 {label}
               </button>
@@ -339,10 +312,7 @@ export default function StaffList({
             pageSize={STAFF_PAGE_SIZE}
             noun="nhân viên"
             disabled={loading || busy}
-            onPageChange={(nextPage) => {
-              setLocalPage(nextPage);
-              onPageChange?.(nextPage);
-            }}
+            onPageChange={onPageChange}
           />
         </div>
       </div>

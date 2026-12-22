@@ -3,6 +3,7 @@ import { submitFeedback, fetchCsrfToken } from "./customerApi.js";
 import OrderResultModal from "./OrderResultModal.jsx";
 import AutoGrowTextarea from "../components/AutoGrowTextarea.jsx";
 import { prepareUploadImage } from "../utils/prepareUploadImage.js";
+import { validateFeedbackImage } from "./feedbackImages.js";
 
 export default function FeedbackView({ onNavigateMenu }) {
   const [rating, setRating] = useState(5);
@@ -27,6 +28,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       if (images.length + files.length > 3) throw new Error("Vui lòng chọn tối đa 3 ảnh.");
       const preparedFiles = [];
       for (const rawFile of files) {
+        await validateFeedbackImage(rawFile);
         const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 4_000_000, maxDimension: 1800 });
         preparedFiles.push(file);
       }
@@ -242,8 +244,8 @@ export default function FeedbackView({ onNavigateMenu }) {
           status={modalResult.status}
           title={modalResult.title}
           detail={modalResult.detail}
-          primaryText={modalResult.status === "success" ? "VỀ THỰC ĐƠN" : "ĐÓNG"}
-          onPrimaryAction={modalResult.status === "success" ? onNavigateMenu : () => setModalResult(null)}
+          primaryText="VỀ THỰC ĐƠN"
+          onPrimaryAction={modalResult.status === "success" ? onNavigateMenu : undefined}
           onClose={() => setModalResult(null)}
         />
       )}

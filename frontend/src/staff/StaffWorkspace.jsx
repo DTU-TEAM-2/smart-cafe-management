@@ -8,16 +8,17 @@ import StaffEditor from "./StaffEditor.jsx";
 import StaffList from "./StaffList.jsx";
 import { deleteStaff, getStaffDetail, listStaff, reconcileStaffSave, saveStaff } from "./staffApi.js";
 import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
+import { STAFF_PAGE_SIZE } from "./staffValidation.js";
 import "./staff.css";
 
-const EMPTY_QUERY = { keyword: "", page: 0 };
+const EMPTY_QUERY = { keyword: "", role: "", page: 0 };
 
 function parseStaffHash(hash) {
   if (hash === "#admin-staff/new") return { mode: "new", id: null };
-  const editMatch = /^#admin-staff\/edit\/([^/?#]+)$/.exec(hash || "");
-  if (editMatch) return { mode: "edit", id: decodeURIComponent(editMatch[1]) };
-  const detailMatch = /^#admin-staff\/detail\/([^/?#]+)$/.exec(hash || "");
-  if (detailMatch) return { mode: "detail", id: decodeURIComponent(detailMatch[1]) };
+  const editMatch = /^#admin-staff\/edit\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (editMatch) return { mode: "edit", id: editMatch[1] };
+  const detailMatch = /^#admin-staff\/detail\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (detailMatch) return { mode: "detail", id: detailMatch[1] };
   return { mode: "list", id: null };
 }
 
@@ -82,9 +83,14 @@ export default function StaffWorkspace({
     const requestSnapshot = sessionRef.current;
     setListState(prev => ({ ...prev, loading: true, error: "" }));
 
-    listStaff({ ...query, page: 0, size: 100 }, authorization, controller.signal)
+    listStaff({ ...query, size: STAFF_PAGE_SIZE }, authorization, controller.signal)
       .then(data => {
         if (controller.signal.aborted || !isCurrentSession(requestSnapshot)) return;
+        const lastPage = Math.max(0, data.totalPages - 1);
+        if (query.page > lastPage) {
+          setQuery(current => current === query ? { ...current, page: lastPage } : current);
+          return;
+        }
         setListState({ loading: false, data, error: "" });
       })
       .catch(error => {
@@ -108,9 +114,20 @@ export default function StaffWorkspace({
     }
     if (routeState.mode === "detail" && routeState.id) {
       setEditor(null);
-      const found = listState.data?.content?.find(row => String(row.id) === String(routeState.id));
-      if (found) setDetailTarget(found);
-      return;
+      if (detailTarget?.id === routeState.id) return;
+      setDetailTarget(null);
+      const controller = new AbortController();
+      getStaffDetail(routeState.id, authorization, controller.signal)
+        .then(detail => {
+          if (!controller.signal.aborted) setDetailTarget(detail);
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setActionError(error.message);
+            navigateHash("#admin-staff");
+          }
+        });
+      return () => controller.abort();
     }
     if (routeState.mode === "edit" && routeState.id) {
       setDetailTarget(null);
@@ -128,7 +145,7 @@ export default function StaffWorkspace({
         });
       return () => controller.abort();
     }
-  }, [routeState.mode, routeState.id, authorization, listState.data, editor?.value]);
+  }, [routeState.mode, routeState.id, authorization, detailTarget?.id, editor?.value]);
 
   useEffect(() => () => actionLockRef.current?.abort(), []);
 
@@ -524,8 +541,9 @@ export default function StaffWorkspace({
                 onSearch={keyword => {
                   setActionError("");
                   setNotice("");
-                  setQuery({ keyword, page: 0 });
+                  setQuery(current => ({ ...current, keyword: keyword.trim(), page: 0 }));
                 }}
+                onRoleChange={role => setQuery(current => ({ ...current, role, page: 0 }))}
                 onShowAll={() => {
                   setActionError("");
                   setNotice("");
@@ -562,7 +580,7 @@ export default function StaffWorkspace({
         />
       ) : null}
 
-      {!suspended && detailTarget ? (
+      {!suspended && routeState.mode === "detail" && detailTarget?.id === routeState.id ? (
         <StaffDetailModal
           staff={detailTarget}
           isSelf={isSelfAccount(detailTarget)}

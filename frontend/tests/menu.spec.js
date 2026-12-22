@@ -41,7 +41,7 @@ test('create, reject duplicate, edit, cancel and confirm deletion, then reset on
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Xóa Mocha mới', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Xóa Mocha mới', exact: true }).click();
-  await page.getByRole('button', { name: 'XÁC NHẬN XÓA' }).click();
+  await page.getByRole('button', { name: /^XÁC NHẬN XÓA$/i }).click();
   await expect(page.getByRole('cell', { name: 'Mocha mới', exact: true })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('row')).toHaveCount(5);
@@ -51,7 +51,7 @@ test('category creation, rename propagation and cancel deletion of a populated c
   await page.getByRole('button', { name: 'Nhóm món', exact: true }).click();
   await page.getByRole('button', { name: 'Xóa Cà phê', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('2 món đang hoạt động thuộc nhóm cũng sẽ bị ẩn');
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   await expect(page.getByRole('button', { name: 'Xóa Cà phê', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'Sửa Cà phê', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('menu-category-editor.png'), fullPage: true, scale: 'css' });
@@ -65,7 +65,7 @@ test('category creation, rename propagation and cancel deletion of a populated c
   await page.getByLabel('Tên nhóm món *').fill('Nước ép');
   await page.getByRole('button', { name: 'LƯU NHÓM MÓN' }).click();
   await page.getByRole('button', { name: 'Xóa Nước ép', exact: true }).click();
-  await page.getByRole('button', { name: 'XÁC NHẬN XÓA' }).click();
+  await page.getByRole('button', { name: /^XÁC NHẬN XÓA$/i }).click();
   await expect(page.getByRole('cell', { name: 'Nước ép', exact: true })).toHaveCount(0);
 });
 
@@ -91,7 +91,7 @@ test('pagination remains valid when the last row on the last page is deleted', a
   await page.getByRole('button', { name: 'Trang sau' }).click();
   await expect(page.getByRole('button', { name: 'Trang sau' })).toBeDisabled();
   await page.getByRole('button', { name: 'Xóa Nhóm thử 7', exact: true }).click();
-  await page.getByRole('button', { name: 'XÁC NHẬN XÓA' }).click();
+  await page.getByRole('button', { name: /^XÁC NHẬN XÓA$/i }).click();
   await expect(page.getByRole('row')).toHaveCount(11);
   await expect(page.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
 });
@@ -109,14 +109,14 @@ test('keyboard, accessibility and responsive containment', async ({ page }, test
   await expect(page.getByLabel('Mã món *')).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('menu-editor.png'), fullPage: true, scale: 'css' });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   await page.getByRole('button', { name: 'Sửa Caramel Latte', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('menu-edit.png'), fullPage: true, scale: 'css' });
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   await page.getByRole('button', { name: 'Xóa Caramel Latte', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'HỦY', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^HỦY$/i, exact: true })).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('menu-delete.png'), fullPage: true, scale: 'css' });
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: 'XÁC NHẬN XÓA' })).toBeFocused();
+  await expect(page.getByRole('button', { name: /^XÁC NHẬN XÓA$/i })).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

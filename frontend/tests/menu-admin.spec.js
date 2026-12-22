@@ -15,7 +15,7 @@ test('production route rejects staff before fetching menu data', async ({ page }
     if (new URL(request.url()).pathname.startsWith('/api/v1/menu/')) menuRequests.push(request.url());
   });
   await page.goto('http://127.0.0.1:15174/#admin-menu');
-  await expect(page.getByRole('alert')).toContainText('Chỉ quản trị viên');
+  await expect(page).toHaveURL(/#staff$/);
   expect(menuRequests).toEqual([]);
 });
 
@@ -52,11 +52,12 @@ test('production menu keeps exact prices and server versions across search and s
   });
 
   await page.goto('http://127.0.0.1:15174/#admin');
-  await page.getByRole('link', { name: 'Mở quản lý thực đơn' }).click();
-  await expect(page.getByRole('cell', { name: '999.999.999.999.999.999đ' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Chức năng quản trị' }).getByRole('link', { name: 'Thực đơn', exact: true }).click();
+  await expect(page.getByRole('cell', { name: '999.999.999.999.999.999 đ' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Tiêu chí tìm kiếm' }).selectOption('name');
   await page.getByRole('searchbox', { name: 'Tìm món' }).fill('Cà phê');
   const search = page.waitForRequest(request => new URL(request.url()).searchParams.get('keyword') === 'Cà phê');
-  await page.getByRole('button', { name: 'TÌM KIẾM', exact: true }).click();
+  await page.getByRole('button', { name: /^TÌM KIẾM$/i, exact: true }).click();
   await search;
   await page.getByRole('button', { name: 'Sửa Cà phê sữa' }).click();
   await expect(page.getByLabel('Đơn giá (đ)', { exact: false })).toHaveValue(price);
@@ -89,13 +90,13 @@ test('category confirmation preserves items on cancel and rejects a stale delete
   await page.getByRole('button', { name: 'Xóa Cà phê' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('2 món đang hoạt động');
-  await dialog.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await dialog.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   expect(deletes).toBe(0);
   await page.getByRole('button', { name: 'Xóa Cà phê' }).click();
-  await dialog.getByRole('button', { name: 'XÁC NHẬN XÓA' }).click();
+  await dialog.getByRole('button', { name: /^XÁC NHẬN XÓA$/i }).click();
   await expect(dialog.getByRole('alert')).toContainText('Dữ liệu đã thay đổi');
   expect(deletes).toBe(1);
-  await dialog.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await dialog.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Cà phê', exact: true })).toBeVisible();
 });
 
@@ -126,7 +127,7 @@ test('upload failure retains draft and a rejected save reuses the uploaded media
     return route.fulfill({ json: { content: [], totalElements: 0 } });
   });
   await page.goto('http://127.0.0.1:15174/#admin-menu');
-  await page.getByRole('button', { name: 'THÊM MÓN MỚI', exact: true }).click();
+  await page.getByRole('button', { name: /^THÊM MÓN MỚI$/i, exact: true }).click();
   await page.getByLabel('Mã món *').fill('TEST42');
   await page.getByLabel('Tên món *').fill('Coffee test');
   await page.getByLabel('Danh mục *').selectOption('CF');
@@ -174,7 +175,7 @@ test('menu mutation 401 expires the current session and clears the draft', async
     await route.fulfill({ status: 401, json: {} }); return true;
   });
   await page.getByRole('button', { name: 'LƯU MÓN', exact: true }).click();
-  await expect(page.getByText('Chỉ quản trị viên đã đăng nhập mới có thể quản lý thực đơn.')).toBeVisible();
+  await expect(page).toHaveURL(/#login(?:\?|$)/);
   await expect(page.getByLabel('Tên món *')).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem('smart_cafe_token'))).toBeNull();
 });
@@ -198,7 +199,7 @@ test('menu upload 401 expires session while csrf 403 preserves it', async ({ pag
   });
   await page.getByLabel('Ảnh sản phẩm', { exact: true }).setInputFiles({ name: 'menu.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') });
   await page.getByRole('button', { name: 'LƯU MÓN', exact: true }).click();
-  await expect(page.getByText('Chỉ quản trị viên đã đăng nhập mới có thể quản lý thực đơn.')).toBeVisible();
+  await expect(page).toHaveURL(/#login(?:\?|$)/);
   expect(await page.evaluate(() => sessionStorage.getItem('smart_cafe_token'))).toBeNull();
 });
 
@@ -293,8 +294,8 @@ test('a create with dropped response is read back without repeating POST', async
     }
     return false;
   });
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
-  await page.getByRole('button', { name: 'THÊM MÓN MỚI', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
+  await page.getByRole('button', { name: /^THÊM MÓN MỚI$/i, exact: true }).click();
   await page.getByLabel('Mã món *').fill('NEW1');
   await page.getByLabel('Tên món *').fill('New coffee');
   await page.getByLabel('Danh mục *').selectOption('CF');
@@ -354,13 +355,13 @@ for (const [kind, outcome] of [['items', 'changed'], ['categories', 'changed'], 
       await expect(page.getByRole('alert')).toContainText(outcome === 'missing' ? 'Chưa tìm thấy bản ghi'
         : outcome === 'unavailable' ? 'Không thể xử lý yêu cầu' : 'không tự ghi đè');
     }
-    await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+    await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
     await expect.poll(() => reads.categories).toBeGreaterThan(before.categories);
-    if (outcome === 'missing') await expect(page.getByRole('status').filter({ hasText: 'Không tìm thấy món' })).toBeVisible();
+    if (outcome === 'missing') await expect(page.getByRole('cell', { name: /Không tìm thấy món/ })).toBeVisible();
     else {
       await expect(page.getByRole('button', { name: `Sửa ${entity.name}` })).toBeVisible();
       if (kind === 'items') {
-        await expect(page.getByRole('cell', { name: '51.000đ', exact: true })).toBeVisible();
+        await expect(page.getByRole('cell', { name: '51.000 đ', exact: true })).toBeVisible();
         await expect(page.getByRole('combobox', { name: 'Lọc nhóm món' })).toContainText(category.name);
       } else {
         await page.getByRole('button', { name: 'Món', exact: true }).click();
@@ -440,17 +441,17 @@ for (const kind of ['items', 'categories']) {
       await page.getByRole('button', { name: `Xóa ${row.name}`, exact: true }).click();
       const before = lists;
       const dialog = page.getByRole('dialog');
-      await dialog.getByRole('button', { name: 'XÁC NHẬN XÓA' }).click();
+      await dialog.getByRole('button', { name: /^XÁC NHẬN XÓA$/i }).click();
       await expect(dialog.getByRole('alert')).toContainText('Chưa xác nhận được kết quả xóa');
-      await expect(dialog.getByRole('button', { name: 'XÁC NHẬN XÓA' })).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: /^XÁC NHẬN XÓA$/i })).toBeDisabled();
       if (outcome === 'cancel') await page.keyboard.press('Escape');
       else {
-        await dialog.getByRole('button', { name: 'KIỂM TRA KẾT QUẢ XÓA' }).click();
+        await dialog.getByRole('button', { name: /^KIỂM TRA KẾT QUẢ XÓA$/i }).click();
         if (outcome !== 'missing') {
           await expect(dialog.getByRole('alert')).toContainText(outcome === 'changed' ? 'Dữ liệu đã thay đổi'
             : outcome === 'unavailable' ? 'Không thể xử lý yêu cầu' : 'vẫn đang hoạt động');
-          await expect(dialog.getByRole('button', { name: 'XÁC NHẬN XÓA' })).toBeDisabled();
-          await dialog.getByRole('button', { name: 'HỦY', exact: true }).click();
+          await expect(dialog.getByRole('button', { name: /^XÁC NHẬN XÓA$/i })).toBeDisabled();
+          await dialog.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
         }
       }
       await expect(dialog).toHaveCount(0);
@@ -481,9 +482,9 @@ test('a group missing from options does not prevent editing its item from fresh 
     }
     return false;
   });
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   await page.getByRole('searchbox', { name: 'Tìm món' }).fill('TE01');
-  await page.getByRole('button', { name: 'TÌM KIẾM', exact: true }).click();
+  await page.getByRole('button', { name: /^TÌM KIẾM$/i, exact: true }).click();
   await page.getByRole('button', { name: 'Sửa New tea fixture' }).click();
   await expect(page.getByLabel('Danh mục *')).toHaveValue('TE');
   await page.getByRole('button', { name: 'LƯU MÓN', exact: true }).click();
@@ -499,9 +500,9 @@ test('opening create refreshes groups added by another admin after mount', async
     if (groupAdded) content.push({ code: 'TE', name: 'New tea group', version: '0' });
     await route.fulfill({ json: { content, totalElements: content.length } }); return true;
   });
-  await page.getByRole('button', { name: 'HỦY', exact: true }).click();
+  await page.getByRole('button', { name: /^HỦY$/i, exact: true }).click();
   groupAdded = true;
-  await page.getByRole('button', { name: 'THÊM MÓN MỚI', exact: true }).click();
+  await page.getByRole('button', { name: /^THÊM MÓN MỚI$/i, exact: true }).click();
   await page.getByLabel('Danh mục *').selectOption('TE');
   await expect(page.getByLabel('Danh mục *')).toHaveValue('TE');
 });

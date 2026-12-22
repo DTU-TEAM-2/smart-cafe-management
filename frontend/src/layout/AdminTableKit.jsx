@@ -80,6 +80,7 @@ export function AdminSearchBar({
   subtitle,
   headingRef,
   placeholder = "Tìm kiếm…",
+  searchLabel = placeholder,
   value = "",
   onChange,
   onSubmit,
@@ -109,13 +110,14 @@ export function AdminSearchBar({
           <div className="mfilm-search-box">
             <input
               type="text"
+              role="searchbox"
               className="mfilm-search-input"
               placeholder={placeholder}
               value={value}
               maxLength={160}
               disabled={disabled}
               onChange={(event) => onChange?.(event.target.value)}
-              aria-label={placeholder}
+              aria-label={searchLabel}
             />
             {value ? (
               <button

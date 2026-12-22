@@ -23,7 +23,7 @@ test('tiny oversized PNG/JPEG and malformed headers are rejected before any deco
   ];
   for (const file of cases) {
     await page.getByLabel('Ảnh sản phẩm', { exact: true }).setInputFiles(file);
-    await expect(page.getByRole('alert')).toContainText('Không đọc được ảnh');
+    await expect(page.getByRole('alert')).toContainText(/không (?:đọc|giải mã) được.*ảnh/i);
     await expect(page.getByRole('button', { name: 'LƯU MÓN', exact: true })).toBeDisabled();
     expect(await page.evaluate(() => window.imageDecodeCalls)).toBe(0);
   }

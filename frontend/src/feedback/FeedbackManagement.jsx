@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../auth/useAuth.js";
 import { AdminIcon } from "../layout/AdminChrome.jsx";
-import { AdminPagination, AdminSearchBar, matchesAnyViField } from "../layout/AdminTableKit.jsx";
+import { AdminPagination, AdminSearchBar } from "../layout/AdminTableKit.jsx";
 import { fetchFeedbackImageContent, imageUrl, readFeedback } from "./feedbackApi.js";
 import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./feedback.css";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 function parseFeedbackHashId(hash) {
   const match = /^#admin-feedback\/([^/?#]+)$/.exec(hash || "");
@@ -30,18 +30,29 @@ export default function FeedbackManagement({ onForbidden }) {
   const [keyword, setKeyword] = useState("");
   const [date, setDate] = useState("");
   const [sort, setSort] = useState("newest");
-  const [query, setQuery] = useState({ date: "", sort: "newest", revision: 0 });
+  const [query, setQuery] = useState({ date: "", sort: "newest", q: "", revision: 0 });
   const [validation, setValidation] = useState("");
 
-  return <section className="feedback-management" aria-labelledby="feedback-title">
+  function applyFilters(nextDate, nextSort, nextKeyword) {
+    if (parseFeedbackHashId(window.location.hash)) navigateHash("#admin-feedback");
+    if (nextDate && (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || nextDate < MIN_FEEDBACK_DATE || nextDate > MAX_FEEDBACK_DATE)) {
+      setValidation("Vui lòng chọn ngày hợp lệ từ 1000-01-01 đến 9998-12-31.");
+      setQuery(null);
+      return;
+    }
+    setValidation("");
+    setQuery(current => ({ date: nextDate, sort: nextSort, q: nextKeyword.trim(), revision: (current?.revision ?? 0) + 1 }));
+  }
+
+  return <section className="feedback-management" aria-label="Quản lý phản hồi">
     <AdminSearchBar
       title="Quản lý phản hồi"
       subtitle="Đánh giá và góp ý từ khách hàng"
       placeholder="Tìm nhanh phản hồi theo tên khách, email, nội dung…"
       value={keyword}
       onChange={setKeyword}
-      onSubmit={setKeyword}
-      onClear={() => setKeyword("")}
+      onSubmit={value => applyFilters(date, sort, value)}
+      onClear={() => applyFilters(date, sort, "")}
       extraControls={
         <>
           <input
@@ -56,8 +67,7 @@ export default function FeedbackManagement({ onForbidden }) {
             onChange={event => {
               const next = event.target.value;
               setDate(next);
-              setValidation("");
-              setQuery({ date: next, sort, revision: Date.now() });
+              applyFilters(next, sort, query?.q ?? "");
             }}
           />
           <select
@@ -68,26 +78,24 @@ export default function FeedbackManagement({ onForbidden }) {
             onChange={event => {
               const nextSort = event.target.value;
               setSort(nextSort);
-              setQuery({ date, sort: nextSort, revision: Date.now() });
+              applyFilters(date, nextSort, query?.q ?? "");
             }}
           >
             <option value="newest">Mới nhất</option>
             <option value="oldest">Cũ nhất</option>
           </select>
-          {(date || keyword) ? (
-            <button
-              type="button"
-              className="mfilm-filter-pill"
-              onClick={() => {
-                setKeyword("");
-                setDate("");
-                setValidation("");
-                setQuery({ date: "", sort, revision: Date.now() });
-              }}
-            >
-              Đặt lại
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="mfilm-filter-pill"
+            onClick={() => {
+              setKeyword("");
+              setDate("");
+              setSort("newest");
+              applyFilters("", "newest", "");
+            }}
+          >
+            {date || keyword || sort !== "newest" ? "Đặt lại" : "Tải lại phản hồi"}
+          </button>
         </>
       }
     />
@@ -97,7 +105,6 @@ export default function FeedbackManagement({ onForbidden }) {
         key={`${token}:${JSON.stringify(query)}`}
         token={token}
         query={query}
-        keyword={keyword}
         captureSession={captureSession}
         isCurrentSession={isCurrentSession}
         expireSession={expireSession}
@@ -107,7 +114,7 @@ export default function FeedbackManagement({ onForbidden }) {
   </section>;
 }
 
-function FeedbackResults({ token, query, keyword, captureSession, isCurrentSession, expireSession, onForbidden }) {
+function FeedbackResults({ token, query, captureSession, isCurrentSession, expireSession, onForbidden }) {
   const hash = useHashRoute();
   const [resource, setResource] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
@@ -119,7 +126,7 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
       navigateHash(`#admin-feedback/${encodeURIComponent(String(nextId))}`);
     }
   }, []);
-  const [localPage, setLocalPage] = useState(0);
+  const [page, setPage] = useState(0);
 
   const handleAccessDenied = useCallback((error, snapshot) => {
     if (![401, 403].includes(error.status) || !isCurrentSession(snapshot)) return false;
@@ -134,13 +141,20 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
     const snapshot = captureSession();
     const controller = new AbortController();
     setResource(prev => (prev.data ? { ...prev, loading: true, error: null } : { loading: true }));
-    const params = new URLSearchParams({ page: "0", size: "100", sort: query.sort });
+    const params = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE), sort: query.sort });
     if (query.date) params.set("date", query.date);
+    if (query.q) params.set("q", query.q);
     Promise.resolve().then(() => {
       if (!controller.signal.aborted) return readFeedback(`?${params}`, token, controller.signal);
     }).then(data => {
       if (controller.signal.aborted || !isCurrentSession(snapshot)) return;
-      if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0) throw new Error("Phản hồi máy chủ không hợp lệ.");
+      if (!Array.isArray(data?.content) || !Number.isSafeInteger(data.totalElements) || data.totalElements < 0
+          || data.page !== page || data.size !== PAGE_SIZE) throw new Error("Phản hồi máy chủ không hợp lệ.");
+      const lastPage = Math.max(0, Math.ceil(data.totalElements / PAGE_SIZE) - 1);
+      if (page > lastPage && !data.content.length) {
+        setPage(lastPage);
+        return;
+      }
       setResource({ data });
     }).catch(error => {
       if (!controller.signal.aborted && isCurrentSession(snapshot) && !handleAccessDenied(error, snapshot)) {
@@ -148,30 +162,12 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
       }
     });
     return () => controller.abort();
-  }, [token, query, retry, captureSession, isCurrentSession, handleAccessDenied]);
+  }, [token, query, page, retry, captureSession, isCurrentSession, handleAccessDenied]);
 
-  useEffect(() => {
-    setLocalPage(0);
-  }, [keyword]);
-
-  const filteredItems = useMemo(() => {
-    const items = resource.data?.content ?? [];
-    return items.filter(item =>
-      matchesAnyViField([`#${item.id}`, item.creator, item.email, item.content, dateLabel(item.date)], keyword),
-    );
-  }, [resource.data, keyword]);
-
-  const totalElements = filteredItems.length;
-  const totalPages = Math.max(1, Math.ceil(totalElements / PAGE_SIZE));
-  const safePage = Math.min(localPage, totalPages - 1);
-  const visibleItems = useMemo(
-    () => filteredItems.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
-    [filteredItems, safePage],
-  );
-  const selectedPreview = useMemo(
-    () => filteredItems.find(item => item.id === selected) ?? null,
-    [filteredItems, selected],
-  );
+  const visibleItems = resource.data?.content ?? [];
+  const totalElements = resource.data?.totalElements ?? 0;
+  const totalPages = Math.ceil(totalElements / PAGE_SIZE);
+  const selectedPreview = visibleItems.find(item => item.id === selected);
 
   return (
     <section aria-label="Danh sách phản hồi" aria-busy={Boolean(resource.loading)}>
@@ -198,7 +194,7 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
                     {visibleItems.length === 0 ? (
                       <tr>
                         <td colSpan={6} style={{ textAlign: "center", padding: "36px 16px", color: "#b4a390" }}>
-                          {keyword.trim() || query.date ? "Không tìm thấy phản hồi phù hợp." : "Chưa có phản hồi."}
+                          {query.q || query.date ? "Không tìm thấy phản hồi phù hợp." : "Chưa có phản hồi."}
                         </td>
                       </tr>
                     ) : (
@@ -222,7 +218,7 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
                               <button
                                 type="button"
                                 className="lecker-icon-btn is-view"
-                                aria-label={`Xem chi tiết phản hồi ${item.id}`}
+                                aria-label={`Xem phản hồi ${item.id}`}
                                 title="Xem đầy đủ phản hồi"
                                 onClick={() => setSelected(item.id)}
                               >
@@ -237,13 +233,16 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
                 </table>
               </div>
               <AdminPagination
-                page={safePage}
+                page={resource.data.page}
                 totalPages={totalPages}
                 totalElements={totalElements}
                 pageSize={PAGE_SIZE}
                 noun="phản hồi"
                 disabled={Boolean(resource.loading)}
-                onPageChange={setLocalPage}
+                onPageChange={nextPage => {
+                  setSelected(null);
+                  setPage(nextPage);
+                }}
               />
             </div>
           </div>
@@ -252,6 +251,7 @@ function FeedbackResults({ token, query, keyword, captureSession, isCurrentSessi
 
       {selected && resource.data ? (
         <FeedbackDetailModal
+          key={selected}
           id={selected}
           preview={selectedPreview}
           token={token}

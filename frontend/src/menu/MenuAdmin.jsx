@@ -6,8 +6,6 @@ import {
   AdminSearchBar,
   BulkDeleteDialog,
   DeleteBar,
-  matchesAnyViField,
-  matchesViSearch,
   useSelectRows,
 } from '../layout/AdminTableKit.jsx';
 import MenuEditor from './MenuEditor.jsx';
@@ -78,35 +76,16 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
   const heading = useRef(null);
   const itemView = kind === 'items';
   const noun = itemView ? 'món' : 'nhóm món';
-  const exactResult = result?.kind === kind && result?.revision === revision ? result : null;
-  const current = exactResult ?? (result?.kind === kind && result?.data ? result : null);
+  const queryResult = result?.kind === kind && result.query === query ? result : null;
+  const exactResult = queryResult?.revision === revision ? queryResult : null;
+  const current = exactResult ?? (queryResult?.data ? queryResult : null);
   const refreshing = Boolean(current && !exactResult);
   const currentCategories = categoryResult?.revision === revision && categoryResult.attempt === categoryAttempt ? categoryResult : null;
   const categories = currentCategories?.data ?? categoryResult?.data ?? null;
-  const allRows = current?.data?.content ?? [];
-  const filteredRows = useMemo(() => {
-    return allRows.filter(row => {
-      if (itemView && query.categoryCode && row.categoryCode !== query.categoryCode) return false;
-      const term = keyword.trim();
-      if (!term) return true;
-      if (!itemView) {
-        return matchesAnyViField([row.code, row.name, row.description], term);
-      }
-      if (query.field === 'code') return matchesViSearch(row.code, term);
-      if (query.field === 'name') return matchesViSearch(row.name, term);
-      if (query.field === 'price') return matchesAnyViField([String(row.price ?? ''), formatMenuPrice(row.price)], term);
-      if (query.field === 'category') return matchesAnyViField([row.categoryName, row.categoryCode], term);
-      return matchesAnyViField([row.code, row.name, row.categoryName, String(row.price ?? ''), row.available ? 'Có sẵn' : 'Hết món'], term);
-    });
-  }, [allRows, itemView, query.categoryCode, query.field, keyword]);
-
-  const totalElements = filteredRows.length;
+  const rows = current?.data?.content ?? [];
+  const totalElements = current?.data?.totalElements ?? 0;
   const pageCount = Math.max(1, Math.ceil(totalElements / pageSize));
-  const safePage = Math.min(query.page, pageCount - 1);
-  const rows = useMemo(
-    () => filteredRows.slice(safePage * pageSize, (safePage + 1) * pageSize),
-    [filteredRows, safePage],
-  );
+  const safePage = query.page;
   const {
     selectedIds,
     openBulk,
@@ -117,19 +96,28 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
     handleSelectAll,
     handleSelectRow,
     clearSelected,
-  } = useSelectRows(rows, row => row.code, `${kind}:${query.field}:${keyword}:${query.categoryCode}:${safePage}:${rows.length}`);
+  } = useSelectRows(rows, row => row.code, `${kind}:${query.field}:${query.keyword}:${query.categoryCode}:${safePage}`);
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = { page: 0, size: 100, keyword: '' };
+    const params = { page: query.page, size: pageSize, keyword: query.keyword };
+    if (kind === 'items') {
+      params.field = query.field;
+      if (query.categoryCode) params.categoryCode = query.categoryCode;
+    }
     listMenu(kind, params, authorization, controller.signal).then(data => {
       if (controller.signal.aborted) return;
-      setResult({ kind, revision, data });
+      const lastPage = Math.max(0, Math.ceil(data.totalElements / pageSize) - 1);
+      if (query.page > lastPage) {
+        setQuery(current => current === query ? { ...current, page: lastPage } : current);
+        return;
+      }
+      setResult({ kind, query, revision, data });
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ kind, revision, error: error.message });
+      if (!controller.signal.aborted) setResult({ kind, query, revision, error: error.message });
     });
     return () => controller.abort();
-  }, [authorization, kind, revision]);
+  }, [authorization, kind, query, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -404,11 +392,11 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
                 subtitle="Danh mục món, đơn giá và trạng thái phục vụ"
                 headingRef={heading}
                 placeholder={`Tìm nhanh ${noun}…`}
+                searchLabel={itemView ? "Tìm món" : "Tìm nhóm món"}
                 value={keyword}
                 disabled={busy}
                 onChange={(val) => {
                   setKeyword(val);
-                  setQuery(prev => ({ ...prev, page: 0 }));
                   setActionError('');
                 }}
                 onSubmit={submitSearchValue}
@@ -438,7 +426,7 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
                         disabled={busy}
                         value={query.field}
                         onChange={event => {
-                          changeQuery({ ...query, field: event.target.value, page: 0 });
+                          changeQuery({ ...query, field: event.target.value, keyword: '', page: 0 });
                         }}
                       >
                         <option value="all">Tất cả trường</option>

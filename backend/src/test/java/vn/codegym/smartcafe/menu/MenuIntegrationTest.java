@@ -194,7 +194,7 @@ class MenuIntegrationTest {
 
     @Test @WithMockUser(roles = "ADMIN") void searchPaginationAndLiteralWildcards() throws Exception {
         fixtures();
-        for (String[] search : new String[][] {{"code", "cf01"}, {"name", "BLACK"}, {"price", "15000"}, {"category", "ca phe"}}) {
+        for (String[] search : new String[][] {{"code", "cf01"}, {"name", "BLACK"}, {"price", "15000"}, {"category", "ca phe"}, {"all", "black"}, {"all", "15000"}}) {
             mvc.perform(get("/api/v1/menu/items").param("field", search[0]).param("keyword", search[1]))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].code").value("CF01"));
         }

@@ -42,8 +42,8 @@ test("admin creates news with explicit recipients and safe text content", async 
   await page.getByRole("link", { name: "Viết tin mới" }).click();
   await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
   await expect(page.getByText("Chọn ít nhất một nhóm người nhận.", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Tiêu đề", { exact: false })).toHaveAttribute("aria-invalid", "true");
-  await page.getByLabel("Tiêu đề", { exact: false }).fill("Câu chuyện mới");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Câu chuyện mới");
   await page.getByLabel("Nội dung", { exact: false }).fill("<script>window.__unsafe = true</script>");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await page.getByRole("checkbox", { name: /Khách hàng/ }).check();
@@ -66,7 +66,7 @@ test("editor validates and submits the same normalized Unicode text as the serve
   await page.goto("/#news/new");
   const title = "ế".repeat(200);
   const summary = "à".repeat(500);
-  await page.getByLabel("Tiêu đề").fill(` ${title}\u3000`);
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill(` ${title}\u3000`);
   await page.getByLabel("Tóm tắt").fill(` ${summary}\u3000`);
   await page.getByLabel("Nội dung").fill("\u00a0Nội dung\u00a0");
   await page.getByRole("checkbox", { name: /Khách hàng/ }).check();
@@ -94,8 +94,8 @@ test("lost create response and missing old slug never replay a POST", async ({ p
   await page.route("**/api/v1/news/images/*", route => route.fulfill({ status: 404 }));
   await page.goto("/#news/new");
   await page.reload();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(article.title);
-  await expect(page.getByLabel("Tiêu đề")).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(article.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toBeDisabled();
   await expect(page.getByLabel("Trạng thái", { exact: true })).toHaveValue("PUBLISHED");
   await expect(page.getByText("2/20", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng tin", exact: true })).toBeDisabled();
@@ -110,7 +110,7 @@ test("lost create response and missing old slug never replay a POST", async ({ p
     };
   });
   await exportBackup.click();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(article.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(article.title);
   await page.reload();
   await expect(page.getByLabel("Nội dung")).toHaveValue(article.body);
 
@@ -120,15 +120,15 @@ test("lost create response and missing old slug never replay a POST", async ({ p
   expect(backup.suggestedFilename()).toBe("tin-tuc-can-doi-soat.json");
   expect(JSON.parse(await readFile(await backup.path(), "utf8"))).toEqual({ slug: article.slug, body: article });
   await page.reload();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(article.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(article.title);
   const startAnother = page.getByRole("button", { name: "Bỏ đối soát và soạn bài khác" });
   page.once("dialog", dialog => dialog.dismiss());
   await startAnother.click();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(article.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(article.title);
   page.once("dialog", dialog => dialog.accept());
   await startAnother.click();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue("");
-  await expect(page.getByLabel("Tiêu đề")).toBeEditable();
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toBeEditable();
   expect(posts).toBe(0);
 });
 
@@ -138,7 +138,7 @@ test("a different article found at the same slug requires confirmation to leave 
     JSON.stringify({ slug: "ca-phe", custom: false })));
   await page.route("**/api/v1/news/by-slug/ca-phe", route => route.fulfill({ json: fixture, headers: { ETag: '"0"' } }));
   await page.goto("/#news/new");
-  await expect(page.getByLabel("Tiêu đề")).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Gửi lại lần lưu này" })).toHaveCount(0);
   await page.getByRole("button", { name: "Kiểm tra bài đã lưu" }).click();
   const open = page.getByRole("button", { name: "Mở bài tìm thấy" });
@@ -158,7 +158,7 @@ test("incompatible recovery data stays exportable without breaking the editor", 
   await page.addInitScript(record => sessionStorage.setItem("lecker_news_pending:1", JSON.stringify(record)), saved);
   await page.route(`**/api/v1/news/by-slug/${fixture.slug}`, route => route.fulfill({ json: fixture, headers: { ETag: '"0"' } }));
   await page.goto("/#news/new");
-  await expect(page.getByLabel("Tiêu đề")).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toBeDisabled();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Tải bản sao JSON" }).click();
   const backup = await download;
@@ -183,12 +183,12 @@ test("a storage failure preserves the draft before sending a creation", async ({
     return route.fulfill({ status: 201, json: fixture });
   });
   await page.goto("/#news/new");
-  await page.getByLabel("Tiêu đề").fill("Bản chưa gửi");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Bản chưa gửi");
   await page.getByLabel("Nội dung").fill("Nội dung đang soạn");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Trình duyệt không lưu được thông tin đối soát");
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue("Bản chưa gửi");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Bản chưa gửi");
   await expect(page.getByLabel("Nội dung")).toBeEditable();
   expect(posts).toBe(0);
 });
@@ -257,10 +257,10 @@ test("editing sends If-Match and keeps unsaved text after a conflict", async ({ 
     return route.fulfill({ json: fixture, headers: { ETag: '"0"' } });
   });
   await page.goto(`/#news/${fixture.id}/edit`);
-  await page.getByLabel("Tiêu đề", { exact: false }).fill("Nội dung tôi chưa muốn mất");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Nội dung tôi chưa muốn mất");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByRole("alert")).toContainText("Bài viết đã được thay đổi ở nơi khác");
-  await expect(page.getByLabel("Tiêu đề", { exact: false })).toHaveValue("Nội dung tôi chưa muốn mất");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Nội dung tôi chưa muốn mất");
   expect(ifMatch).toBe('"0"');
   await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toBeDisabled();
 });
@@ -276,7 +276,7 @@ test("a failed conflict reload keeps the draft visible and a successful retry re
       headers: { ETag: latest ? '"1"' : '"0"' } });
   });
   await page.goto(`/#news/${fixture.id}/edit`);
-  const title = page.getByLabel("Tiêu đề");
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   await title.fill("Bản nháp cần giữ");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByRole("alert")).toContainText("Bài viết đã được thay đổi ở nơi khác");
@@ -304,12 +304,12 @@ test("a lost PUT response allows checking the newer version while preserving the
     return route.fulfill({ json: { ...fixture, version: writes }, headers: { ETag: `"${writes}"` } });
   });
   await page.goto(`/#news/${fixture.id}/edit`);
-  await page.getByLabel("Tiêu đề").fill("Bản cập nhật đang soạn");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Bản cập nhật đang soạn");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
   await page.getByRole("button", { name: "Kiểm tra phiên bản máy chủ" }).click();
   await expect(page.getByRole("alert")).toContainText("Phiên bản trên máy chủ đã thay đổi");
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue("Bản cập nhật đang soạn");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Bản cập nhật đang soạn");
   await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toBeDisabled();
   expect(writes).toBe(1);
 });
@@ -326,7 +326,7 @@ test("a lost PUT can be verified by version and content while keeping later edit
     return route.fulfill(committed ?? { json: fixture, headers: { ETag: '"0"' } });
   });
   await page.goto(`/#news/${fixture.id}/edit`);
-  const title = page.getByLabel("Tiêu đề");
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   await title.fill("Bản đã lưu trên máy chủ");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
@@ -356,7 +356,7 @@ test("a failed recovery reload owns the editor and retains both drafts", async (
     return route.fulfill({ json: fixture, headers: { ETag: '"0"' } });
   });
   await page.goto(`/#news/${fixture.id}/edit`);
-  const title = page.getByLabel("Tiêu đề");
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   await title.fill("Nội dung đã gửi");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
@@ -395,13 +395,13 @@ test("a 201 with mismatched content retains recovery until the saved article mat
   });
   await page.route("**/api/v1/news/by-slug/*", route => route.fulfill(committed));
   await page.goto("/#news/new");
-  await page.getByLabel("Tiêu đề").fill("Bài cần đối soát");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Bài cần đối soát");
   await page.getByLabel("Nội dung").fill("Nội dung bài cần đối soát");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
   await expect(page).toHaveURL(/#news\/new$/);
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue("Bài cần đối soát");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Bài cần đối soát");
   await page.getByRole("button", { name: "Kiểm tra bài đã lưu" }).click();
   await expect(page).toHaveURL(new RegExp(`#news/${fixture.id}$`));
   expect(writes).toBe(1);
@@ -434,11 +434,11 @@ test("dirty editor protects cancel and browser back navigation", async ({ page }
   await setup(page);
   await page.goto("/#news");
   await page.getByRole("link", { name: "Viết tin mới" }).click();
-  await page.getByLabel("Tiêu đề", { exact: false }).fill("Bản đang viết");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Bản đang viết");
   page.once("dialog", dialog => dialog.dismiss());
   await page.getByRole("link", { name: "Hủy và quay lại" }).click();
   await expect(page).toHaveURL(/#news\/new$/);
-  await expect(page.getByLabel("Tiêu đề", { exact: false })).toHaveValue("Bản đang viết");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Bản đang viết");
   page.once("dialog", dialog => dialog.dismiss());
   await page.goBack();
   await expect(page).toHaveURL(/#news\/new$/);
@@ -459,7 +459,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   const prompts = [];
   page.on("dialog", async dialog => { prompts.push(dialog.message()); await dialog.dismiss(); });
   await page.goto("/#news/new");
-  const title = page.getByLabel("Tiêu đề");
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   const content = page.getByLabel("Nội dung");
   await title.fill("Bản đang viết");
   await content.fill("Nội dung cần giữ");
@@ -512,7 +512,7 @@ for (const [name, destination] of [["Thực đơn", /#customer$/], ["Tin tức",
 
     await page.getByRole("link", { name: "Viết tin mới" }).click();
     await expect(page).toHaveURL(/#news\/new$/);
-    const title = page.getByLabel("Tiêu đề");
+    const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
     const content = page.getByLabel("Nội dung");
     await title.fill("Bản đang viết");
     await content.fill("Nội dung chưa lưu");
@@ -608,7 +608,7 @@ test("admin read without an ETag offers a retry before opening the editor", asyn
   await expect(page.getByRole("button", { name: "Lưu thay đổi" })).toHaveCount(0);
   tag = '"0"';
   await page.getByRole("button", { name: "Thử lại" }).click();
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(fixture.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(fixture.title);
 });
 
 test("private images use bearer, uploading preserves images and invalid files are rejected", async ({ page }) => {
@@ -619,7 +619,7 @@ test("private images use bearer, uploading preserves images and invalid files ar
   await page.route("**/api/v1/news/images/42", route => { auth = route.request().headers().authorization; return route.fulfill({ contentType: "image/png", body: pixel }); });
   await page.route("**/api/v1/news", route => { posted = route.request().postDataJSON(); return route.fulfill({ status: 201, ...writeResponse(posted) }); });
   await page.goto("/#news/new");
-  await page.getByLabel("Tiêu đề", { exact: false }).fill("Tin có ảnh");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Tin có ảnh");
   await page.getByLabel("Nội dung", { exact: false }).fill("Nội dung tin có ảnh");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await page.locator('input[type="file"]').setInputFiles({ name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg/>") });
@@ -685,13 +685,13 @@ test("staff socket refreshes the feed and reconnects without putting tokens in U
   await page.routeWebSocket("**/api/v1/news/events", ws => { socket = ws; ws.onMessage(() => ws.send('{"type":"READY"}')); });
   await page.route("**/api/v1/news?*", route => route.fulfill({ json: { content: [{ ...fixture, title }], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 } }));
   await page.goto("/#news");
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   title = "Tin vừa được cập nhật"; socket.send('{"type":"NEWS_CHANGED"}');
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   expect(socket.url()).not.toContain("token");
   socket.close({ code: 1011, reason: "Test disconnect" });
-  await expect(page.getByText(/Đang kết nối cập nhật tin tức/)).toBeVisible();
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Đang đồng bộ" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
 });
 
 test("staff reconnects when the socket opens but never confirms it is ready", async ({ page }) => {
@@ -710,7 +710,7 @@ test("staff reconnects when the socket opens but never confirms it is ready", as
   await expect.poll(() => bearerFrames).toBe(1);
   await page.clock.runFor(17000);
   await expect.poll(() => connections).toBe(2);
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   await page.clock.runFor(17000);
   expect(connections).toBe(2);
 });
@@ -742,9 +742,9 @@ test("staff retries when socket construction and its first send fail", async ({ 
   await page.clock.fastForward(1100);
   await expect.poll(attempts).toBe(2);
   await expect.poll(() => page.evaluate(() => window.newsSocketSendFailed)).toBe(true);
-  await expect(page.getByText("Đang kết nối cập nhật tin tức.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Đang đồng bộ" })).toBeVisible();
   await page.clock.fastForward(2100);
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   expect(await attempts()).toBe(3);
   expect(uncaught).toEqual([]);
 });
@@ -786,7 +786,7 @@ for (const [path, broken, message] of [
   await expect(page.getByRole("alert")).toContainText(message);
   payload = apiPath ? fixture : { content: [fixture], totalElements: 1, totalPages: 1, last: true, page: 0, size: 6 };
   await page.getByRole("button", { name: "Thử lại" }).click();
-  if (path.endsWith("/edit")) await expect(page.getByLabel("Tiêu đề")).toHaveValue(fixture.title);
+  if (path.endsWith("/edit")) await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(fixture.title);
   else await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
 });
 
@@ -801,11 +801,11 @@ test("policy-close reconnects only after the server confirms the STAFF identity 
     connections++; socket = ws; ws.onMessage(() => ws.send('{"type":"READY"}'));
   });
   await page.goto("/#news");
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   socket.close({ code: 1008, reason: "Revalidate current identity" });
   await expect.poll(() => accountChecks).toBeGreaterThan(1);
   await expect.poll(() => connections).toBe(2);
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
 });
 
 test("policy-close stops reconnecting when the current session is revoked", async ({ page }) => {
@@ -818,7 +818,7 @@ test("policy-close stops reconnecting when the current session is revoked", asyn
     connections++; socket = ws; ws.onMessage(() => ws.send('{"type":"READY"}'));
   });
   await page.goto("/#news");
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   revoked = true; socket.close({ code: 1008, reason: "Session revoked" });
   await expect(page.getByText("Đăng nhập để xem những tin tức dành cho bạn.")).toBeVisible();
   await page.clock.fastForward(35000);
@@ -894,10 +894,10 @@ test(`conflict feedback identifies ${code} and preserves the draft`, async ({ pa
     ? route.fulfill({ status: 409, json: { status: 409, code } })
     : route.fulfill({ json: fixture, headers: { ETag: '"0"' } }));
   await page.goto(`/#news/${fixture.id}/edit`);
-  await page.getByLabel("Tiêu đề", { exact: false }).fill("Nội dung chưa muốn mất");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Nội dung chưa muốn mất");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(message);
-  await expect(page.getByLabel("Tiêu đề", { exact: false })).toHaveValue("Nội dung chưa muốn mất");
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue("Nội dung chưa muốn mất");
   if (code !== "NEWS_SLUG_TAKEN") await expect(page.getByRole("alert")).not.toContainText("Đường dẫn");
 });
 
@@ -1035,7 +1035,7 @@ test("an active tab cannot infer a broken transport from a quiet ready socket", 
     socket.onMessage(() => socket.send('{"type":"READY"}'));
   });
   await page.goto("/#news");
-  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  const ready = page.getByRole("status").filter({ hasText: "Tự động cập nhật" });
   await expect(ready).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const before = reads;
@@ -1068,7 +1068,7 @@ test("returning to a visible tab replaces a silent socket and refreshes news onc
   });
   await page.goto("/#news");
   await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.clock.runFor(50);
   expect(sockets).toBe(1);
@@ -1090,7 +1090,7 @@ test("returning to a visible tab replaces a silent socket and refreshes news onc
     window.dispatchEvent(new Event("focus"));
   });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.clock.runFor(50);
   expect(sockets).toBe(2);
@@ -1108,7 +1108,7 @@ test("an offline event retires a ready socket and reconnects once online", async
     socket.onMessage(() => socket.send('{"type":"READY"}'));
   });
   await page.goto("/#news");
-  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  const ready = page.getByRole("status").filter({ hasText: "Tự động cập nhật" });
   await expect(ready).toBeVisible();
   await page.clock.fastForward(60000);
   await expect(ready).toBeVisible();
@@ -1171,7 +1171,7 @@ for (const [reason, invalidResponse] of Object.entries(invalidUploads)) test(`up
   await expect(page.getByRole("alert")).toContainText("Chưa rõ kết quả tải ảnh.");
   await expect(input).toBeDisabled();
   await expect(page.getByText("1/20", { exact: true })).toBeVisible();
-  await page.getByLabel("Tiêu đề").fill("Bài có ảnh");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Bài có ảnh");
   await page.getByLabel("Nội dung").fill("Nội dung");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
@@ -1213,7 +1213,7 @@ test("a quiet socket receiving heartbeats stays connected without extra REST rea
     socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
   });
   await page.goto("/#news");
-  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  const ready = page.getByRole("status").filter({ hasText: "Tự động cập nhật" });
   await expect(ready).toBeVisible();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   const before = reads;
@@ -1239,7 +1239,7 @@ test("repeated READY then missing heartbeats backs off until sustained traffic",
   await page.clock.pauseAt(new Date("2026-11-12T00:01:00Z"));
   await setup(page, "STAFF");
   const sockets = [];
-  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
+  const ready = page.getByRole("status").filter({ hasText: "Tự động cập nhật" });
   await page.routeWebSocket("**/api/v1/news/events", socket => {
     sockets.push(socket);
     socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":5000}'));
@@ -1293,8 +1293,8 @@ test("a half-open visible socket recovers after missed heartbeats and reloads mi
     });
   });
   await page.goto("/#news");
-  const ready = page.getByText("Tin tức tự cập nhật khi có thay đổi.");
-  const reconnecting = page.getByText(/Đang kết nối cập nhật tin tức/);
+  const ready = page.getByRole("status").filter({ hasText: "Tự động cập nhật" });
+  const reconnecting = page.getByRole("status").filter({ hasText: "Đang đồng bộ" });
   await expect(ready).toBeVisible();
   await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
 
@@ -1379,12 +1379,12 @@ test("two clients (ADMIN and STAFF) synchronize live updates and recover from a 
     });
 
     await staffPage.goto("/#news");
-    await expect(staffPage.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+    await expect(staffPage.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
     await expect(staffPage.getByRole("heading", { name: fixture.title })).toBeVisible();
 
     // 1. Live delivery: ADMIN publishes -> STAFF updates immediately.
     await adminPage.goto("/#news/new");
-    await adminPage.getByLabel("Tiêu đề").fill("Tin đồng bộ tức thời");
+    await adminPage.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Tin đồng bộ tức thời");
     await adminPage.getByLabel("Nội dung").fill("Nội dung thông báo ca sáng.");
     await adminPage.getByLabel("Trạng thái", { exact: true }).selectOption("PUBLISHED");
     await adminPage.getByRole("checkbox", { name: /Nhân viên/ }).check();
@@ -1395,7 +1395,7 @@ test("two clients (ADMIN and STAFF) synchronize live updates and recover from a 
     // 2. Half-open drop: STAFF misses frames while ADMIN publishes -> STAFF detects missed heartbeat and reconciles.
     dropFrames = true;
     await adminPage.goto("/#news/new");
-    await adminPage.getByLabel("Tiêu đề").fill("Tin phục hồi sau rớt gói");
+    await adminPage.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Tin phục hồi sau rớt gói");
     await adminPage.getByLabel("Nội dung").fill("Nội dung đồng bộ sau reconnect.");
     await adminPage.getByLabel("Trạng thái", { exact: true }).selectOption("PUBLISHED");
     await adminPage.getByRole("checkbox", { name: /Nhân viên/ }).check();
@@ -1404,10 +1404,10 @@ test("two clients (ADMIN and STAFF) synchronize live updates and recover from a 
     await expect(staffPage.getByRole("heading", { name: "Tin phục hồi sau rớt gói" })).toHaveCount(0);
 
     await staffPage.clock.fastForward(60500);
-    await expect(staffPage.getByText(/Đang kết nối cập nhật tin tức/)).toBeVisible();
+    await expect(staffPage.getByRole("status").filter({ hasText: "Đang đồng bộ" })).toBeVisible();
     dropFrames = false;
     await staffPage.clock.fastForward(1100);
-    await expect(staffPage.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+    await expect(staffPage.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
     await expect(staffPage.getByRole("heading", { name: "Tin phục hồi sau rớt gói" })).toBeVisible();
   } finally {
     await adminContext.close();
@@ -1496,7 +1496,7 @@ test("list, detail, archive dialog and editor avoid overflow, overlap and clippi
   // 3. Editor layout + slug aria-invalid + long recovery slug wrapping.
   await page.goto("/#news/new");
   const slugInput = page.getByLabel("Đường dẫn riêng", { exact: true });
-  await page.getByLabel("Tiêu đề").fill("Tiêu đề hợp lệ");
+  await page.getByRole("textbox", { name: /^Tiêu đề/ }).fill("Tiêu đề hợp lệ");
   await page.getByLabel("Nội dung").fill("Nội dung hợp lệ");
   await page.getByRole("checkbox", { name: /Nhân viên/ }).check();
   await slugInput.fill("Khong hop le!");
@@ -1548,7 +1548,7 @@ test("waking from device sleep where monotonic time paused still reconnects a st
     socket.onMessage(() => socket.send('{"type":"READY","heartbeatIntervalMs":25000}'));
   });
   await page.goto("/#news");
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
   expect(sockets).toBe(1);
 
@@ -1560,7 +1560,7 @@ test("waking from device sleep where monotonic time paused still reconnects a st
   });
   await expect.poll(() => sockets).toBe(2);
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
 });
 
 test("archive error focuses the alert and uncertain edit guards navigation even when unchanged", async ({ page }) => {
@@ -1581,7 +1581,7 @@ test("archive error focuses the alert and uncertain edit guards navigation even 
 
   // 2. Submitting an unchanged edit whose PUT drops still guards navigation to protect recovery state.
   await page.goto(`/#news/${fixture.id}/edit`);
-  await expect(page.getByLabel("Tiêu đề")).toHaveValue(fixture.title);
+  await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveValue(fixture.title);
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả lưu bài");
   const prompts = [];

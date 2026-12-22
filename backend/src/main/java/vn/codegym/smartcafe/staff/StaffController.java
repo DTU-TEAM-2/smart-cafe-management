@@ -33,9 +33,10 @@ public class StaffController {
             @RequestParam(required = false) String username,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String phone,
+            @RequestParam(required = false) String role,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return staffService.getStaffList(keyword, username, name, phone, page, size);
+        return staffService.getStaffList(keyword, username, name, phone, role, page, size);
     }
 
     @GetMapping("/{id}")
