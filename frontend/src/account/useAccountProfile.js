@@ -6,7 +6,7 @@ import { passwordErrors, profilePatch } from "./profileValidation.js";
 const initial = { status: "idle", profile: null, snapshot: null, draft: {}, errors: {}, issue: null, saving: false };
 const profileScopeKey = profile => profile ? `${profile.id}:${profile.role}` : null;
 
-export default function useAccountProfile({ scopeKey, verified, getProfileScope, nextDisplaySequence, onProfileLoaded }) {
+export default function useAccountProfile({ scopeKey, verified, getProfileScope, nextDisplaySequence, onProfileLoaded, onSaveConfirmed }) {
   const { token, sessionGeneration, captureSession, isCurrentSession, expireSession, replaceToken, updateProfile } = useAuth();
   const [state, setState] = useState(initial);
   const active = useRef(null);
@@ -91,6 +91,7 @@ export default function useAccountProfile({ scopeKey, verified, getProfileScope,
     if (result.profile) {
       publishProfile(result.profile, scope.session, result.sequence);
       setState({ ...initial, status: "ready", scope, profile: result.profile });
+      onSaveConfirmed?.(false);
       return { ok: true, profile: result.profile };
     }
     const { error } = result;
@@ -99,7 +100,7 @@ export default function useAccountProfile({ scopeKey, verified, getProfileScope,
       setState(previous => ({ ...previous, writeUncertain: true, issue: accountError("PROFILE_OUTCOME_UNKNOWN") }));
     } else handleError(error, scope);
     return { ok: false };
-  }, [expireSession, handleError, isActive, load, ownsScope, publishProfile]);
+  }, [expireSession, handleError, isActive, load, onSaveConfirmed, ownsScope, publishProfile]);
 
   const finishPasswordError = useCallback((scope, error) => {
     if (error.uncertain || error.code === "PASSWORD_CONFLICT") {
@@ -154,7 +155,11 @@ export default function useAccountProfile({ scopeKey, verified, getProfileScope,
     if (!canEdit(scope) || !state.snapshot || blockedWrite) return { ok: false };
     const { patch, errors } = profilePatch(state.snapshot, state.draft);
     if (Object.keys(errors).length) { setState(previous => ({ ...previous, errors })); return { ok: false }; }
-    if (!patch) { cancelEdit(); return { ok: true, unchanged: true }; }
+    if (!patch) {
+      cancelEdit();
+      onSaveConfirmed?.(true);
+      return { ok: true, unchanged: true };
+    }
     const operation = {};
     scope.operation = operation;
     // A pre-mutation GET must not overwrite the committed response.

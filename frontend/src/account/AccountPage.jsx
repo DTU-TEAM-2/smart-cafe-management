@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthContext.jsx";
 import useAccountProfile from "./useAccountProfile.js";
 import ProfileView, { ProfileIdentity } from "./ProfileView.jsx";
@@ -11,8 +11,13 @@ import "./account.css";
 export default function AccountPage({ changingPassword, access, scopeKey, getProfileScope, nextDisplaySequence, onProfileLoaded, onDirtyChange, editing = false, inShell = false }) {
   const auth = useAuth();
   const routeEditing = !changingPassword && editing;
-  const account = useAccountProfile({ scopeKey, verified: access === "verified", getProfileScope, nextDisplaySequence, onProfileLoaded });
   const [success, setSuccess] = useState("");
+  const onSaveConfirmed = useCallback(unchanged => {
+    onDirtyChange(false);
+    replaceHash("#account");
+    setSuccess(unchanged ? "Không có thay đổi." : "Thông tin cá nhân đã được cập nhật thành công.");
+  }, [onDirtyChange]);
+  const account = useAccountProfile({ scopeKey, verified: access === "verified", getProfileScope, nextDisplaySequence, onProfileLoaded, onSaveConfirmed });
   const editButton = useRef(null);
   const changeButton = useRef(null);
   const wasEditing = useRef(false);
@@ -45,16 +50,9 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
     if (auth.isCurrentSession(replacement) && window.location.hash === "#account-password") returnToProfile();
   }
 
-  async function save(event) {
+  function save(event) {
     event.preventDefault();
-    const session = auth.captureSession();
-    const result = await account.save();
-    const currentScope = getProfileScope();
-    if (result.ok && auth.isCurrentSession(session) && currentScope && `${currentScope.id}:${currentScope.role}` === scopeKey) {
-      onDirtyChange(false);
-      replaceHash("#account");
-      setSuccess(result.unchanged ? "Không có thay đổi." : "Thông tin cá nhân đã được cập nhật thành công.");
-    }
+    void account.save();
   }
 
   if (access !== "verified") {

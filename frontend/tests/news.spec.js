@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 // UI-only HTTP fixtures; the local end-to-end report separately exercises the real issuer and MySQL.
+const newsPixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
 const fixture = { id: "9007199254740993", title: "Những ngày thơm hương cà phê", summary: "Câu chuyện từ quầy bar LECKER.", body: "Dòng thứ nhất.\nDòng thứ hai.",
   status: "PUBLISHED", slug: "ca-phe", authorName: "LECKER", authorId: "1", audiences: ["STAFF", "CUSTOMER"], images: [],
   publishedAt: "2026-11-11T01:00:00Z", createdAt: "2026-11-11T01:00:00Z", version: 0 };
@@ -447,8 +448,9 @@ test("dirty editor protects cancel and browser back navigation", async ({ page }
   await expect(page.getByRole("heading", { name: "Quản lý tin tức", exact: true })).toBeVisible();
 });
 
-test("footer scroll keeps a dirty or saving news draft and preserves the home navigation guard", async ({ page }) => {
+test("editor scroll keeps a dirty or saving news draft and preserves the portal navigation guard", async ({ page }) => {
   await setup(page);
+  await page.setViewportSize({ width: page.viewportSize().width, height: 700 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   let releaseSave;
   const pendingSave = new Promise(resolve => { releaseSave = resolve; });
@@ -463,7 +465,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   const content = page.getByLabel("Nội dung");
   await title.fill("Bản đang viết");
   await content.fill("Nội dung cần giữ");
-  const top = page.getByRole("contentinfo").getByText("Về đầu trang", { exact: true });
+  const top = page.getByRole("button", { name: "Về đầu trang", exact: true });
 
   for (const activate of [() => top.click(), () => top.press("Enter"), () => top.press("Space")]) {
     await top.scrollIntoViewIfNeeded();
@@ -477,7 +479,9 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
   }
 
-  await page.getByRole("contentinfo").getByRole("link", { name: "LECKER Coffee Cafe Về trang chủ" }).click();
+  const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
+  if (await drawer.isVisible()) await drawer.click();
+  await page.getByRole("navigation", { name: "Chức năng quản trị" }).getByRole("link", { name: "Tổng quan", exact: true }).click();
   expect(prompts).toEqual([expect.stringContaining("thay đổi chưa lưu")]);
   await expect(page).toHaveURL(/#news\/new$/);
   await expect(content).toHaveValue("Nội dung cần giữ");
@@ -496,16 +500,15 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   }
 });
 
-for (const [name, destination] of [["Thực đơn", /#customer$/], ["Tin tức", /#news$/]]) {
-  test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
+for (const [name, destination] of [["Thực đơn", /#admin-menu$/], ["Tin tức", /#news$/]]) {
+  test(`portal navigation to ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
     await setup(page);
-    await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));
-    await page.route("**/api/v1/customer/menu/items?*", route => route.fulfill({
-      json: { content: [], totalElements: 0, page: 0, size: 20 },
+    await page.route("**/api/v1/menu/{items,categories}?*", route => route.fulfill({
+      json: { content: [], totalElements: 0, page: 0, size: Number(new URL(route.request().url()).searchParams.get("size")) },
     }));
-    await page.goto("/");
-    const footer = page.getByRole("contentinfo");
-    await footer.getByRole("link", { name: "Tin tức", exact: true }).click();
+    await page.goto("/#news");
+    const sidebar = page.getByRole("navigation", { name: "Chức năng quản trị" });
+    const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
     await expect(page).toHaveURL(/#news$/);
     const newsHeading = page.getByRole("heading", { name: "Quản lý tin tức", exact: true });
     await expect(newsHeading).toBeVisible();
@@ -524,22 +527,26 @@ for (const [name, destination] of [["Thực đơn", /#customer$/], ["Tin tức",
       if (discard) await dialog.accept();
       else await dialog.dismiss();
     });
-    const link = footer.getByRole("link", { name, exact: true });
+    const link = sidebar.getByRole("link", { name, exact: true });
+    const useLink = async () => {
+      if (await drawer.isVisible() && await drawer.getAttribute("aria-expanded") === "false") await drawer.click();
+      await link.click();
+    };
     const warning = { type: "confirm", message: expect.stringContaining("thay đổi chưa lưu") };
-    await link.click();
+    await useLink();
     expect(prompts).toEqual([warning]);
     await expect(page).toHaveURL(/#news\/new$/);
     await expect(title).toHaveValue("Bản đang viết");
     await expect(content).toHaveValue("Nội dung chưa lưu");
 
     discard = true;
-    await link.click();
+    await useLink();
     await expect(page).toHaveURL(destination);
     await expect(title).toHaveCount(0);
     if (name === "Tin tức") await expect(newsHeading).toBeVisible();
     else {
-      await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Không tìm thấy món" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Quản lý thực đơn" })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Không tìm thấy món nào." })).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
     }
     expect(prompts).toEqual([warning, warning]);
@@ -614,7 +621,7 @@ test("admin read without an ETag offers a retry before opening the editor", asyn
 test("private images use bearer, uploading preserves images and invalid files are rejected", async ({ page }) => {
   await setup(page);
   let auth, posted;
-  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  const pixel = newsPixel;
   await page.route("**/api/v1/news/images", route => route.fulfill({ status: 201, json: { mediaId: "42", url: "/api/v1/news/images/42" } }));
   await page.route("**/api/v1/news/images/42", route => { auth = route.request().headers().authorization; return route.fulfill({ contentType: "image/png", body: pixel }); });
   await page.route("**/api/v1/news", route => { posted = route.request().postDataJSON(); return route.fulfill({ status: 201, ...writeResponse(posted) }); });
@@ -650,24 +657,25 @@ for (const status of [204, 503]) test(`leaving during archive ignores the late $
     try { await route.fulfill(status === 204 ? { status } : { status, json: {} }); }
     catch { /* Navigation may already have cancelled this request. */ }
   });
-  await page.goto("/#top");
+  await page.goto("/#admin");
+  await expect(page.getByRole("heading", { name: "Bảng Điều Khiển Quản Lý" })).toBeVisible();
   await page.evaluate(() => { location.hash = "#news"; });
   await page.getByRole("heading", { name: fixture.title, exact: true }).getByRole("link").click();
   await page.getByRole("button", { name: "Lưu trữ tin", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận lưu trữ", exact: true }).click();
   await requestStarted;
   await page.goBack(); await expect(page).toHaveURL(/#news$/);
-  await page.goBack(); await expect(page).toHaveURL(/#top$/);
+  await page.goBack(); await expect(page).toHaveURL(/#admin$/);
   release(); await requestSettled;
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
-  await expect(page).toHaveURL(/#top$/);
+  await expect(page).toHaveURL(/#admin$/);
   expect(errors).toEqual([]);
 });
 
 test("customer cannot access editor and article text never becomes HTML", async ({ page }) => {
   await setup(page, "CUSTOMER");
   await page.goto("/#news");
-  await expect(page.getByRole("heading", { name: "Chuyện từ LECKER." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chuyện từ LECKER" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Viết tin mới" })).toHaveCount(0);
   await expect(page.getByLabel("Trạng thái", { exact: true })).toHaveCount(0);
   await page.goto("/#news/new");
@@ -999,7 +1007,7 @@ test("admin list rejects a response from a different status filter", async ({ pa
   await expect(page.getByLabel("Trạng thái", { exact: true })).toHaveValue("ARCHIVED");
 });
 
-test("a reader response for another audience is rejected and retries keep the neutral cover", async ({ page }) => {
+test("a reader response for another audience is rejected and retries use the local fallback cover", async ({ page }) => {
   await setup(page, "CUSTOMER");
   let audiences = ["STAFF"];
   const article = () => ({ ...fixture, audiences, thumbnailUrl: null });
@@ -1017,8 +1025,9 @@ test("a reader response for another audience is rejected and retries keep the ne
   await page.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.getByRole("heading", { name: fixture.title })).toBeVisible();
   await page.goto("/#news");
-  await expect(page.locator(".news-card-cover .news-image-placeholder")).toBeVisible();
-  await expect(page.locator(".news-card-cover img")).toHaveCount(0);
+  const cover = page.locator(".news-card-cover img");
+  await expect(cover).toHaveAttribute("src", /^\/images\//);
+  await expect(cover).toHaveAttribute("alt", "");
 });
 
 test("an active tab cannot infer a broken transport from a quiet ready socket", async ({ page }) => {
@@ -1138,7 +1147,7 @@ for (const failure of ["connection reset", "HTTP 503"]) test(`upload ${failure} 
     return failure === "connection reset" ? route.abort("connectionreset") : route.fulfill({ status: 503, json: {} });
   });
   await page.goto("/#news/new");
-  await page.locator('input[type="file"]').setInputFiles({ name: "test.png", mimeType: "image/png", buffer: Buffer.from("test-file") });
+  await page.locator('input[type="file"]').setInputFiles({ name: "test.png", mimeType: "image/png", buffer: newsPixel });
   await expect(page.getByRole("alert")).toContainText("Chưa rõ kết quả tải ảnh.");
   await expect(page.getByRole("button", { name: "Gỡ ảnh 1" })).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toBeDisabled();
@@ -1166,7 +1175,7 @@ for (const [reason, invalidResponse] of Object.entries(invalidUploads)) test(`up
   await page.goto("/#news/new");
   const input = page.locator('input[type="file"]');
   await input.setInputFiles(["confirmed", "incomplete"].map(name => ({
-    name: `${name}.png`, mimeType: "image/png", buffer: Buffer.from(name),
+    name: `${name}.png`, mimeType: "image/png", buffer: newsPixel,
   })));
   await expect(page.getByRole("alert")).toContainText("Chưa rõ kết quả tải ảnh.");
   await expect(input).toBeDisabled();
@@ -1194,7 +1203,7 @@ test("restoring archived news publishes the chosen status with the loaded ETag",
   await expect(page.locator("#news-publish-status")).toHaveValue("ARCHIVED");
   await page.locator("#news-publish-status").selectOption("PUBLISHED");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
-  await expect(page.locator(".news-article-header .news-badge.published")).toBeVisible();
+  await expect(page.locator(".news-article-hero .news-badge.published")).toBeVisible();
   expect(saved.body.status).toBe("PUBLISHED");
   expect(saved.etag).toBe('"2"');
 });

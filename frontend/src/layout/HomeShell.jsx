@@ -168,8 +168,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     recheckIdentity();
   }, [retryVerification, recheckIdentity]);
   const onTableForbidden = useCallback(() => {
-    restoreHash(); setTableForbidden(true); setPendingNavigation(null); recheckIdentity();
-  }, [recheckIdentity, restoreHash]);
+    tableGuard.current = { dirty: false, busy: false, mustReload: false };
+    setTableBusy(false);
+    // On denied access, close the old editor and its pending navigation before re-verifying.
+    window.history.replaceState(window.history.state, "", currentHash.current);
+    setTableForbidden(true); setPendingNavigation(null); recheckIdentity();
+  }, [recheckIdentity]);
   useEffect(() => {
     if (account) mismatchRetried.current = false;
     if (identityMismatch && !mismatchRetried.current) {
@@ -462,9 +466,9 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     shellRole = "ADMIN";
     shellActiveHref = onTableAdminPage ? "#admin-tables" : "#admin-menu";
     shellView = onTableAdminPage
-      ? <TableManagement key={authorization} authorization={authorization} layout={layout} expiryNotice={expiryNotice}
+      ? <TableManagement key={authorization} authorization={authorization} route={hash} layout={layout} expiryNotice={expiryNotice}
           onForbidden={onTableForbidden} onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#admin")} />
-      : <MenuAdmin authorization={authorization} layout={layout} expiryNotice={expiryNotice} onDirtyChange={onDirtyChange} />;
+      : <MenuAdmin authorization={authorization} route={hash} layout={layout} expiryNotice={expiryNotice} onDirtyChange={onDirtyChange} />;
   } else if (onSalesPage && canUseStaffTools) {
     shellRole = isAdmin ? "ADMIN" : "STAFF";
     shellActiveHref = hash === "#sale-income" ? "#sale-income" : "#sale";
@@ -494,7 +498,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     shellActiveHref = onStatistics ? "#statistics" : "#bills";
     shellView = <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
       isAdmin={isAdmin} expiryNotice={expiryNotice} />;
-  } else if (onAdminPage && isAdmin && !(onFeedbackAdminPage && feedbackForbidden)) {
+  } else if (onAdminPage && isAdmin && !onTableAdminPage && !onMenuAdminPage && !onStaffAdminPage && !(onFeedbackAdminPage && feedbackForbidden)) {
     shellRole = "ADMIN";
     shellActiveHref = onFeedbackAdminPage ? "#admin-feedback" : "#admin";
     shellView = (

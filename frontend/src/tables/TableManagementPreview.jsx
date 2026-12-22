@@ -19,10 +19,10 @@ const PAGE_SIZE = 10;
 
 function parseTableAdminHash(hash) {
   if (hash === "#admin-tables/new") return { mode: "new", key: null };
-  const detailMatch = /^#admin-tables\/detail\/([^/?#]+)$/.exec(hash || "");
-  if (detailMatch) return { mode: "detail", key: decodeURIComponent(detailMatch[1]) };
-  const editMatch = /^#admin-tables\/edit\/([^/?#]+)$/.exec(hash || "");
-  if (editMatch) return { mode: "edit", key: decodeURIComponent(editMatch[1]) };
+  const detailMatch = /^#admin-tables\/detail\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (detailMatch) return { mode: "detail", key: detailMatch[1] };
+  const editMatch = /^#admin-tables\/edit\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (editMatch) return { mode: "edit", key: editMatch[1] };
   return { mode: "list", key: null };
 }
 
@@ -40,9 +40,10 @@ function localizeTableError(rawMessage, status) {
 }
 
 // Full-width mFilm table with luxury Eye Detail + QR modal, Add/Edit modal, and Delete modal.
-export default function TableManagementPreview({ authorization, onGuardChange, onAccessDenied, layout, expiryNotice }) {
+export default function TableManagementPreview({ authorization, route, onGuardChange, onAccessDenied, layout, expiryNotice }) {
   const live = Boolean(authorization);
-  const hash = useHashRoute();
+  const observedHash = useHashRoute();
+  const hash = route ?? observedHash;
   const [tables, setTables] = useState([]);
   const [viewingKey, setViewingKey] = useState(null);
   const [editingKey, setEditingKey] = useState(null);
@@ -87,6 +88,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
   const [editorRevision, setEditorRevision] = useState(0);
   const dirty = useRef(false);
   const addButton = useRef(null);
+  const formTrigger = useRef(null);
 
   const viewingTable = tables.find(table => table.key === viewingKey) ?? null;
   const editingTable = tables.find(table => table.key === editingKey) ?? null;
@@ -151,7 +153,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
 
   function accessFailure(failure) {
     if (![401, 403].includes(failure.status)) return false;
-    setTables([]); setServerPage(null); resetSelection(); setRemoving(null); setPendingAction(null);
+    setTables([]); setServerPage(null); markDraft(false); setViewingKey(null); setEditingKey(null); setAdding(false); setRemoving(null); setPendingAction(null);
     onAccessDenied?.(failure.status);
     return true;
   }
@@ -269,6 +271,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
 
   function openEdit(table) {
     leaveDraft(() => {
+      formTrigger.current = document.activeElement;
       clearFeedback();
       if (live) {
         navigateHash(`#admin-tables/edit/${table.key}`);
@@ -282,6 +285,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
 
   function startAdd() {
     leaveDraft(() => {
+      formTrigger.current = document.activeElement;
       clearFeedback();
       if (live) {
         navigateHash("#admin-tables/new");
@@ -338,7 +342,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
         subtitle="Danh sách bàn, tình trạng thiết bị và mã QR"
         placeholder="Tìm mã bàn, tên bàn, trạng thái…"
         value={query}
-        disabled={busy || mustReload}
+        disabled={busy || loading || mustReload}
         onChange={(val) => {
           setQuery(val);
           setPage(0);
@@ -616,6 +620,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
         <TableFormModal
           key={`${adding ? "new" : editingTable.key}:${editorRevision}`}
           table={adding ? null : editingTable}
+          returnFocus={formTrigger.current}
           live={live}
           busy={busy}
           onSave={save}
@@ -625,7 +630,6 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
           onClose={() => leaveDraft(() => {
             resetSelection();
             clearFeedback();
-            addButton.current?.focus();
           })}
         />
       )}
@@ -798,19 +802,22 @@ function TableDetailModal({ table, live, authorization, busy, onAccessDenied, on
   );
 }
 
-function TableFormModal({ table, live, busy, mustReload, onSave, onReload, onDirtyChange, onClose }) {
+function TableFormModal({ table, live, busy, mustReload, onSave, onReload, onDirtyChange, onClose, returnFocus }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    const previous = document.activeElement;
+    const previous = returnFocus instanceof HTMLElement ? returnFocus : document.activeElement;
     if (!dialog.open) dialog.showModal();
     return () => {
       if (dialog.open) dialog.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      requestAnimationFrame(() => {
+        if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+        else document.querySelector("#table-main h1")?.focus();
+      });
     };
-  }, []);
+  }, [returnFocus]);
 
   const isEditing = Boolean(table);
 
@@ -997,13 +1004,18 @@ function DiscardDraftDialog({ onClose, onConfirm }) {
 
 function TableDialog({ eyebrow, title, description, note, danger = false, cancelText, confirmText, onClose, onConfirm, busy = false, confirmDisabled = false, error }) {
   const dialog = useRef(null);
+  const cancelRef = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
     const element = dialog.current;
     if (!element.open) element.showModal();
+    cancelRef.current?.focus();
     return () => {
       if (element.open) element.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      requestAnimationFrame(() => {
+        if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+        else if (danger) document.querySelector("#table-main h1")?.focus();
+      });
     };
   }, []);
 
@@ -1057,7 +1069,7 @@ function TableDialog({ eyebrow, title, description, note, danger = false, cancel
       ) : null}
 
       <div className="lecker-detail-footer">
-        <button type="button" className="lecker-btn-outline" disabled={busy} autoFocus onClick={onClose}>
+        <button type="button" className="lecker-btn-outline" disabled={busy} ref={cancelRef} onClick={onClose}>
           {cancelText}
         </button>
         <button

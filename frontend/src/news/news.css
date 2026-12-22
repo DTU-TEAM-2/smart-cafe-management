@@ -562,3 +562,5 @@
   .news-editor-grid { grid-template-columns: 1fr; }
   .news-connection { line-height: 1.7; align-items: baseline; }
 }
+
+.news-back-to-top { display: flex; margin: 20px 0 0 auto; }

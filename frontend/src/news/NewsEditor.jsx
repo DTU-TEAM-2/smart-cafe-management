@@ -258,11 +258,17 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     setUploading(true); setError("");
     // Sequential uploads bound memory and preserve successful images when a later upload fails.
     const mediaIds = new Set(draft.images.map(image => image.mediaId));
+    let requestSent = false;
     try {
       for (const rawFile of files) {
+        requestSent = false;
+        if (rawFile.type === "image/svg+xml" || /\.svgz?$/i.test(rawFile.name)) {
+          throw new Error("Chọn ảnh PNG/JPEG hoặc định dạng ảnh raster được hỗ trợ.");
+        }
         const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 12_000_000 });
         if (signal.aborted) return;
         const body = new FormData(); body.append("file", file);
+        requestSent = true;
         const { data } = await request("/images", { method: "POST", body, signal });
         if (signal.aborted) return;
         if (!isNewsId(data?.mediaId) || mediaIds.has(data.mediaId)
@@ -272,7 +278,8 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
       }
     } catch (e) {
       if (!signal.aborted) {
-        if (isUncertainNewsWrite(e)) {
+        if (!requestSent) showError(e.message);
+        else if (isUncertainNewsWrite(e)) {
           setUploadUncertain(true);
           showError("Chưa rõ kết quả tải ảnh. Bạn có thể lưu bài với các ảnh đã hiện trong danh sách.");
         } else showError(`Chưa tải được ảnh. ${newsError(e)}`);
@@ -424,5 +431,9 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
           <a className="news-cancel" href={id ? `#news/${id}` : "#news"}>Hủy và quay lại</a>
         </section></aside></div>
       </form>}
+    <button type="button" className="news-button subtle news-back-to-top" onClick={event => {
+      event.currentTarget.closest("main")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }}>Về đầu trang</button>
   </section>;
 }

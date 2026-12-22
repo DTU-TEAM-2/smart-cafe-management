@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import IncomePanel, { LoadState } from "./IncomePanel.jsx";
 import { postSales, readApi, useSalesResource, vnd } from "./salesApi.js";
 import { checkedBillSnapshot, checkedPaymentAmount, clearConfirmedPayment, clearRejectedPayment, normalizePaymentReference,
@@ -313,6 +313,8 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
   const [snapshot, setSnapshot] = useState(null);
   const [dialog, setDialog] = useState(null);
   const active = useRef(null);
+  const printRef = useRef(null);
+  const focusPrint = useRef(false);
   useEffect(() => () => active.current?.abort(), [authorization, credentials]);
   const bill = data.currentBill;
   const attemptKey = paymentAttemptKey(accountId, data.sessionCode, bill?.id);
@@ -328,6 +330,12 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
   }
   const visibleDialog = dialog && (dialog.type === "reset" ? paid : dialog.billId === bill?.id && payable);
   const writesDisabled = busy || stale;
+  useLayoutEffect(() => {
+    if (focusPrint.current && !visibleDialog && printRef.current) {
+      focusPrint.current = false;
+      printRef.current.focus();
+    }
+  }, [visibleDialog, currentSnapshot?.status]);
   useEffect(() => {
     if (isAdmin && paid && attemptKey) clearConfirmedPayment(attemptKey);
   }, [isAdmin, paid, attemptKey]);
@@ -381,7 +389,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
           try {
             const createdBill = checkedBillSnapshot(result, result?.id, data.sessionCode);
             setSnapshot(createdBill);
-            if (createdBill.status === "PENDING") setNotice("Đã tạo hóa đơn.");
+            if (createdBill.status === "PENDING") setNotice("Đã tạo hóa đơn chờ xác nhận thanh toán.");
           } finally {
             refresh();
           }
@@ -395,7 +403,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
       {isAdmin && paid && <button className="sale-primary" type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
     </div>
     {bill && <p className="sale-muted">{paymentConfirmed
-      ? "Đã thanh toán"
+      ? "Hóa đơn đã thanh toán."
       : (isAdmin ? "Chờ xác nhận thu tiền" : "Chờ Quản trị viên thu tiền")}</p>}
     {busy && <p role="status">Đang xử lý…</p>}
     {error && !visibleDialog && <p role="alert" className="sale-error">{error}</p>}
@@ -422,8 +430,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
       {isAdmin ? (
         currentSnapshot.status === "PAID" ? (
           <div className="sale-actions" style={{ marginTop: 12 }}>
-            <button className="sale-print-button" type="button" onClick={() => window.print()}>In hóa đơn (K80)</button>
-            {paid && <button className="sale-primary" type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
+            <button ref={printRef} className="sale-print-button" type="button" onClick={() => window.print()}>In hóa đơn (K80)</button>
           </div>
         ) : payable && <button className="sale-primary" type="button" disabled={writesDisabled || Boolean(storageError)} onClick={() => openDialog({
           type: "pay", code: data.sessionCode, billId: currentSnapshot.id,
@@ -466,7 +473,8 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
             });
             return verifiedPaymentBill(receipt, dialog.billId, dialog.code, command, expectedAmount, currentSnapshot);
           }, confirmedBill => {
-            setSnapshot(confirmedBill); setDialog(null); setNotice("Đã xác nhận thu tiền."); refresh();
+            focusPrint.current = true;
+            setSnapshot(confirmedBill); setDialog(null); setNotice("Đã xác nhận thu tiền. Có thể in hóa đơn."); refresh();
           }, failure => {
             // Checkout validates a new command before any write. A 400 on
             // replay cannot settle an earlier request that may have committed.
@@ -484,7 +492,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
           <span>Số tiền cần thu</span>
           <strong>{vnd(dialog.expectedAmount)}</strong>
         </div>
-        {paymentAttempt && !busy && <p role="status">Đang đối soát giao dịch trước đó.</p>}
+        {paymentAttempt && !busy && <p role="status">Chưa xác nhận kết quả thu tiền. Đang đối soát giao dịch trước đó.</p>}
         <label>Phương thức<select value={dialog.method} disabled={busy || Boolean(paymentAttempt)} onChange={event => {
           const method = event.target.value;
           setDialog(previous => ({ ...previous, method, reference: method === "CASH" ? "" : previous.reference }));

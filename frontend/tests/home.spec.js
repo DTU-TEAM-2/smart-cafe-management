@@ -71,11 +71,11 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();
   await expect(page.getByText("Chưa có phiên phục vụ tại bàn", { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Về trang chủ" }).click();
+  await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ", exact: true }).click();
   await page.getByRole("link", { name: "Khám phá thực đơn" }).click();
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Về trang chủ" }).click();
+  await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ", exact: true }).click();
   await page.getByRole("contentinfo").getByRole("link", { name: "Thực đơn", exact: true }).click();
   await expect(page).toHaveURL(/#customer$/);
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
@@ -109,6 +109,8 @@ for (const role of [null, "CUSTOMER", "STAFF", "ADMIN"]) test(`header actions st
 
 test("a full notification panel is scrollable in landscape", async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 320 });
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "landscape-notices-fixture"));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "1", role: "STAFF", username: "fixture", fullName: "Nhân viên" } }));
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: { id: "1", role: "STAFF", name: "Nhân viên" } }));
   await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: "1",
     items: Array.from({ length: 30 }, (_, index) => ({ id: String(index), message: `Thông báo bàn số ${index + 1}` })),
@@ -126,6 +128,8 @@ test("a full notification panel is scrollable in landscape", async ({ page }) =>
 test("short viewports keep account actions and the mobile menu reachable", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 220 });
   const name = "Nguyễn".repeat(30);
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "short-portal-fixture"));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "1", role: "STAFF", username: "fixture", fullName: name } }));
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: { id: "1", role: "STAFF", name } }));
   await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: "1", items: [] } }));
   await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest, mostOrdered } }));
@@ -138,10 +142,10 @@ test("short viewports keep account actions and the mobile menu reachable", async
   const logout = account.getByRole("button", { name: "Đăng xuất" });
   await logout.scrollIntoViewIfNeeded();
   await expect(logout).toBeInViewport();
-  await page.getByRole("button", { name: "Điều hướng" }).click();
-  const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
-  expect(await nav.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(220);
-  const bills = nav.getByRole("link", { name: "Quản lý hóa đơn" });
+  await page.getByRole("button", { name: "Mở menu quản trị" }).click();
+  const sidebar = page.getByRole("complementary", { name: "Điều hướng nhân viên" });
+  expect(await sidebar.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(220);
+  const bills = sidebar.getByRole("link", { name: "Hóa đơn", exact: true });
   await bills.scrollIntoViewIfNeeded();
   await expect(bills).toBeInViewport();
 });

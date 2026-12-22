@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { prepareUploadImage } from '../utils/prepareUploadImage.js';
+import { imageDimensions } from './imageDimensions.js';
 import { stripJavaText as stripMenuText } from '../javaText.js';
 
 export default function MenuEditor({ kind, value, categories, categoriesLoading, categoryError, onReloadCategories, onSave, onReconcile, onCancel, onDirtyChange }) {
@@ -57,19 +57,36 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
     if (!file || saving || pendingSave || pendingUpload) return;
     const request = ++imageRequest.current;
     reader.current?.abort();
-    setReading(true);
+    setReading(false);
     setImageError('');
+    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setImageError('Chọn ảnh JPG hoặc PNG hợp lệ, tối đa 5 MB và 20 triệu pixel.');
+      return;
+    }
+    setReading(true);
     try {
-      const prepared = await prepareUploadImage(file);
+      const buffer = await file.arrayBuffer();
       if (request !== imageRequest.current) return;
-      setForm(current => ({ ...current, imageUrl: prepared.dataUrl, imageFile: prepared.file }));
-      setReading(false);
-    } catch (err) {
+      const header = imageDimensions(buffer, file.type);
+      const image = await createImageBitmap(file);
+      const pixels = image.width * image.height;
+      image.close();
+      if (pixels !== header.width * header.height || pixels > 20_000_000) throw new Error('Invalid image dimensions');
+    } catch {
+      if (request === imageRequest.current) { setImageError('Không đọc được ảnh JPG/PNG hợp lệ hoặc ảnh vượt 20 triệu pixel.'); setReading(false); }
+      return;
+    }
+    if (request !== imageRequest.current) return;
+    const nextReader = new FileReader();
+    reader.current = nextReader;
+    nextReader.onload = () => {
       if (request === imageRequest.current) {
-        setImageError(err?.message || 'Không đọc được ảnh hợp lệ. Vui lòng chọn ảnh JPG, PNG hoặc WebP.');
+        setForm(current => ({ ...current, imageUrl: nextReader.result, imageFile: file }));
         setReading(false);
       }
-    }
+    };
+    nextReader.onerror = () => { if (request === imageRequest.current) { setImageError('Không đọc được ảnh. Vui lòng chọn lại.'); setReading(false); } };
+    nextReader.readAsDataURL(file);
   }
 
   async function submit(event) {
@@ -142,7 +159,8 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
           <label htmlFor="product-image">Ảnh sản phẩm</label>
           <div className="upload" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); readImage(e.dataTransfer.files[0]); }}>
             <span aria-hidden="true">↑</span> Kéo thả ảnh hoặc chọn tệp
-            <input id="product-image" type="file" accept="image/*" aria-describedby="image-error" aria-invalid={Boolean(imageError)} onChange={e => { readImage(e.target.files[0]); e.target.value = ''; }} />
+            <small id="product-image-hint">JPG / PNG • Tối đa 5 MB và 20 triệu pixel</small>
+            <input id="product-image" type="file" accept="image/jpeg,image/png" aria-describedby="product-image-hint image-error" aria-invalid={Boolean(imageError)} onChange={e => { readImage(e.target.files[0]); e.target.value = ''; }} />
           </div>
           <p id="image-error" className="error" role="alert">{imageError}</p>
           {imageError ? <button type="button" onClick={() => setImageError('')}>Bỏ tệp không hợp lệ</button> : null}

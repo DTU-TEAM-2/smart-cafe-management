@@ -207,24 +207,54 @@ test('menu upload 401 expires session while csrf 403 preserves it', async ({ pag
 });
 
 test('a delayed old-session 401 cannot clear a replacement login', async ({ page }) => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  let started;
-  const sent = new Promise(resolve => { started = resolve; });
-  await menuFixture(page, async route => {
-    if (route.request().method() !== 'PUT') return false;
-    started(); await gate;
-    await route.fulfill({ status: 401, json: {} }).catch(() => {}); return true;
+  const gate = Promise.withResolvers();
+  const sent = Promise.withResolvers();
+  const responded = Promise.withResolvers();
+  await menuFixture(page, async (route, path, item) => {
+    const request = route.request();
+    if (request.method() === 'GET' && path.endsWith('/items/CF01')
+      && request.headers().authorization === 'Bearer replacement-token') {
+      await route.fulfill({ json: { ...item, name: 'Coffee from replacement session' } });
+      return true;
+    }
+    if (request.method() !== 'PUT') return false;
+    sent.resolve();
+    await gate.promise;
+    await route.fulfill({ status: 401, json: {} }).catch(() => {});
+    responded.resolve();
+    return true;
   });
+  await page.getByLabel('Tên món *').fill('Unsaved previous session name');
   await page.getByRole('button', { name: 'LƯU MÓN', exact: true }).click();
-  await sent;
-  await page.evaluate(() => {
-    sessionStorage.setItem('smart_cafe_token', 'replacement-token');
-    window.dispatchEvent(new CustomEvent('smart-cafe-auth-change'));
-  });
-  release();
-  await expect(page.getByRole('button', { name: 'Sửa Coffee fixture' })).toBeVisible();
+  await sent.promise;
+  try {
+    await page.evaluate(() => {
+      sessionStorage.setItem('smart_cafe_token', 'replacement-token');
+      window.dispatchEvent(new CustomEvent('smart-cafe-auth-change'));
+    });
+    await expect(page.getByLabel('Tên món *')).toHaveValue('Coffee from replacement session');
+  } finally {
+    gate.resolve();
+  }
+  await responded.promise;
+  await expect(page.getByLabel('Tên món *')).toHaveValue('Coffee from replacement session');
   expect(await page.evaluate(() => sessionStorage.getItem('smart_cafe_token'))).toBe('replacement-token');
+});
+
+test('browser Back leaves a dirty menu draft open until the admin confirms', async ({ page }) => {
+  await menuFixture(page);
+  const name = page.getByLabel('Tên món *');
+  await expect(name).toHaveValue('Coffee fixture');
+  await name.fill('Draft coffee name');
+  await page.goBack();
+  const dialog = page.getByRole('dialog', { name: 'Rời trang đang chỉnh sửa?' });
+  await dialog.getByRole('button', { name: 'Tiếp tục chỉnh sửa' }).click();
+  await expect(page).toHaveURL(/#admin-menu\/items\/edit\/CF01$/);
+  await expect(name).toHaveValue('Draft coffee name');
+  await page.goBack();
+  await dialog.getByRole('button', { name: 'Rời trang', exact: true }).click();
+  await expect(page).toHaveURL(/#admin-menu$/);
+  await expect(page.getByRole('button', { name: 'Sửa Coffee fixture' })).toBeVisible();
 });
 
 test('menu editor strips Java boundary whitespace before saving', async ({ page }) => {

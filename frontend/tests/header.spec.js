@@ -247,6 +247,8 @@ for (const status of [401, 403]) test(`notification ${status} removes stale admi
 
 test("an open notification list marks incoming items as read and preserves unread while closed", async ({ page }) => {
   await page.clock.install();
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "open-notice-list-fixture"));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { ...admin, fullName: admin.name } }));
   let count = 1;
   await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest: [], mostOrdered: [] } }));
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: admin }));

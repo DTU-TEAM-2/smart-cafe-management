@@ -331,6 +331,9 @@ function AdminShellFrame({
   );
   const [flyoutKey, setFlyoutKey] = useState(null);
   const sidebarRef = useRef(null);
+  const drawerButtonRef = useRef(null);
+  const drawerCloseRef = useRef(null);
+  const restoreDrawerFocus = useRef(false);
   const isAdmin = role === "ADMIN";
   const menuItems = isAdmin ? ADMIN_MENU : STAFF_MENU;
   const workspaceRoot = isAdmin ? "#admin" : "#staff";
@@ -340,25 +343,42 @@ function AdminShellFrame({
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(max-width: 1024px)");
-    const update = () => setIsMobileViewport(mq.matches);
+    const update = () => {
+      setIsMobileViewport(mq.matches);
+      if (!mq.matches) setDrawerOpen(false);
+    };
     update();
     mq.addEventListener?.("change", update);
     return () => mq.removeEventListener?.("change", update);
   }, []);
+
+  const closeDrawer = useCallback(() => {
+    restoreDrawerFocus.current = true;
+    setDrawerOpen(false);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (drawerOpen && isMobileViewport) {
+      drawerCloseRef.current?.focus();
+    } else if (restoreDrawerFocus.current) {
+      restoreDrawerFocus.current = false;
+      drawerButtonRef.current?.focus();
+    }
+  }, [drawerOpen, isMobileViewport]);
 
   useEffect(() => {
     if (!drawerOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") closeDrawer();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [drawerOpen]);
+  }, [drawerOpen, closeDrawer]);
 
   const activeParentKey = useMemo(() => {
     for (const item of menuItems) {
@@ -418,7 +438,7 @@ function AdminShellFrame({
   }
 
   function handleNavClick(event, href) {
-    setDrawerOpen(false);
+    if (drawerOpen) closeDrawer();
     setFlyoutKey(null);
     if (onNavSelect) {
       const handled = onNavSelect(event, href);
@@ -434,6 +454,7 @@ function AdminShellFrame({
     <div className={`lecker-admin-shell${effectiveCollapsed ? " is-collapsed" : ""} ${className}`.trim()}>
       <aside
         ref={sidebarRef}
+        inert={isMobileViewport && !drawerOpen}
         className={`lecker-admin-sidebar${drawerOpen ? " is-open" : ""}${effectiveCollapsed ? " is-collapsed" : ""}`}
         aria-label={isAdmin ? "Điều hướng quản trị" : "Điều hướng nhân viên"}
       >
@@ -442,7 +463,6 @@ function AdminShellFrame({
             className="lecker-sidebar-brand"
             href={workspaceRoot}
             onClick={(event) => handleNavClick(event, workspaceRoot)}
-            aria-label={isAdmin ? "LECKER — Tổng quan quản trị" : "LECKER — Bảng phục vụ nhân viên"}
             title={effectiveCollapsed ? "LECKER" : undefined}
           >
             {effectiveCollapsed ? (
@@ -457,6 +477,7 @@ function AdminShellFrame({
                 <span className="lecker-brand-role">{isAdmin ? "QUẢN TRỊ" : "NHÂN VIÊN"}</span>
               </span>
             )}
+            <span className="lecker-sidebar-link-description">{isAdmin ? " — Tổng quan quản trị" : " — Bảng phục vụ nhân viên"}</span>
           </a>
           <button
             type="button"
@@ -469,9 +490,10 @@ function AdminShellFrame({
           </button>
           <button
             type="button"
+            ref={drawerCloseRef}
             className="lecker-sidebar-close"
             aria-label="Đóng thanh điều hướng"
-            onClick={() => setDrawerOpen(false)}
+            onClick={closeDrawer}
           >
             <AdminIcon name="close" size={18} />
           </button>
@@ -590,11 +612,11 @@ function AdminShellFrame({
         <div
           className="lecker-sidebar-backdrop"
           aria-hidden="true"
-          onClick={() => setDrawerOpen(false)}
+          onClick={closeDrawer}
         />
       )}
 
-      <div className="lecker-admin-body">
+      <div className="lecker-admin-body" inert={isMobileViewport && drawerOpen}>
         <SiteLayout
           {...(layout || {})}
           management
@@ -602,6 +624,7 @@ function AdminShellFrame({
           mobileSidebarButton={
             <button
               type="button"
+              ref={drawerButtonRef}
               className="lecker-mobile-drawer-btn"
               aria-label="Mở menu quản trị"
               aria-expanded={drawerOpen}

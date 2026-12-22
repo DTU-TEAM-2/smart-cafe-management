@@ -4,10 +4,12 @@ import { AdminIcon } from '../layout/AdminChrome.jsx';
 
 export default function DeleteDialog({ target, kind, itemCount, preview = true, pending, uncertain, error, onClose, onConfirm, onCheck }) {
   const dialog = useRef(null);
+  const cancel = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
     const element = dialog.current;
     if (!element.open) element.showModal();
+    cancel.current?.focus();
     return () => {
       if (element.open) element.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
@@ -69,7 +71,7 @@ export default function DeleteDialog({ target, kind, itemCount, preview = true, 
         </div>
       ) : null}
       <div className="lecker-detail-footer">
-        <button type="button" className="lecker-btn-outline" autoFocus disabled={pending} onClick={onClose}>Hủy</button>
+        <button type="button" className="lecker-btn-outline" ref={cancel} disabled={pending} onClick={onClose}>Hủy</button>
         <button type="button" className="lecker-btn-danger" disabled={pending || uncertain} onClick={onConfirm}>
           <AdminIcon name="trash" size={15} />
           <span>{pending ? 'Đang xóa…' : 'Xác nhận xóa'}</span>

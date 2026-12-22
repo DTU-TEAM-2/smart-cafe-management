@@ -13,7 +13,7 @@
   overflow: hidden;
   border: 1px solid rgba(213, 169, 83, 0.28);
   border-radius: 20px;
-  background: linear-gradient(180deg, #1e1814 0%, #14100d 100%);
+  background: #1e1814 linear-gradient(180deg, #1e1814 0%, #14100d 100%);
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 236, 194, 0.1);
 }
 
@@ -314,7 +314,7 @@
   width: 100%;
   min-width: 0;
   min-height: 46px;
-  border: 1px solid rgba(213, 169, 83, 0.34);
+  border: 1px solid #8f784f;
   border-radius: 10px;
   background: #14100d;
   color: #f9efe0;
@@ -325,7 +325,7 @@
 }
 
 .personnel-page input:hover:not(:disabled):not([readonly]) {
-  border-color: rgba(244, 211, 134, 0.6);
+  border-color: #a48a5c;
 }
 
 .personnel-page input:focus {

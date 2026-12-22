@@ -215,7 +215,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await page.goto("/#bills");
     await setToken(page, "admin-token");
 
-    const input = page.getByRole("textbox", { name: /Tìm nhanh theo mã hóa đơn/ });
+    const input = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
     await input.fill("NON-EXISTENT");
     await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
 
@@ -293,7 +293,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await expect(page.getByText("101 hóa đơn", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Trang 11", exact: true }).click();
     await expect(page.getByRole("button", { name: "QA-101", exact: true })).toBeVisible();
-    const keyword = page.getByRole("textbox", { name: /Tìm nhanh theo mã hóa đơn/ });
+    const keyword = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
     await keyword.fill("QA-101");
     await keyword.press("Enter");
     await expect(page.getByText("1 hóa đơn", { exact: true })).toBeVisible();
@@ -318,7 +318,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     });
     await page.goto("/#bills");
     await setToken(page, "admin-token");
-    const keyword = page.getByRole("textbox", { name: /Tìm nhanh theo mã hóa đơn/ });
+    const keyword = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
     await keyword.fill("BILL");
     await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await expect(page.getByText("BILL-2026-001")).toBeVisible();

@@ -116,7 +116,13 @@ test('keyboard, accessibility and responsive containment', async ({ page }, test
   await page.getByRole('button', { name: 'Xóa Caramel Latte', exact: true }).click();
   await expect(page.getByRole('button', { name: /^HỦY$/i, exact: true })).toBeFocused();
   await page.screenshot({ path: testInfo.outputPath('menu-delete.png'), fullPage: true, scale: 'css' });
+  const dialog = page.getByRole('dialog');
   await page.keyboard.press('Shift+Tab');
-  await expect(page.getByRole('button', { name: /^XÁC NHẬN XÓA$/i })).toBeFocused();
+  await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: /^XÁC NHẬN XÓA$/i })).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Xóa Caramel Latte', exact: true })).toBeFocused();
 });

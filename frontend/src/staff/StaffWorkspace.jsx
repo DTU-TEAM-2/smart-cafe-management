@@ -372,7 +372,7 @@ export default function StaffWorkspace({
       reloadList(
         editing
           ? `Đã cập nhật nhân viên ${saved.fullName}.`
-          : `Đã thêm nhân viên ${saved.fullName} (@${saved.username}).`,
+          : `Đã thêm nhân viên ${saved.fullName} (@${saved.username}). Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
       );
     });
   }
@@ -387,7 +387,7 @@ export default function StaffWorkspace({
     reloadList(
       pendingSave.editing
         ? `Đã xác nhận cập nhật ${verified.fullName}.`
-        : `Đã xác nhận thêm mới ${verified.fullName}.`,
+        : `Đã xác nhận thêm mới ${verified.fullName}. Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
     );
   }
 
