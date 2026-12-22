@@ -52,6 +52,8 @@ test('production menu keeps exact prices and server versions across search and s
   });
 
   await page.goto('http://127.0.0.1:15174/#admin');
+  const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
+  if (await drawer.isVisible()) await drawer.click();
   await page.getByRole('navigation', { name: 'Chức năng quản trị' }).getByRole('link', { name: 'Thực đơn', exact: true }).click();
   await expect(page.getByRole('cell', { name: '999.999.999.999.999.999 đ' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Tiêu chí tìm kiếm' }).selectOption('name');

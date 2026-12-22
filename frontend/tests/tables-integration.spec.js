@@ -12,11 +12,11 @@ test("conflicting edits keep the original version until reload discards the draf
       row = { ...row, version: 1 };
       return route.fulfill({ status: 409, json: { detail: "Thông tin bàn đã thay đổi. Vui lòng tải lại." } });
     }
-    return route.fulfill({ json: { items: [row], total: 1, page: 0, size: 10 } });
+    return route.fulfill({ json: { items: [row], total: 1, page: 0, size: 100 } });
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
-  await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
+  await page.getByRole("button", { name: "Sửa bàn TB001", exact: true }).click();
+  await page.getByLabel("Tình trạng *", { exact: true }).selectOption("Lỗi");
   const save = page.getByRole("button", { name: "Lưu thay đổi", exact: true });
   await save.click();
   await expect(page.getByRole("alert")).toContainText("Thông tin bàn đã thay đổi");
@@ -24,14 +24,14 @@ test("conflicting edits keep the original version until reload discards the draf
   await save.click();
   await expect.poll(() => versions.length).toBe(2);
   expect(versions).toEqual([0, 0]);
-  await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
   const guard = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
   await expect(guard).toBeVisible();
   await guard.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
   await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Lỗi");
-  await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
   await guard.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
-  await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
+  await page.getByRole("button", { name: "Sửa bàn TB001", exact: true }).click();
   await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Tốt");
 });
 
@@ -47,18 +47,18 @@ test(`an uncertain create (${response}) requires a read before another write`, a
       if (response === "dropped") return route.abort("failed");
       return route.fulfill({ status: 201, body: JSON.stringify(response === "null" ? null : { ...rows[0], code: "TB999" }), contentType: "application/json" });
     }
-    return route.fulfill({ json: { items: rows, total: rows.length, page: 0, size: 10 } });
+    return route.fulfill({ json: { items: rows, total: rows.length, page: 0, size: 100 } });
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
-  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  await page.getByRole("button", { name: "Thêm bàn mới", exact: true }).click();
   await page.getByLabel("Mã bàn *", { exact: true }).fill("TB001");
-  await page.getByLabel("Tình trạng *", { exact: true }).fill("Tốt");
+  await page.getByLabel("Tình trạng *", { exact: true }).selectOption("Tốt");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("tải lại");
   await expect(page.getByRole("button", { name: "Lưu bàn mới", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Chọn bàn TB001", exact: true })).toBeEnabled();
+  await page.getByRole("dialog").getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
+  await page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" }).getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sửa bàn TB001", exact: true })).toBeEnabled();
   expect(posts).toBe(1);
 });
 }

@@ -425,6 +425,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     mock.setListError(true);
 
     await page.goto("http://127.0.0.1:15174/#admin");
+    const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
+    if (await drawer.isVisible()) await drawer.click();
     await page.getByRole("navigation", { name: "Chức năng quản trị" }).getByRole("link", { name: "Nhân viên", exact: true }).click();
 
     // Error & retry state

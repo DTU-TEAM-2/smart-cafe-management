@@ -237,6 +237,15 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     else action();
   }
 
+  function reloadList() {
+    leaveDraft(() => {
+      resetSelection();
+      clearFeedback();
+      setMustReload(false);
+      setAttempt(value => value + 1);
+    });
+  }
+
   function discardDraft() {
     const action = pendingAction;
     markDraft(false);
@@ -411,9 +420,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       </section>
 
       {loading && tables.length === 0 && <p role="status">Đang tải danh sách bàn…</p>}
-      {live && error && <button type="button" className="lecker-btn-outline" style={{ marginBottom: 14 }} disabled={busy} onClick={() => leaveDraft(() => {
-        resetSelection(); clearFeedback(); setMustReload(false); setAttempt(value => value + 1);
-      })}>Tải lại danh sách</button>}
+      {live && error && <button type="button" className="lecker-btn-outline" style={{ marginBottom: 14 }} disabled={busy} onClick={reloadList}>Tải lại danh sách</button>}
       {busy && <p role="status">Đang lưu thay đổi…</p>}
 
       <fieldset disabled={busy || (loading && tables.length === 0) || mustReload} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -460,7 +467,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.length === 0 && !loading ? (
+                  {visible.length === 0 && !loading && !fetchFailed ? (
                     <tr>
                       <td colSpan={8} style={{ textAlign: "center", padding: "36px 16px", color: "#b4a390" }}>
                         {query.trim() || stateFilter !== "ALL" ? "Không tìm thấy bàn phù hợp." : "Chưa có bàn nào."}
@@ -602,6 +609,8 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
           live={live}
           busy={busy}
           onSave={save}
+          mustReload={mustReload}
+          onReload={live && error ? reloadList : undefined}
           onDirtyChange={markDraft}
           onClose={() => leaveDraft(() => {
             resetSelection();
@@ -779,7 +788,7 @@ function TableDetailModal({ table, live, authorization, busy, onAccessDenied, on
   );
 }
 
-function TableFormModal({ table, live, busy, onSave, onDirtyChange, onClose }) {
+function TableFormModal({ table, live, busy, mustReload, onSave, onReload, onDirtyChange, onClose }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -833,6 +842,8 @@ function TableFormModal({ table, live, busy, onSave, onDirtyChange, onClose }) {
         <TableEditor
           table={table}
           onSave={onSave}
+          mustReload={mustReload}
+          onReload={onReload}
           onDirtyChange={onDirtyChange}
           onCancel={onClose}
           live={live}
@@ -844,7 +855,7 @@ function TableFormModal({ table, live, busy, onSave, onDirtyChange, onClose }) {
   );
 }
 
-function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
+function TableEditor({ table, onSave, onCancel, onReload, live, busy, mustReload, onDirtyChange }) {
   const [displayId, setDisplayId] = useState(table?.displayId ?? "");
   const [state, setState] = useState(table?.state ?? (live ? "Tốt" : ""));
   const [errors, setErrors] = useState({});
@@ -860,6 +871,7 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (busy || mustReload) return;
     const nextErrors = {};
     const trimmedId = displayId.trim();
     const normalizedId = live && !isEditing ? trimmedId.toUpperCase() : trimmedId;
@@ -874,7 +886,10 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
       return;
     }
     const message = await onSave({ displayId: normalizedId, state: state.trim() });
-    if (message) { setErrors({ displayId: message }); form.current.elements.namedItem("displayId")?.focus(); }
+    if (message && form.current) {
+      setErrors({ displayId: message });
+      form.current.elements.namedItem("displayId")?.focus();
+    }
   }
 
   return (
@@ -925,7 +940,8 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
         <button type="button" className="lecker-btn-outline" disabled={busy} onClick={onCancel}>
           Hủy
         </button>
-        <button className="lecker-btn-gold" type="submit" disabled={busy}>
+        {onReload && <button type="button" className="lecker-btn-outline" disabled={busy} onClick={onReload}>Tải lại danh sách</button>}
+        <button className="lecker-btn-gold" type="submit" disabled={busy || mustReload}>
           <AdminIcon name={table ? "write" : "plus"} size={15} />
           <span>{busy ? "Đang lưu…" : table ? "Lưu thay đổi" : "Lưu bàn mới"}</span>
         </button>
