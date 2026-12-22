@@ -487,8 +487,11 @@ main:focus,
 }
 
 .lecker-admin-body .notification-dot {
-  right: 6px;
-  top: 8px;
+  right: 7px;
+  top: 7px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #221b16;
 }
 
 .lecker-admin-stage > *,
@@ -1114,6 +1117,141 @@ main:focus,
   grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
   gap: 16px;
   align-items: stretch;
+}
+
+.lecker-rankings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+.lecker-rank-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.lecker-rank-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lecker-rank-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 12.5px/1 "Inter", sans-serif;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(213, 169, 83, 0.2);
+  color: #cbbba6;
+}
+
+.lecker-rank-badge.is-rank-1 {
+  background: linear-gradient(135deg, rgba(242, 200, 114, 0.28), rgba(213, 169, 83, 0.14));
+  border-color: rgba(242, 200, 114, 0.62);
+  color: #fae2a3;
+}
+
+.lecker-rank-badge.is-rank-2 {
+  background: rgba(186, 204, 224, 0.14);
+  border-color: rgba(186, 204, 224, 0.4);
+  color: #dbe8f5;
+}
+
+.lecker-rank-badge.is-rank-3 {
+  background: rgba(217, 146, 102, 0.16);
+  border-color: rgba(217, 146, 102, 0.42);
+  color: #f0c2a4;
+}
+
+.lecker-rank-content {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.lecker-rank-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lecker-rank-name-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lecker-rank-name {
+  font: 600 13.5px/1.3 "Inter", sans-serif;
+  color: #f6ead6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lecker-rank-code {
+  font-size: 11px;
+  font-weight: 600;
+  color: #9f8f7c;
+  letter-spacing: 0.05em;
+}
+
+.lecker-rank-metric {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  color: #bfb09e;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lecker-rank-metric strong {
+  color: #f8dfa4;
+  font-weight: 700;
+}
+
+.lecker-rank-metric small {
+  color: #a99a88;
+  font-size: 11.5px;
+}
+
+.lecker-rank-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.lecker-rank-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.lecker-rank-bar span.is-gold {
+  background: linear-gradient(90deg, #c9973e 0%, #f0c878 100%);
+}
+
+.lecker-rank-bar span.is-blue {
+  background: linear-gradient(90deg, #5688c7 0%, #86b6e8 100%);
+}
+
+@media (max-width: 900px) {
+  .lecker-rankings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .lecker-chart-card {

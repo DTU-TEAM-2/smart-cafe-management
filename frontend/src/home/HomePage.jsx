@@ -214,7 +214,6 @@ export default function HomePage({ tableMenuHref } = {}) {
       <div className="hero-copy">
         <p className="eyebrow">Cà phê thủ công · Đà Nẵng</p>
         <h1 id="hero-title"><span>Hương vị nguyên bản</span> CÀ PHÊ LECKER</h1>
-        <p className="hero-subtitle">Rang mộc mẻ nhỏ, pha chế chuẩn vị mỗi ngày.</p>
         <div className="hero-actions">
           <a className="hero-cta" href={menuHref}>
             {tableMenuHref ? "Về thực đơn tại bàn" : "Khám phá thực đơn"} <span aria-hidden="true">→</span>

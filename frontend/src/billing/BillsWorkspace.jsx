@@ -4,7 +4,14 @@ import BillDetailModal from "./BillDetailModal.jsx";
 import StatisticsView from "./StatisticsView.jsx";
 import AdminShell, { AdminIcon } from "../layout/AdminChrome.jsx";
 import { AdminPagination, AdminSearchBar, matchesAnyViField } from "../layout/AdminTableKit.jsx";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./billing.css";
+
+function parseBillHashId(hash) {
+  const match = /^#bills\/([^/?#]+)$/.exec(hash || "");
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+}
 import useBillingAccess from "./useBillingAccess.js";
 
 export default function BillsWorkspace({ layout, authorization, credentials, statistics, isAdmin, expiryNotice }) {
@@ -45,6 +52,8 @@ const emptyPage = { content: [], totalElements: 0, totalPages: 0, page: 0 };
 const BILLS_PAGE_SIZE = 10;
 
 function BillList({ authorization, credentials, isAdmin, onDenied }) {
+  const hash = useHashRoute();
+  const routeBillId = parseBillHashId(hash);
   const [keyword, setKeyword] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [localPage, setLocalPage] = useState(0);
@@ -89,6 +98,41 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
   }, [query, authorization, credentials, onDenied]);
 
   useEffect(() => () => detailRequest.current?.abort(), []);
+
+  useEffect(() => {
+    if (!routeBillId) {
+      detailRequest.current?.abort();
+      setDetailLoading(false);
+      setDetailModalBill(null);
+      return;
+    }
+    if (detailModalBill && String(detailModalBill.id) === String(routeBillId)) return;
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setSelectedBillId(routeBillId);
+    setDetailError("");
+    setDetailLoading(true);
+    fetchBillDetail(routeBillId, { authorization, credentials, onDenied, signal: controller.signal })
+      .then((detail) => {
+        if (!controller.signal.aborted) setDetailModalBill(detail);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error.message === "UNAUTHORIZED") {
+          setData(emptyPage);
+          setSelectedBillId(null);
+          setErrorMsg("Bạn không có quyền xem hóa đơn.");
+          navigateHash("#bills");
+        } else {
+          setDetailError(error.message === "NOT_FOUND" ? "Không tìm thấy hóa đơn được chọn." : error.message);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDetailLoading(false);
+      });
+    return () => controller.abort();
+  }, [routeBillId, authorization, credentials, onDenied, detailModalBill]);
 
   function load(nextQuery) {
     detailRequest.current?.abort();
@@ -139,12 +183,17 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
       setSearchNotice("Vui lòng chọn hóa đơn cụ thể!");
       return;
     }
-    detailRequest.current?.abort();
-    const controller = new AbortController();
-    detailRequest.current = controller;
     setSearchNotice("");
     setErrorMsg("");
     setDetailError("");
+    setSelectedBillId(id);
+    if (routeBillId !== String(id)) {
+      navigateHash(`#bills/${encodeURIComponent(String(id))}`);
+      return;
+    }
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
     setDetailLoading(true);
     try {
       const detail = await fetchBillDetail(id, { authorization, credentials, onDenied, signal: controller.signal });
@@ -155,6 +204,7 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
         setData(emptyPage);
         setSelectedBillId(null);
         setErrorMsg("Bạn không có quyền xem hóa đơn.");
+        navigateHash("#bills");
       } else {
         setDetailError(error.message === "NOT_FOUND" ? "Không tìm thấy hóa đơn được chọn." : error.message);
       }
@@ -381,7 +431,10 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
         <BillDetailModal
           bill={detailModalBill}
           canPrint={isAdmin}
-          onClose={() => setDetailModalBill(null)}
+          onClose={() => {
+            setDetailModalBill(null);
+            navigateHash("#bills");
+          }}
         />
       )}
     </section>

@@ -6,6 +6,7 @@ import AdminShell, { AdminIcon } from "../layout/AdminChrome.jsx";
 
 let cachedAdminStats = null;
 let cachedRevenueData = null;
+let cachedInsightsData = null;
 
 const PERIODS = [
   { key: "today", label: "Hôm nay" },
@@ -13,12 +14,6 @@ const PERIODS = [
   { key: "in_month", label: "Tháng này" },
   { key: "in_year", label: "Năm nay" },
 ];
-
-const PAYMENT_COLORS = {
-  BANK_TRANSFER: { label: "Chuyển khoản", color: "#d5a953" },
-  CASH: { label: "Tiền mặt", color: "#58c48d" },
-  UNKNOWN: { label: "Khác", color: "#7f9bd8" },
-};
 
 function formatViDate(iso) {
   if (!iso || typeof iso !== "string" || iso.length < 10) return iso || "—";
@@ -286,88 +281,85 @@ function RevenueBarChart({ daily }) {
   );
 }
 
-function PaymentDonutChart({ methods, totalRevenue, totalBills }) {
-  const totalNum = Number(totalRevenue || 0);
-  const radius = 66;
-  const circumference = 2 * Math.PI * radius;
-
-  const segments = (methods || []).map((entry) => {
-    const info = PAYMENT_COLORS[entry.method] || { label: entry.method, color: "#7f9bd8" };
-    const amount = Number(entry.revenue || 0);
-    const pct = totalNum > 0 ? (amount / totalNum) * 100 : 0;
-    return {
-      key: entry.method,
-      label: info.label,
-      color: info.color,
-      amount,
-      rawAmount: String(entry.revenue || "0"),
-      billCount: Number(entry.billCount || 0),
-      pct,
-    };
-  });
-
-  let cumulativeOffset = 0;
+function TopDishesCard({ items }) {
+  const list = Array.isArray(items) ? items.slice(0, 5) : [];
+  const maxQty = Math.max(...list.map((it) => Number(it.orderedQuantity || 0)), 1);
 
   return (
-    <div className="lecker-donut-layout">
-      <div className="lecker-donut-ring">
-        <svg viewBox="0 0 180 180" role="img" aria-label="Biểu đồ tròn tỷ trọng phương thức thanh toán">
-          <circle cx="90" cy="90" r={radius} fill="none" stroke="rgba(213, 169, 83, 0.12)" strokeWidth="20" />
-          {totalNum > 0 &&
-            segments.map((seg) => {
-              const dash = (seg.pct / 100) * circumference;
-              const offset = -cumulativeOffset;
-              cumulativeOffset += dash;
-              return (
-                <circle
-                  key={seg.key}
-                  cx="90"
-                  cy="90"
-                  r={radius}
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth="20"
-                  strokeDasharray={`${dash} ${circumference}`}
-                  strokeDashoffset={offset}
-                  transform="rotate(-90 90 90)"
-                  strokeLinecap="butt"
-                >
-                  <title>{`${seg.label}: ${vnd(seg.rawAmount)} (${seg.pct.toFixed(1)}%)`}</title>
-                </circle>
-              );
-            })}
-        </svg>
-        <div className="lecker-donut-center">
-          <strong>{totalBills}</strong>
-          <span>hóa đơn</span>
-        </div>
+    <article className="lecker-chart-card">
+      <div className="lecker-chart-card-head">
+        <h3>Món gọi nhiều nhất</h3>
+        <span>Top {list.length || 5} thực đơn</span>
       </div>
+      {list.length === 0 ? (
+        <p className="lecker-chart-empty">Chưa có dữ liệu gọi món.</p>
+      ) : (
+        <ol className="lecker-rank-list">
+          {list.map((item, idx) => {
+            const qty = Number(item.orderedQuantity || 0);
+            const pct = Math.max(8, Math.round((qty / maxQty) * 100));
+            return (
+              <li key={item.id ?? item.name ?? idx} className="lecker-rank-item">
+                <span className={`lecker-rank-badge is-rank-${idx + 1}`}>{idx + 1}</span>
+                <div className="lecker-rank-content">
+                  <div className="lecker-rank-top">
+                    <strong className="lecker-rank-name">{item.name}</strong>
+                    <span className="lecker-rank-metric">
+                      <strong>{qty}</strong> lượt
+                    </span>
+                  </div>
+                  <div className="lecker-rank-bar" aria-hidden="true">
+                    <span className="is-gold" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </article>
+  );
+}
 
-      <div className="lecker-donut-legend">
-        {segments.length === 0 ? (
-          <p className="lecker-chart-empty">Chưa có giao dịch thanh toán trong kỳ này.</p>
-        ) : (
-          segments.map((seg) => (
-            <div key={seg.key} className="lecker-legend-row">
-              <div className="lecker-legend-head">
-                <span className="lecker-legend-name">
-                  <i style={{ background: seg.color }} aria-hidden="true" />
-                  <strong>{seg.label}</strong>
-                  <small>({seg.billCount} đơn)</small>
-                </span>
-                <span className="lecker-legend-val">
-                  <strong>{vnd(seg.rawAmount)}</strong>
-                  <small>{seg.pct.toFixed(1)}%</small>
-                </span>
-              </div>
-              <div className="lecker-legend-bar" aria-hidden="true">
-                <span style={{ width: `${Math.min(100, seg.pct)}%`, background: seg.color }} />
-              </div>
-            </div>
-          ))
-        )}
+function TopTablesCard({ tables }) {
+  const list = Array.isArray(tables) ? tables.slice(0, 5) : [];
+  const maxCount = Math.max(...list.map((t) => Number(t.count || 0)), 1);
+
+  return (
+    <article className="lecker-chart-card">
+      <div className="lecker-chart-card-head">
+        <h3>Bàn đặt nhiều nhất</h3>
+        <span>Theo lịch sử hóa đơn</span>
       </div>
-    </div>
+      {list.length === 0 ? (
+        <p className="lecker-chart-empty">Chưa có dữ liệu lượt đặt bàn.</p>
+      ) : (
+        <ol className="lecker-rank-list">
+          {list.map((tbl, idx) => {
+            const pct = Math.max(8, Math.round((tbl.count / maxCount) * 100));
+            return (
+              <li key={tbl.key} className="lecker-rank-item">
+                <span className={`lecker-rank-badge is-rank-${idx + 1}`}>{idx + 1}</span>
+                <div className="lecker-rank-content">
+                  <div className="lecker-rank-top">
+                    <div className="lecker-rank-name-wrap">
+                      <strong className="lecker-rank-name">{tbl.name}</strong>
+                      {tbl.code ? <small className="lecker-rank-code">{tbl.code}</small> : null}
+                    </div>
+                    <span className="lecker-rank-metric">
+                      <strong>{tbl.count}</strong> lượt · <small>{vnd(String(tbl.revenue))}</small>
+                    </span>
+                  </div>
+                  <div className="lecker-rank-bar" aria-hidden="true">
+                    <span className="is-blue" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </article>
   );
 }
 
@@ -390,6 +382,7 @@ export default function AdminDashboard({
   const [revLoading, setRevLoading] = useState(false);
   const [revError, setRevError] = useState("");
   const [revData, setRevData] = useState(() => (cachedRevenueData?.key === statsKey ? cachedRevenueData.data : null));
+  const [insights, setInsights] = useState(() => (cachedInsightsData?.key === statsKey ? cachedInsightsData.data : { topDishes: [], topTables: [] }));
 
   useEffect(() => {
     if (!user && !token) {
@@ -418,7 +411,9 @@ export default function AdminDashboard({
       fetchJson("/api/v1/admin/tables?page=0&size=1"),
       fetchJson("/api/v1/staff?page=0&size=1"),
       fetchJson("/api/v1/menu/items?page=0&size=1"),
-    ]).then(([tablesData, staffData, menuData]) => {
+      fetchJson("/api/v1/home/highlights"),
+      fetchJson("/api/v1/bills?page=0&size=100&sort=createdAt,desc"),
+    ]).then(([tablesData, staffData, menuData, highlightsData, billsData]) => {
       if (controller.signal.aborted) return;
       const summary = tablesData?.summary;
       const totalTables = summary?.totalTables ?? (typeof tablesData?.total === "number" ? tablesData.total : null);
@@ -432,6 +427,26 @@ export default function AdminDashboard({
         cachedAdminStats = { key: statsKey, data: nextStats };
         setStats(nextStats);
       }
+
+      const topDishes = Array.isArray(highlightsData?.mostOrdered) ? highlightsData.mostOrdered : [];
+      const billRows = Array.isArray(billsData?.content) ? billsData.content : [];
+      const tableMap = new Map();
+      for (const bill of billRows) {
+        const code = bill.tableCode || "";
+        const name = bill.tableName || code || "Khác";
+        const key = code || name;
+        const prev = tableMap.get(key) || { key, name, code, count: 0, revenue: 0 };
+        prev.count += 1;
+        const amt = Number(bill.totalAmount || 0);
+        if (Number.isFinite(amt)) prev.revenue += amt;
+        tableMap.set(key, prev);
+      }
+      const topTables = [...tableMap.values()]
+        .sort((a, b) => (b.count !== a.count ? b.count - a.count : b.revenue - a.revenue))
+        .slice(0, 5);
+      const nextInsights = { topDishes, topTables };
+      cachedInsightsData = { key: statsKey, data: nextInsights };
+      setInsights(nextInsights);
     });
     return () => controller.abort();
   }, [token, user?.role, feedback, statsKey]);
@@ -687,31 +702,22 @@ export default function AdminDashboard({
                     </article>
                   </div>
 
-                  <div className="lecker-charts-grid">
-                    <article className="lecker-chart-card">
-                      <div className="lecker-chart-card-head">
-                        <div className="lecker-chart-title-group">
-                          <h3>Biểu đồ doanh thu {dailyList.length > 31 ? "theo tháng" : "theo ngày"}</h3>
-                          {getPeriodBadgeLabel(dailyList) ? (
-                            <span className="lecker-chart-period-badge">{getPeriodBadgeLabel(dailyList)}</span>
-                          ) : null}
-                        </div>
-                        <span>Đơn vị: VNĐ</span>
+                  <article className="lecker-chart-card">
+                    <div className="lecker-chart-card-head">
+                      <div className="lecker-chart-title-group">
+                        <h3>Biểu đồ doanh thu {dailyList.length > 31 ? "theo tháng" : "theo ngày"}</h3>
+                        {getPeriodBadgeLabel(dailyList) ? (
+                          <span className="lecker-chart-period-badge">{getPeriodBadgeLabel(dailyList)}</span>
+                        ) : null}
                       </div>
-                      <RevenueBarChart daily={dailyList} />
-                    </article>
+                      <span>Đơn vị: VNĐ</span>
+                    </div>
+                    <RevenueBarChart daily={dailyList} />
+                  </article>
 
-                    <article className="lecker-chart-card">
-                      <div className="lecker-chart-card-head">
-                        <h3>Tỷ trọng thanh toán</h3>
-                        <span>Theo phương thức</span>
-                      </div>
-                      <PaymentDonutChart
-                        methods={revData.revenueByPaymentMethod}
-                        totalRevenue={summary.totalRevenue}
-                        totalBills={summary.totalBills}
-                      />
-                    </article>
+                  <div className="lecker-rankings-grid">
+                    <TopDishesCard items={insights.topDishes} />
+                    <TopTablesCard tables={insights.topTables} />
                   </div>
 
                   <article className="lecker-chart-card lecker-daily-card">

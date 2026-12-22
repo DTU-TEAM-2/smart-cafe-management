@@ -334,30 +334,51 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const onOtpPage = hash.startsWith("#verify-otp");
   const onResetPasswordPage = hash.startsWith("#reset-password");
   const onAdminPage = hash.startsWith("#admin");
-  const onMenuAdminPage = hash === "#admin-menu";
-  const onStaffAdminPage = hash === "#admin-staff";
+  const onMenuAdminPage = hash === "#admin-menu" || hash.startsWith("#admin-menu/");
+  const onTableAdminPage = hash === "#admin-tables" || hash.startsWith("#admin-tables/");
+  const onStaffAdminPage = hash === "#admin-staff" || hash.startsWith("#admin-staff/");
+  const onFeedbackAdminPage = hash === "#admin-feedback" || hash.startsWith("#admin-feedback/");
   const onStaffPage = hash.startsWith("#staff");
   const onNewsPage = /^#news(?:\/|$)/.test(hash);
-  const onSalesPage = hash === "#sale" || hash === "#sale-income";
+  const onSalesPage = hash === "#sale" || hash.startsWith("#sale/") || hash === "#sale-income";
   const onCustomerPage = hash.startsWith("#customer");
   const onCustomerJoinPage = isCustomerJoinRoute(hash);
   const onGamesPage = hash.startsWith("#games");
   const onStatistics = hash === "#statistics";
-  const onBillsPage = onStatistics || ["#bills", "#manage/bills", "#manage-bills"].includes(hash);
+  const onBillsPage = onStatistics || hash === "#bills" || hash.startsWith("#bills/") || ["#manage/bills", "#manage-bills"].includes(hash);
 
   const isAuthPage = onLoginPage || onRegisterPage || onForgotPasswordPage || onOtpPage || onResetPasswordPage;
   const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onCustomerJoinPage || onGamesPage || onNewsPage || onBillsPage;
 
+  const isOverlaySubroute =
+    /^#admin-tables\/(?:detail|edit|new)(?:\/|$)/.test(hash) ||
+    /^#admin-staff\/detail\/[^/]+$/.test(hash) ||
+    /^#bills\/[^/]+$/.test(hash) ||
+    /^#admin-feedback\/[^/]+$/.test(hash) ||
+    /^#customer\/item\/[^/]+$/.test(hash);
+  const previousHashRef = useRef(hash);
+
   useEffect(() => {
+    const prev = previousHashRef.current;
+    previousHashRef.current = hash;
     if (!isSpecialPage && hash) {
       const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView());
       return () => cancelAnimationFrame(frame);
     }
-    if (isSpecialPage) {
+    const prevWasOverlay =
+      /^#admin-tables\/(?:detail|edit|new)(?:\/|$)/.test(prev) ||
+      /^#admin-staff\/detail\/[^/]+$/.test(prev) ||
+      /^#bills\/[^/]+$/.test(prev) ||
+      /^#admin-feedback\/[^/]+$/.test(prev) ||
+      /^#customer\/item\/[^/]+$/.test(prev);
+    const sameParentOfOverlay =
+      (isOverlaySubroute && hash.startsWith(`${prev}/`)) ||
+      (prevWasOverlay && prev.startsWith(`${hash}/`));
+    if (isSpecialPage && !sameParentOfOverlay) {
       window.scrollTo({ top: 0, behavior: "instant" });
       document.getElementById(onSalesPage ? "sale-main" : "main")?.focus({ preventScroll: true });
     }
-  }, [hash, isSpecialPage, onSalesPage]);
+  }, [hash, isSpecialPage, onSalesPage, isOverlaySubroute]);
 
   const navigationDialog = pendingNavigation && <LeaveProfileDialog busy={tableBusy} onCancel={() => {
       restoreHash();
@@ -396,6 +417,36 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const expiryNotice = auth.token && canUseStaffTools
     ? <PasswordExpiryNotice status={auth.passwordStatus} hideAction={hash === "#account-password"} /> : null;
 
+  const isStaffPortalHash =
+    onStaffPage ||
+    (onSalesPage && hash !== "#sale-income") ||
+    (onBillsPage && !onStatistics) ||
+    onNewsPage ||
+    onAccountPage;
+  const isAdminPortalHash =
+    onAdminPage ||
+    onMenuAdminPage ||
+    onTableAdminPage ||
+    onStaffAdminPage ||
+    onFeedbackAdminPage ||
+    onSalesPage ||
+    onBillsPage ||
+    onNewsPage ||
+    onAccountPage;
+  const staffOutsidePortal = Boolean(account && (
+    (account.role === "ADMIN" && !isAdminPortalHash) ||
+    (account.role === "STAFF" && !isStaffPortalHash)
+  ));
+  const portalHomeHash = account?.role === "ADMIN" ? "#admin" : "#staff";
+
+  useLayoutEffect(() => {
+    if (!staffOutsidePortal) return;
+    window.history.replaceState(window.history.state, "", portalHomeHash);
+    acceptHash(portalHomeHash);
+  }, [staffOutsidePortal, portalHomeHash, acceptHash]);
+
+  if (staffOutsidePortal) return null;
+
   if (onCustomerJoinPage) return <CustomerJoinPage key={hash} hash={hash} onBrowse={() => {
     window.history.replaceState(window.history.state, "", "#customer");
     acceptHash("#customer");
@@ -407,10 +458,10 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   let shellRole = isAdmin ? "ADMIN" : "STAFF";
   let shellActiveHref = hash;
 
-  if ((onMenuAdminPage || hash === "#admin-tables") && isAdmin && authorization && !(hash === "#admin-tables" && tableForbidden)) {
+  if ((onMenuAdminPage || onTableAdminPage) && isAdmin && authorization && !(onTableAdminPage && tableForbidden)) {
     shellRole = "ADMIN";
-    shellActiveHref = hash === "#admin-tables" ? "#admin-tables" : "#admin-menu";
-    shellView = hash === "#admin-tables"
+    shellActiveHref = onTableAdminPage ? "#admin-tables" : "#admin-menu";
+    shellView = onTableAdminPage
       ? <TableManagement key={authorization} authorization={authorization} layout={layout} expiryNotice={expiryNotice}
           onForbidden={onTableForbidden} onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#admin")} />
       : <MenuAdmin authorization={authorization} layout={layout} expiryNotice={expiryNotice} onDirtyChange={onDirtyChange} />;
@@ -443,13 +494,13 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     shellActiveHref = onStatistics ? "#statistics" : "#bills";
     shellView = <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
       isAdmin={isAdmin} expiryNotice={expiryNotice} />;
-  } else if (onAdminPage && isAdmin && !(hash === "#admin-feedback" && feedbackForbidden)) {
+  } else if (onAdminPage && isAdmin && !(onFeedbackAdminPage && feedbackForbidden)) {
     shellRole = "ADMIN";
-    shellActiveHref = hash === "#admin-feedback" ? "#admin-feedback" : "#admin";
+    shellActiveHref = onFeedbackAdminPage ? "#admin-feedback" : "#admin";
     shellView = (
       <AdminDashboard
         onNavigate={handleNavigate}
-        feedback={hash === "#admin-feedback"}
+        feedback={onFeedbackAdminPage}
         onFeedbackForbidden={onFeedbackForbidden}
         layout={layout}
         expiryNotice={expiryNotice}
@@ -536,14 +587,14 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     );
   }
 
-  if (onMenuAdminPage || hash === "#admin-tables") {
+  if (onMenuAdminPage || onTableAdminPage) {
     const managementName = onMenuAdminPage ? "thực đơn" : "bàn";
     return <SiteLayout {...layout} showFooter={false}>
       <section className="account-page">
         <h1>Quản lý {managementName}</h1>
         {identityStatus === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
           : identityStatus === "error" ? <><p role="alert">Chưa xác minh được tài khoản.</p><button type="button" className="hero-cta" onClick={retryIdentity}>Thử lại</button></>
-          : hash === "#admin-tables" && tableForbidden ? <><p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
+          : onTableAdminPage && tableForbidden ? <><p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
             <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "12px" }}>
               <button type="button" className="hero-cta" onClick={() => { setTableForbidden(false); retryVerification(); recheckIdentity(); }}>Xác minh lại quyền</button>
               <a className="account-secondary" href="#top">Về trang chủ</a>
@@ -601,7 +652,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
         <a className="hero-cta" href={account ? (account.role === "STAFF" ? "#staff" : "#top") : loginHref}>{account ? (account.role === "STAFF" ? "Về không gian nhân viên" : "Về trang chủ") : "Đăng nhập"}</a>
       </section>
     ) : onAdminPage ? (
-      isAdmin && hash === "#admin-feedback" && feedbackForbidden ? (
+      isAdmin && onFeedbackAdminPage && feedbackForbidden ? (
         <section className="account-page">
           <h1>Quản lý phản hồi</h1>
           <p role="alert">Bạn không có quyền xem phản hồi. Dữ liệu cũ đã được ẩn.</p>

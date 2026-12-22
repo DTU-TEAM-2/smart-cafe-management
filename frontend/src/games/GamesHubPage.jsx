@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import PikachuCafeGame from "./PikachuCafeGame.jsx";
 import Brew2048Game from "./Brew2048Game.jsx";
 import CafeMemoryGame from "./CafeMemoryGame.jsx";
@@ -82,7 +83,24 @@ const GAMES = [
 ];
 
 export default function GamesHubPage({ embedded = false }) {
-  const [activeId, setActiveId] = useState(null);
+  const hash = useHashRoute();
+  const prefix = embedded ? "#customer/games" : "#games";
+  const activeId = useMemo(() => {
+    const pattern = embedded
+      ? /^#customer\/games\/([^/?#]+)$/
+      : /^#games\/([^/?#]+)$/;
+    const match = pattern.exec(hash || "");
+    if (!match) return null;
+    const candidate = decodeURIComponent(match[1]);
+    return GAMES.some((g) => g.id === candidate) ? candidate : null;
+  }, [hash, embedded]);
+  const setActiveId = useCallback((nextId) => {
+    if (!nextId) {
+      navigateHash(prefix);
+    } else {
+      navigateHash(`${prefix}/${encodeURIComponent(nextId)}`);
+    }
+  }, [prefix]);
   const [bestScores, setBestScores] = useState(readBestScores);
 
   const activeGame = useMemo(() => GAMES.find((g) => g.id === activeId) || null, [activeId]);

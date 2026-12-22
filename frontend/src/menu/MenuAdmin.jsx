@@ -13,11 +13,29 @@ import {
 import MenuEditor from './MenuEditor.jsx';
 import DeleteDialog from './DeleteDialog.jsx';
 import { deleteMenu, listMenu, loadCategories, readMenu, reconcileMenuSave, saveMenu } from './menuApi.js';
+import { navigateHash, useHashRoute } from '../utils/hashNavigation.js';
 import './menu.css';
 
 const money = new Intl.NumberFormat('vi-VN');
 const pageSize = 10;
 const blankQuery = { field: 'all', keyword: '', categoryCode: '', page: 0 };
+
+function parseMenuHash(hash) {
+  const editMatch = /^#admin-menu\/(items|categories)\/edit\/([^/?#]+)$/.exec(hash || '');
+  if (editMatch) {
+    let code = editMatch[2];
+    try { code = decodeURIComponent(code); } catch { /* keep raw */ }
+    return { kind: editMatch[1], mode: 'edit', code };
+  }
+  const newMatch = /^#admin-menu\/(items|categories)\/new$/.exec(hash || '');
+  if (newMatch) return { kind: newMatch[1], mode: 'new', code: null };
+  if (hash === '#admin-menu/categories') return { kind: 'categories', mode: 'list', code: null };
+  return { kind: 'items', mode: 'list', code: null };
+}
+
+function menuListHash(kind) {
+  return kind === 'categories' ? '#admin-menu/categories' : '#admin-menu';
+}
 
 function formatMenuPrice(value) {
   const raw = String(value ?? '').trim();
@@ -37,14 +55,16 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
       if (header === `Bearer ${snapshot.token}` && isCurrentSession(snapshot)) expireSession(snapshot);
     } };
   }, [header, sessionGeneration, captureSession, isCurrentSession, expireSession]);
-  const [kind, setKind] = useState('items');
+  const hash = useHashRoute();
+  const routeState = useMemo(() => parseMenuHash(hash), [hash]);
+  const kind = routeState.kind;
   const [query, setQuery] = useState(blankQuery);
   const [keyword, setKeyword] = useState('');
   const [result, setResult] = useState(null);
   const [categoryResult, setCategoryResult] = useState(null);
   const [categoryAttempt, setCategoryAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState(() => (routeState.mode === 'new' ? { value: null } : null));
   const [target, setTarget] = useState(null);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
@@ -122,7 +142,33 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
   }, [authorization, revision, categoryAttempt]);
 
   useEffect(() => {
-    onDirtyChange?.(Boolean(editor));
+    if (routeState.mode === 'list') {
+      setEditor(null);
+      return;
+    }
+    if (routeState.mode === 'new') {
+      setEditor(current => (current && !current.value ? current : { value: null }));
+      return;
+    }
+    if (routeState.mode === 'edit' && routeState.code) {
+      if (editor?.value?.code === routeState.code) return;
+      const controller = new AbortController();
+      readMenu(routeState.kind, routeState.code, authorization, controller.signal)
+        .then(latest => {
+          if (!controller.signal.aborted) setEditor({ value: latest });
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setActionError(error.message);
+            navigateHash(menuListHash(routeState.kind));
+          }
+        });
+      return () => controller.abort();
+    }
+  }, [routeState.mode, routeState.kind, routeState.code, authorization, editor?.value?.code]);
+
+  useEffect(() => {
+    if (!editor) onDirtyChange?.(false);
     return () => onDirtyChange?.(false);
   }, [editor, onDirtyChange]);
 
@@ -140,10 +186,17 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
     changeQuery({ ...blankQuery });
   }
 
+  function closeEditorToList(targetKind = kind) {
+    onDirtyChange?.(false);
+    setEditor(null);
+    navigateHash(menuListHash(targetKind));
+  }
+
   function switchKind(next) {
-    setKind(next);
+    onDirtyChange?.(false);
     setEditor(null);
     showAll();
+    navigateHash(menuListHash(next));
   }
 
   function refresh(message = '') {
@@ -176,8 +229,10 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
       await runAction(async signal => {
         const latest = await readMenu(kind, row.code, authorization, signal);
         if (signal.aborted) return;
-        if (editing) setEditor({ value: latest });
-        else {
+        if (editing) {
+          setEditor({ value: latest });
+          navigateHash(`#admin-menu/${kind}/edit/${encodeURIComponent(latest.code)}`);
+        } else {
           setDeleteError('');
           setPendingDelete(null);
           setTarget(latest);
@@ -208,7 +263,7 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
           },
         };
       });
-      setEditor(null);
+      closeEditorToList();
       refresh(`Đã lưu ${noun}.`);
     });
     return null;
@@ -218,7 +273,7 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
     await runAction(async signal => {
       await reconcileMenuSave(pending, authorization, signal);
       if (signal.aborted) return;
-      setEditor(null);
+      closeEditorToList();
       refresh(`Đã kiểm tra: ${noun} đã được lưu trên máy chủ.`);
     });
   }
@@ -336,8 +391,9 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
               <MenuEditor key={editor.value?.code ?? 'new'} kind={kind} value={editor.value}
                 categories={categories ?? []} categoriesLoading={!categories && !categoryError} categoryError={categoryError}
                 onReloadCategories={() => setCategoryAttempt(current => current + 1)}
+                onDirtyChange={onDirtyChange}
                 onSave={save} onReconcile={reconcile} onCancel={uncertain => {
-                  setEditor(null);
+                  closeEditorToList();
                   if (uncertain) refresh();
                 }} />
             </>
@@ -360,6 +416,7 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
                 onAdd={() => {
                   if (itemView) setCategoryAttempt(current => current + 1);
                   setEditor({ value: null });
+                  navigateHash(`#admin-menu/${kind}/new`);
                 }}
                 addLabel={itemView ? 'Thêm món mới' : 'Thêm nhóm món'}
                 filterSummary={
@@ -556,12 +613,12 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
         expiryNotice={expiryNotice}
         backHref="#admin"
         backLabel={editor ? "Quay lại danh sách thực đơn" : "Quay lại bảng điều khiển"}
-        onBack={editor ? () => { if (!busy) setEditor(null); } : undefined}
+        onBack={editor ? () => { if (!busy) closeEditorToList(); } : undefined}
         crumbs={
           editor
             ? [
                 { label: "Quản trị", href: "#admin" },
-                { label: "Thực đơn", href: "#admin-menu", onClick: () => { if (!busy) setEditor(null); } },
+                { label: "Thực đơn", href: menuListHash(kind), onClick: () => { if (!busy) closeEditorToList(); } },
                 { label: editor.value ? `Sửa ${editor.value.name}` : `Thêm ${noun}` },
               ]
             : [

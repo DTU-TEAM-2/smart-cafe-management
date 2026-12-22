@@ -5,16 +5,27 @@ import ProfileView, { ProfileIdentity } from "./ProfileView.jsx";
 import ChangePasswordForm from "./ChangePasswordForm.jsx";
 import { AccountIssue, ErrorSummary } from "./AccountFeedback.jsx";
 import { NavArrows } from "../layout/AdminChrome.jsx";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./account.css";
 
 export default function AccountPage({ changingPassword, access, scopeKey, getProfileScope, nextDisplaySequence, onProfileLoaded, onDirtyChange, inShell = false }) {
   const auth = useAuth();
+  const hash = useHashRoute();
+  const routeEditing = !changingPassword && hash === "#account/edit";
   const account = useAccountProfile({ scopeKey, verified: access === "verified", getProfileScope, nextDisplaySequence, onProfileLoaded });
   const [success, setSuccess] = useState("");
   const editButton = useRef(null);
   const changeButton = useRef(null);
   const wasEditing = useRef(false);
   const profile = account.profile;
+  useEffect(() => {
+    if (changingPassword || !profile) return;
+    if (routeEditing && !account.snapshot && profile.canUpdateProfile) {
+      account.startEdit();
+    } else if (!routeEditing && account.snapshot) {
+      account.cancelEdit();
+    }
+  }, [changingPassword, profile, routeEditing, account.snapshot, account.startEdit, account.cancelEdit]);
   useEffect(() => {
     if (account.snapshot && !wasEditing.current) document.getElementById("profile-name")?.focus();
     if (!account.snapshot && wasEditing.current) editButton.current?.focus();
@@ -41,7 +52,9 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
     const result = await account.save();
     const currentScope = getProfileScope();
     if (result.ok && auth.isCurrentSession(session) && currentScope && `${currentScope.id}:${currentScope.role}` === scopeKey) {
-      setSuccess(result.unchanged ? "Thông tin của bạn không có thay đổi." : "Thông tin cá nhân đã được cập nhật thành công.");
+      onDirtyChange(false);
+      navigateHash("#account");
+      setSuccess(result.unchanged ? "Không có thay đổi." : "Đã cập nhật thông tin.");
     }
   }
 
@@ -104,10 +117,10 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
               {account.blockedWrite ? account.reloaded
                 ? <button className="hero-cta" type="button" onClick={account.cancelEdit}>Bỏ bản nháp và dùng hồ sơ mới</button>
                 : <button className="hero-cta" type="button" onClick={account.retry}>Tải lại hồ sơ</button>
-                : account.snapshot ? <><button className="account-secondary" type="button" disabled={account.saving} onClick={account.cancelEdit}>Hủy thay đổi</button>
+                : account.snapshot ? <><button className="account-secondary" type="button" disabled={account.saving} onClick={() => { onDirtyChange(false); account.cancelEdit(); navigateHash("#account"); }}>Hủy thay đổi</button>
                   <button key="save-profile" className="hero-cta" type="submit" disabled={account.saving}>{account.saving ? "Đang lưu…" : "Lưu thay đổi"}</button></>
                 : <><a ref={changeButton} href="#account-password" className="account-secondary">Đổi mật khẩu</a>
-                  {profile.canUpdateProfile && <button key="start-profile-edit" ref={editButton} className="hero-cta" type="button" onClick={event => { event.preventDefault(); setSuccess(""); auth.clearAccountNotice(); account.startEdit(); }}>Cập nhật thông tin <span aria-hidden="true">↗</span></button>}</>}
+                  {profile.canUpdateProfile && <button key="start-profile-edit" ref={editButton} className="hero-cta" type="button" onClick={event => { event.preventDefault(); setSuccess(""); auth.clearAccountNotice(); account.startEdit(); navigateHash("#account/edit"); }}>Cập nhật thông tin <span aria-hidden="true">↗</span></button>}</>}
             </div>
           </form>}
       </section>

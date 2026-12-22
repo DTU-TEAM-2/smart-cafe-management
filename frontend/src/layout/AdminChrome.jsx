@@ -295,7 +295,6 @@ const ADMIN_MENU = [
   { key: "bills", label: "Hóa đơn", href: "#bills", icon: "bills" },
   { key: "feedback", label: "Phản hồi khách", href: "#admin-feedback", icon: "feedback" },
   { key: "news", label: "Tin tức", href: "#news", icon: "news" },
-  { key: "account", label: "Hồ sơ cá nhân", href: "#account", icon: "account" },
 ];
 
 const STAFF_MENU = [
@@ -303,7 +302,6 @@ const STAFF_MENU = [
   { key: "staff-sale", label: "Bán hàng", href: "#sale", icon: "sales" },
   { key: "staff-bills", label: "Hóa đơn", href: "#bills", icon: "bills" },
   { key: "staff-news", label: "Tin tức nội bộ", href: "#news", icon: "news" },
-  { key: "staff-account", label: "Hồ sơ cá nhân", href: "#account", icon: "account" },
 ];
 
 function readCollapsedPref() {

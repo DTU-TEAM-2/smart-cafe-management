@@ -4,9 +4,16 @@ import { useAuth } from "../auth/useAuth.js";
 import { AdminIcon } from "../layout/AdminChrome.jsx";
 import { AdminPagination, AdminSearchBar, matchesAnyViField } from "../layout/AdminTableKit.jsx";
 import { fetchFeedbackImageContent, imageUrl, readFeedback } from "./feedbackApi.js";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./feedback.css";
 
 const PAGE_SIZE = 10;
+
+function parseFeedbackHashId(hash) {
+  const match = /^#admin-feedback\/([^/?#]+)$/.exec(hash || "");
+  if (!match) return null;
+  try { return decodeURIComponent(match[1]); } catch { return match[1]; }
+}
 const MIN_FEEDBACK_DATE = "1000-01-01";
 const MAX_FEEDBACK_DATE = "9998-12-31";
 function dateLabel(value) {
@@ -101,9 +108,17 @@ export default function FeedbackManagement({ onForbidden }) {
 }
 
 function FeedbackResults({ token, query, keyword, captureSession, isCurrentSession, expireSession, onForbidden }) {
+  const hash = useHashRoute();
   const [resource, setResource] = useState({ loading: true });
   const [retry, setRetry] = useState(0);
-  const [selected, setSelected] = useState(null);
+  const selected = parseFeedbackHashId(hash);
+  const setSelected = useCallback((nextId) => {
+    if (nextId === null || nextId === undefined || nextId === "") {
+      navigateHash("#admin-feedback");
+    } else {
+      navigateHash(`#admin-feedback/${encodeURIComponent(String(nextId))}`);
+    }
+  }, []);
   const [localPage, setLocalPage] = useState(0);
 
   const handleAccessDenied = useCallback((error, snapshot) => {

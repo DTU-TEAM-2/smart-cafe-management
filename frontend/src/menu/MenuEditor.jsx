@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { prepareUploadImage } from '../utils/prepareUploadImage.js';
 import { stripJavaText as stripMenuText } from '../javaText.js';
 
-export default function MenuEditor({ kind, value, categories, categoriesLoading, categoryError, onReloadCategories, onSave, onReconcile, onCancel }) {
+export default function MenuEditor({ kind, value, categories, categoriesLoading, categoryError, onReloadCategories, onSave, onReconcile, onCancel, onDirtyChange }) {
   const isItem = kind === 'items';
-  const [form, setForm] = useState(value ?? { code: '', name: '', categoryCode: '', price: '', imageUrl: '', available: true });
+  const initialForm = value ?? { code: '', name: '', categoryCode: '', price: '', imageUrl: '', available: true };
+  const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [imageError, setImageError] = useState('');
   const [reading, setReading] = useState(false);
@@ -21,6 +22,24 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
     firstField.current?.focus();
     return () => { imageRequest.current += 1; reader.current?.abort(); };
   }, []);
+  const isDirty = Boolean(
+    saving ||
+    pendingSave ||
+    pendingUpload ||
+    form.code !== initialForm.code ||
+    form.name !== initialForm.name ||
+    (isItem && (
+      form.categoryCode !== initialForm.categoryCode ||
+      String(form.price ?? '') !== String(initialForm.price ?? '') ||
+      (form.imageUrl ?? '') !== (initialForm.imageUrl ?? '') ||
+      Boolean(form.available) !== Boolean(initialForm.available) ||
+      Boolean(form.imageFile)
+    ))
+  );
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
   const update = (name, next) => {
     setForm(current => ({ ...current, [name]: next }));
     setErrors(current => ({ ...current, [name]: '' }));

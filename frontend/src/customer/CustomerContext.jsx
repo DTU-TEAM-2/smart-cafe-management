@@ -12,8 +12,20 @@ import {
   markCustomerSessionEnded,
 } from "./customerSession.js";
 import { createOrder, fetchCsrfToken, fetchMenuItem } from "./customerApi.js";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 
 const CustomerContext = createContext(null);
+const VALID_CUSTOMER_TABS = new Set(["menu", "cart", "orders", "service", "games", "feedback"]);
+
+function parseCustomerHash(hash) {
+  const raw = hash || "#customer";
+  if (raw === "#customer" || raw === "#customer/menu") return { tab: "menu", itemId: null };
+  const itemMatch = /^#customer\/item\/([^/?#]+)$/.exec(raw);
+  if (itemMatch) return { tab: "menu", itemId: decodeURIComponent(itemMatch[1]) };
+  const tabMatch = /^#customer\/(cart|orders|service|games|feedback)(?:\/|$)/.exec(raw);
+  if (tabMatch) return { tab: tabMatch[1], itemId: null };
+  return { tab: "menu", itemId: null };
+}
 
 export function guestSessionStatusCopy(reason) {
   return reason === "expired" ? "Phiên phục vụ đã hết hạn" : "Phiên phục vụ đã kết thúc";
@@ -84,9 +96,46 @@ export function CustomerProvider({ children }) {
     }
   });
 
-  // Active view state
-  const [currentTab, setCurrentTab] = useState("menu"); // 'menu' | 'cart' | 'orders' | 'service' | 'feedback'
-  const [selectedItemForDetail, setSelectedItemForDetail] = useState(null);
+  // Active view state synced with URL hash for Browser Back/Forward
+  const hash = useHashRoute();
+  const routeState = useMemo(() => parseCustomerHash(hash), [hash]);
+  const currentTab = routeState.tab;
+  const setCurrentTab = useCallback((nextTab) => {
+    const safeTab = VALID_CUSTOMER_TABS.has(nextTab) ? nextTab : "menu";
+    navigateHash(safeTab === "menu" ? "#customer" : `#customer/${safeTab}`);
+  }, []);
+  const [selectedItemCache, setSelectedItemCache] = useState(null);
+  const selectedItemForDetail = useMemo(() => {
+    if (!routeState.itemId) return null;
+    if (selectedItemCache && String(selectedItemCache.id) === String(routeState.itemId)) {
+      return selectedItemCache;
+    }
+    return null;
+  }, [routeState.itemId, selectedItemCache]);
+  const setSelectedItemForDetail = useCallback((item) => {
+    if (!item) {
+      setSelectedItemCache(null);
+      if ((window.location.hash || "").startsWith("#customer/item/")) {
+        navigateHash("#customer");
+      }
+      return;
+    }
+    setSelectedItemCache(item);
+    navigateHash(`#customer/item/${encodeURIComponent(String(item.id))}`);
+  }, []);
+  useEffect(() => {
+    if (!routeState.itemId) return;
+    if (selectedItemCache && String(selectedItemCache.id) === String(routeState.itemId)) return;
+    let active = true;
+    fetchMenuItem(routeState.itemId)
+      .then((fresh) => {
+        if (active && fresh) setSelectedItemCache(fresh);
+      })
+      .catch(() => {
+        if (active) navigateHash("#customer");
+      });
+    return () => { active = false; };
+  }, [routeState.itemId, selectedItemCache]);
 
   // In-flight order submission state (preserves state across tab switches)
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);

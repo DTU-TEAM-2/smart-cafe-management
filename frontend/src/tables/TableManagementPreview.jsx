@@ -12,9 +12,19 @@ import {
   matchesAnyViField,
   useSelectRows,
 } from "../layout/AdminTableKit.jsx";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 
 const normalize = value => value.trim().toLocaleLowerCase("vi");
 const PAGE_SIZE = 10;
+
+function parseTableAdminHash(hash) {
+  if (hash === "#admin-tables/new") return { mode: "new", key: null };
+  const detailMatch = /^#admin-tables\/detail\/([^/?#]+)$/.exec(hash || "");
+  if (detailMatch) return { mode: "detail", key: decodeURIComponent(detailMatch[1]) };
+  const editMatch = /^#admin-tables\/edit\/([^/?#]+)$/.exec(hash || "");
+  if (editMatch) return { mode: "edit", key: decodeURIComponent(editMatch[1]) };
+  return { mode: "list", key: null };
+}
 
 function localizeTableError(rawMessage, status) {
   const msg = String(rawMessage || "").trim();
@@ -32,10 +42,33 @@ function localizeTableError(rawMessage, status) {
 // Full-width mFilm table with luxury Eye Detail + QR modal, Add/Edit modal, and Delete modal.
 export default function TableManagementPreview({ authorization, onGuardChange, onAccessDenied, layout, expiryNotice }) {
   const live = Boolean(authorization);
+  const hash = useHashRoute();
   const [tables, setTables] = useState([]);
   const [viewingKey, setViewingKey] = useState(null);
   const [editingKey, setEditingKey] = useState(null);
   const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    if (!live) return;
+    const parsed = parseTableAdminHash(hash);
+    if (parsed.mode === "list") {
+      setViewingKey(null);
+      setEditingKey(null);
+      setAdding(false);
+    } else if (parsed.mode === "new") {
+      setViewingKey(null);
+      setEditingKey(null);
+      setAdding(true);
+    } else if (parsed.mode === "detail") {
+      setAdding(false);
+      setEditingKey(null);
+      setViewingKey(parsed.key);
+    } else if (parsed.mode === "edit") {
+      setAdding(false);
+      setViewingKey(null);
+      setEditingKey(parsed.key);
+    }
+  }, [hash, live]);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("ALL");
   const [page, setPage] = useState(0);
@@ -196,6 +229,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     setViewingKey(null);
     setEditingKey(null);
     setAdding(false);
+    if (live) navigateHash("#admin-tables");
   }
 
   function leaveDraft(action) {
@@ -217,6 +251,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       setAdding(false);
       setEditingKey(null);
       setViewingKey(table.key);
+      if (live) navigateHash(`#admin-tables/detail/${encodeURIComponent(String(table.key))}`);
     });
   }
 
@@ -226,6 +261,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       setViewingKey(null);
       setAdding(false);
       setEditingKey(table.key);
+      if (live) navigateHash(`#admin-tables/edit/${encodeURIComponent(String(table.key))}`);
     });
   }
 
@@ -235,6 +271,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       setViewingKey(null);
       setEditingKey(null);
       setAdding(true);
+      if (live) navigateHash("#admin-tables/new");
     });
   }
 
@@ -550,7 +587,10 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
             }
           }}
           canOpen={() => !dirty.current && !operation.current}
-          onClose={() => setViewingKey(null)}
+          onClose={() => {
+            setViewingKey(null);
+            if (live) navigateHash("#admin-tables");
+          }}
           onEdit={() => openEdit(viewingTable)}
         />
       )}

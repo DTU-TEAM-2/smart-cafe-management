@@ -77,12 +77,7 @@ export default function StaffDashboard({ onNavigate, layout, expiryNotice }) {
   }
 
   function openTableInSale(tableId) {
-    try {
-      sessionStorage.setItem("lecker_sale_focus_table", String(tableId));
-    } catch {
-      // ignore storage failure
-    }
-    onNavigate("#sale");
+    onNavigate(`#sale/table/${encodeURIComponent(String(tableId))}`);
   }
 
   const urgentTables = (shift?.tables || []).filter(

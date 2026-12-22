@@ -215,11 +215,11 @@ export default function SiteLayout({ children, account = null, notifications = n
           </>}
           {isStaff && <div className="header-control notification-control">
             <button type="button" ref={notificationButton} className="icon-button"
+              title="Thông báo"
               aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
               aria-expanded={panel === "notifications"} aria-controls={`${regionId}-notifications`}
               onClick={() => toggle("notifications")}>
               <Icon name="bell" />{unread > 0 && <span className="notification-dot" />}
-              {management && <span className="billing-header-action-label">Thông báo</span>}
             </button>
             <section className="header-panel notification-panel" id={`${regionId}-notifications`} hidden={panel !== "notifications"} aria-label="Thông báo phục vụ">
               <h2>Thông báo</h2>
@@ -244,11 +244,12 @@ export default function SiteLayout({ children, account = null, notifications = n
                   <span className="header-login-label">Đăng nhập</span>
                 </a>
           ) : <div className="header-control">
-            <button type="button" ref={accountButton} className={`icon-button${!management && account ? " header-account-pill" : ""}`} aria-label={account ? `Tài khoản ${account.name}` : "Tài khoản"}
+            <button type="button" ref={accountButton} className={`icon-button${!management && account ? " header-account-pill" : ""}`}
+              title={account ? account.name : "Tài khoản"}
+              aria-label={account ? `Tài khoản ${account.name}` : "Tài khoản"}
               aria-expanded={panel === "account"} aria-controls={`${regionId}-account`} onClick={() => toggle("account")}>
               <AccountAvatar name={account?.name} url={account?.avatarUrl} />
               {!management && account?.name && <span className="header-account-name">{account.name}</span>}
-              {management && <span className="billing-header-action-label">Tài khoản</span>}
             </button>
             <section className="header-panel account-panel" id={`${regionId}-account`} hidden={panel !== "account"} aria-label="Thông tin tài khoản">
               <div className="account-panel-identity">

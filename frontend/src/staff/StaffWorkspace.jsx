@@ -7,9 +7,19 @@ import StaffDetailModal from "./StaffDetailModal.jsx";
 import StaffEditor from "./StaffEditor.jsx";
 import StaffList from "./StaffList.jsx";
 import { deleteStaff, getStaffDetail, listStaff, reconcileStaffSave, saveStaff } from "./staffApi.js";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./staff.css";
 
 const EMPTY_QUERY = { keyword: "", page: 0 };
+
+function parseStaffHash(hash) {
+  if (hash === "#admin-staff/new") return { mode: "new", id: null };
+  const editMatch = /^#admin-staff\/edit\/([^/?#]+)$/.exec(hash || "");
+  if (editMatch) return { mode: "edit", id: decodeURIComponent(editMatch[1]) };
+  const detailMatch = /^#admin-staff\/detail\/([^/?#]+)$/.exec(hash || "");
+  if (detailMatch) return { mode: "detail", id: decodeURIComponent(detailMatch[1]) };
+  return { mode: "list", id: null };
+}
 
 export default function StaffWorkspace({
   layout,
@@ -48,10 +58,12 @@ export default function StaffWorkspace({
     };
   }, [header, sessionGeneration, captureSession, isCurrentSession, expireSession, recheckIdentity]);
 
+  const hash = useHashRoute();
+  const routeState = useMemo(() => parseStaffHash(hash), [hash]);
   const [query, setQuery] = useState(EMPTY_QUERY);
   const [listState, setListState] = useState({ loading: true, data: null, error: "" });
   const [revision, setRevision] = useState(0);
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState(() => (routeState.mode === "new" ? { value: null } : null));
   const [detailTarget, setDetailTarget] = useState(null);
   const [confirmLeaveEditor, setConfirmLeaveEditor] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -82,6 +94,41 @@ export default function StaffWorkspace({
 
     return () => controller.abort();
   }, [query, revision, authorization, isCurrentSession]);
+
+  useEffect(() => {
+    if (routeState.mode === "list") {
+      setEditor(null);
+      setDetailTarget(null);
+      return;
+    }
+    if (routeState.mode === "new") {
+      setDetailTarget(null);
+      setEditor(current => (current && !current.value ? current : { value: null }));
+      return;
+    }
+    if (routeState.mode === "detail" && routeState.id) {
+      setEditor(null);
+      const found = listState.data?.content?.find(row => String(row.id) === String(routeState.id));
+      if (found) setDetailTarget(found);
+      return;
+    }
+    if (routeState.mode === "edit" && routeState.id) {
+      setDetailTarget(null);
+      if (editor?.value && String(editor.value.id) === String(routeState.id)) return;
+      const controller = new AbortController();
+      getStaffDetail(routeState.id, authorization, controller.signal)
+        .then(detail => {
+          if (!controller.signal.aborted) setEditor({ value: detail });
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setActionError(error.message);
+            navigateHash("#admin-staff");
+          }
+        });
+      return () => controller.abort();
+    }
+  }, [routeState.mode, routeState.id, authorization, listState.data, editor?.value]);
 
   useEffect(() => () => actionLockRef.current?.abort(), []);
 
@@ -126,6 +173,7 @@ export default function StaffWorkspace({
       onDirtyChange?.(false);
       setEditor(null);
       setActionError("");
+      navigateHash("#admin-staff");
       if (shouldRefresh) {
         setRevision(value => value + 1);
       }
@@ -173,7 +221,9 @@ export default function StaffWorkspace({
         assertVerifiedAdmin();
         const detail = await getStaffDetail(row.id, authorization, signal);
         if (!signal.aborted) {
+          setDetailTarget(null);
           setEditor({ value: detail });
+          navigateHash(`#admin-staff/edit/${encodeURIComponent(String(detail.id))}`);
         }
       });
     } catch (error) {
@@ -490,8 +540,12 @@ export default function StaffWorkspace({
                   setActionError("");
                   setNotice("");
                   setEditor({ value: null });
+                  navigateHash("#admin-staff/new");
                 }}
-                onView={row => setDetailTarget(row)}
+                onView={row => {
+                  setDetailTarget(row);
+                  navigateHash(`#admin-staff/detail/${encodeURIComponent(String(row.id))}`);
+                }}
                 onEdit={row => void openEdit(row)}
                 onDelete={requestDelete}
                 onBulkDelete={handleBulkDelete}
@@ -513,7 +567,10 @@ export default function StaffWorkspace({
           staff={detailTarget}
           isSelf={isSelfAccount(detailTarget)}
           busy={busy}
-          onClose={() => setDetailTarget(null)}
+          onClose={() => {
+            setDetailTarget(null);
+            navigateHash("#admin-staff");
+          }}
           onEdit={row => void openEdit(row)}
         />
       ) : null}

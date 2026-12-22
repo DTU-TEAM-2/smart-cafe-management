@@ -7,23 +7,43 @@ import AdminShell, { AdminIcon } from "../layout/AdminChrome.jsx";
 import { AdminSearchBar, matchesAnyViField } from "../layout/AdminTableKit.jsx";
 import TableGuestSession from "../tables/TableGuestSession.jsx";
 import TableFloorGrid, { TableFloorLegend } from "./TableFloorGrid.jsx";
+import { navigateHash, replaceHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./sales.css";
+
+function parseSaleTableId(hash) {
+  const match = /^#sale\/table\/([^/?#]+)$/.exec(hash || "");
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
 
 export default function SalesWorkspace({ account, identityStatus, authorization, credentials, income, retryIdentity, layout, expiryNotice }) {
   const isAdmin = account?.role === "ADMIN";
   const allowed = isAdmin || account?.role === "STAFF";
-  const [selected, setSelected] = useState(() => {
+  const hash = useHashRoute();
+  const selected = income ? null : parseSaleTableId(hash);
+  const setSelected = (nextId) => {
+    if (nextId === null || nextId === undefined || nextId === "") {
+      navigateHash("#sale");
+    } else {
+      navigateHash(`#sale/table/${encodeURIComponent(String(nextId))}`);
+    }
+  };
+  useEffect(() => {
+    if (income || selected) return;
     try {
       const saved = sessionStorage.getItem("lecker_sale_focus_table");
       if (saved) {
         sessionStorage.removeItem("lecker_sale_focus_table");
-        return saved;
+        replaceHash(`#sale/table/${encodeURIComponent(saved)}`);
       }
     } catch {
       // ignore storage error
     }
-    return null;
-  });
+  }, [income, selected]);
   const [tableQuery, setTableQuery] = useState("");
   const [tableFilter, setTableFilter] = useState("ALL");
   const keys = useRef(new Map());
