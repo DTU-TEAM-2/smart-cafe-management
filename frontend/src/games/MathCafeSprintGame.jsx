@@ -184,11 +184,11 @@ export default function MathCafeSprintGame({ bestScore, onBestScore }) {
 
       {phase === "idle" ? (
         <div className="math-question-card">
-          <span className="math-question-context">Thử thách MathVision × LECKER</span>
+          <span className="math-question-context">Thử thách Tính Nhanh × LECKER</span>
           <div className="math-question-expr" style={{ fontSize: "clamp(22px, 4vw, 30px)", marginBottom: 12 }}>
             Tính nhanh 60 giây · Ghi chuỗi nhân điểm!
           </div>
-          <p style={{ color: "#cbbba8", fontSize: 13.5, margin: "0 auto 18px", maxWidth: 440, lineHeight: 1.6 }}>
+          <p className="math-question-copy">
             Trả lời nhanh phép tính & hóa đơn cà phê. Mỗi chuỗi 5 câu đúng liên tiếp được thưởng thêm <strong>+3 giây</strong> và nhân hệ số điểm lên đến <strong>×5</strong>!
           </p>
           <button type="button" className="game-btn is-gold" onClick={() => start(diff)}>
@@ -199,7 +199,7 @@ export default function MathCafeSprintGame({ bestScore, onBestScore }) {
         <div className="math-question-card" role="status">
           <span className="math-question-context">Hết giờ!</span>
           <div className="math-question-expr" style={{ marginBottom: 10 }}>{score} điểm</div>
-          <p style={{ color: "#cbbba8", fontSize: 14, margin: "0 0 18px" }}>
+          <p className="math-question-copy">
             Đúng <strong>{correctCount}/{totalAnswered}</strong> câu ({accuracy}%) · Kỷ lục: <strong>{Math.max(bestScore, score)}</strong>
           </p>
           <button type="button" className="game-btn is-gold" onClick={() => start(diff)}>
@@ -214,7 +214,7 @@ export default function MathCafeSprintGame({ bestScore, onBestScore }) {
           </div>
 
           <div className="math-options-grid">
-            {question.options.map((opt) => {
+            {question.options.map((opt, idx) => {
               const cls = feedback
                 ? opt === question.answer
                   ? " is-correct"
@@ -227,7 +227,7 @@ export default function MathCafeSprintGame({ bestScore, onBestScore }) {
                   key={opt}
                   type="button"
                   disabled={Boolean(feedback)}
-                  className={`math-option-btn${cls}`}
+                  className={`math-option-btn is-opt-${idx % 4}${cls}`}
                   onClick={() => handleAnswer(opt)}
                 >
                   {question.isK ? `${opt}k` : opt}

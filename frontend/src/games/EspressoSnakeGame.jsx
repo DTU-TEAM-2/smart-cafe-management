@@ -40,72 +40,104 @@ export default function EspressoSnakeGame({ bestScore, onBestScore }) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Background espresso grid
-    ctx.fillStyle = "#14100c";
-    ctx.fillRect(0, 0, SIZE, SIZE);
-    ctx.strokeStyle = "rgba(213, 169, 83, 0.06)";
-    ctx.lineWidth = 1;
-    for (let i = 1; i < GRID; i += 1) {
-      ctx.beginPath();
-      ctx.moveTo(i * CELL, 0);
-      ctx.lineTo(i * CELL, SIZE);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i * CELL);
-      ctx.lineTo(SIZE, i * CELL);
-      ctx.stroke();
+    // Bright Matcha-Cream Checkerboard Turf (High-Visibility Café Aesthetic)
+    for (let x = 0; x < GRID; x += 1) {
+      for (let y = 0; y < GRID; y += 1) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? "#eef7e6" : "#e1f0d4";
+        ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+      }
     }
 
-    // Coffee Bean Food
+    // Coffee Bean Food (+10) — Rich Espresso Bean with Sunlit Gold Aura
     const food = foodRef.current;
     const fx = food.x * CELL + CELL / 2;
     const fy = food.y * CELL + CELL / 2;
-    ctx.fillStyle = "rgba(240, 185, 94, 0.25)";
+    ctx.fillStyle = "rgba(245, 158, 11, 0.28)";
     ctx.beginPath();
     ctx.arc(fx, fy, CELL * 0.48, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#f4c86a";
+    ctx.fillStyle = "#6b3410";
     ctx.beginPath();
-    ctx.ellipse(fx, fy, CELL * 0.34, CELL * 0.25, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(fx, fy, CELL * 0.36, CELL * 0.27, -0.45, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#3a2210";
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "#fde68a";
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(fx - 4, fy - 3);
-    ctx.lineTo(fx + 4, fy + 3);
+    ctx.moveTo(fx - 4.5, fy - 3);
+    ctx.lineTo(fx + 4.5, fy + 3);
     ctx.stroke();
 
-    // Bonus Golden Croissant
+    // Bonus Ruby Berry (+30)
     if (bonusRef.current) {
       const bx = bonusRef.current.x * CELL + CELL / 2;
       const by = bonusRef.current.y * CELL + CELL / 2;
-      ctx.fillStyle = "rgba(104, 211, 154, 0.26)";
+      ctx.fillStyle = "rgba(244, 63, 94, 0.26)";
       ctx.beginPath();
       ctx.arc(bx, by, CELL * 0.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#68d39a";
+      ctx.fillStyle = "#e11d48";
       ctx.beginPath();
-      ctx.arc(bx, by, CELL * 0.3, 0, Math.PI * 2);
+      ctx.arc(bx, by, CELL * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffe4e6";
+      ctx.beginPath();
+      ctx.arc(bx - 2.5, by - 2.5, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Snake body
+    // Snake Body — Glossy Amber-Gold to Vibrant Teal-Emerald Gradient
     const snake = snakeRef.current;
+    const dir = dirRef.current;
     snake.forEach((seg, index) => {
-      const pad = index === 0 ? 1.5 : 3;
+      const pad = index === 0 ? 1.5 : 2.5;
       const x = seg.x * CELL + pad;
       const y = seg.y * CELL + pad;
       const w = CELL - pad * 2;
-      const alpha = Math.max(0.45, 1 - index * 0.025);
-      ctx.fillStyle = index === 0 ? "#fae09e" : `rgba(213, 169, 83, ${alpha})`;
+      const ratio = snake.length > 1 ? index / (snake.length - 1) : 0;
+
+      // Subtle contact shadow
+      ctx.fillStyle = "rgba(31, 61, 36, 0.16)";
       ctx.beginPath();
-      ctx.roundRect(x, y, w, w, index === 0 ? 7 : 5);
+      ctx.roundRect(x, y + 2, w, w, index === 0 ? 8 : 6);
       ctx.fill();
+
       if (index === 0) {
-        ctx.fillStyle = "#1a130e";
+        ctx.fillStyle = "#f59e0b";
+      } else {
+        const r = Math.round(234 - ratio * 180);
+        const g = Math.round(138 + ratio * 40);
+        const b = Math.round(32 + ratio * 95);
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      }
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, w, index === 0 ? 8 : 6);
+      ctx.fill();
+
+      // Glossy top highlight
+      ctx.fillStyle = "rgba(255, 255, 255, 0.26)";
+      ctx.beginPath();
+      ctx.roundRect(x + 3, y + 2, w - 6, Math.max(3, w * 0.24), 4);
+      ctx.fill();
+
+      if (index === 0) {
+        // Expressive white eyes with dark pupils facing movement direction
+        const cx = seg.x * CELL + CELL / 2;
+        const cy = seg.y * CELL + CELL / 2;
+        const eye1 = dir.x !== 0
+          ? { x: cx + dir.x * 4, y: cy - 5 }
+          : { x: cx - 5, y: cy + dir.y * 4 };
+        const eye2 = dir.x !== 0
+          ? { x: cx + dir.x * 4, y: cy + 5 }
+          : { x: cx + 5, y: cy + dir.y * 4 };
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(seg.x * CELL + CELL * 0.36, seg.y * CELL + CELL * 0.38, 2.1, 0, Math.PI * 2);
-        ctx.arc(seg.x * CELL + CELL * 0.64, seg.y * CELL + CELL * 0.38, 2.1, 0, Math.PI * 2);
+        ctx.arc(eye1.x, eye1.y, 3.3, 0, Math.PI * 2);
+        ctx.arc(eye2.x, eye2.y, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#1c130a";
+        ctx.beginPath();
+        ctx.arc(eye1.x + dir.x * 1.1, eye1.y + dir.y * 1.1, 1.7, 0, Math.PI * 2);
+        ctx.arc(eye2.x + dir.x * 1.1, eye2.y + dir.y * 1.1, 1.7, 0, Math.PI * 2);
         ctx.fill();
       }
     });
@@ -249,7 +281,7 @@ export default function EspressoSnakeGame({ bestScore, onBestScore }) {
               </h3>
               <p>
                 {phase === "over"
-                  ? `Bạn thu thập được ${score} điểm! Hạt vàng +10đ, hạt xanh thưởng +30đ.`
+                  ? `Bạn thu thập được ${score} điểm! Hạt cà phê +10đ, dâu ruby thưởng +30đ.`
                   : "Dùng phím mũi tên / WASD trên Laptop hoặc vuốt / phím chạm trên Tablet & Mobile."}
               </p>
               <button

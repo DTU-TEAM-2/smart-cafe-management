@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 
 const DECK_ITEMS = [
-  { key: "espresso", icon: "☕", label: "Espresso" },
-  { key: "croissant", icon: "🥐", label: "Croissant" },
-  { key: "matcha", icon: "🍵", label: "Matcha" },
-  { key: "boba", icon: "🧋", label: "Trà sữa" },
-  { key: "cupcake", icon: "🧁", label: "Cupcake" },
-  { key: "tiramisu", icon: "🍰", label: "Tiramisu" },
-  { key: "strawberry", icon: "🍓", label: "Matcha dâu" },
-  { key: "donut", icon: "🍩", label: "Donut" },
-  { key: "cocoa", icon: "🍫", label: "Cacao" },
-  { key: "coldbrew", icon: "🍋", label: "Cold Brew" },
+  { key: "espresso", icon: "☕", label: "Espresso", bg: "linear-gradient(160deg, #fffbeb, #fef3c7)", border: "#f59e0b", shadow: "#d97706" },
+  { key: "croissant", icon: "🥐", label: "Croissant", bg: "linear-gradient(160deg, #fff7ed, #ffedd5)", border: "#f97316", shadow: "#c2410c" },
+  { key: "matcha", icon: "🍵", label: "Matcha", bg: "linear-gradient(160deg, #ecfdf5, #d1fae5)", border: "#10b981", shadow: "#047857" },
+  { key: "boba", icon: "🧋", label: "Trà sữa", bg: "linear-gradient(160deg, #fefce8, #fde68a)", border: "#eab308", shadow: "#a16207" },
+  { key: "cupcake", icon: "🧁", label: "Cupcake", bg: "linear-gradient(160deg, #fdf2f8, #fce7f3)", border: "#ec4899", shadow: "#be185d" },
+  { key: "tiramisu", icon: "🍰", label: "Tiramisu", bg: "linear-gradient(160deg, #fff1f2, #ffe4e6)", border: "#f43f5e", shadow: "#be123c" },
+  { key: "strawberry", icon: "🍓", label: "Matcha dâu", bg: "linear-gradient(160deg, #fef2f2, #fee2e2)", border: "#ef4444", shadow: "#b91c1c" },
+  { key: "donut", icon: "🍩", label: "Donut", bg: "linear-gradient(160deg, #f5f3ff, #ede9fe)", border: "#8b5cf6", shadow: "#6d28d9" },
+  { key: "cocoa", icon: "🍫", label: "Cacao", bg: "linear-gradient(160deg, #faf5ff, #f3e8ff)", border: "#a855f7", shadow: "#7e22ce" },
+  { key: "coldbrew", icon: "🍋", label: "Cold Brew", bg: "linear-gradient(160deg, #f0f9ff, #e0f2fe)", border: "#0ea5e9", shadow: "#0369a1" },
 ];
 
 function createDeck(pairCount) {
@@ -135,28 +135,33 @@ export default function CafeMemoryGame({ bestScore, onBestScore }) {
         </div>
       )}
 
-      <div className={`mem-grid${pairCount === 10 ? " is-large" : ""}`}>
-        {cards.map((card, index) => {
-          const isMatched = matched.has(card.uid);
-          const isFlipped = isMatched || flipped.includes(index);
-          return (
-            <button
-              key={card.uid}
-              type="button"
-              className={`mem-card${isFlipped ? " is-flipped" : ""}${isMatched ? " is-matched" : ""}`}
-              aria-label={isFlipped ? card.label : `Lật thẻ ${index + 1}`}
-              onClick={() => handleFlip(index)}
-            >
-              <div className="mem-card-inner">
-                <div className="mem-face mem-back" aria-hidden="true">L</div>
-                <div className="mem-face mem-front">
-                  <span aria-hidden="true">{card.icon}</span>
-                  <small>{card.label}</small>
+      <div className={`mem-board-wrap${pairCount === 10 ? " is-large" : ""}`}>
+        <div className={`mem-grid${pairCount === 10 ? " is-large" : ""}`}>
+          {cards.map((card, index) => {
+            const isMatched = matched.has(card.uid);
+            const isFlipped = isMatched || flipped.includes(index);
+            return (
+              <button
+                key={card.uid}
+                type="button"
+                className={`mem-card${isFlipped ? " is-flipped" : ""}${isMatched ? " is-matched" : ""}`}
+                aria-label={isFlipped ? card.label : `Lật thẻ ${index + 1}`}
+                onClick={() => handleFlip(index)}
+              >
+                <div className="mem-card-inner">
+                  <div className="mem-face mem-back" aria-hidden="true">L</div>
+                  <div
+                    className="mem-face mem-front"
+                    style={isMatched ? undefined : { "--card-bg": card.bg, "--card-border": card.border, "--card-shadow": card.shadow }}
+                  >
+                    <span aria-hidden="true">{card.icon}</span>
+                    <small>{card.label}</small>
+                  </div>
                 </div>
-              </div>
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const TILES = [
-  { id: 1, icon: "☕", bg: "rgba(213, 169, 83, 0.16)", border: "rgba(213, 169, 83, 0.45)" },
-  { id: 2, icon: "🥐", bg: "rgba(240, 178, 92, 0.16)", border: "rgba(240, 178, 92, 0.45)" },
-  { id: 3, icon: "🍵", bg: "rgba(104, 211, 154, 0.16)", border: "rgba(104, 211, 154, 0.45)" },
-  { id: 4, icon: "🧋", bg: "rgba(196, 152, 114, 0.18)", border: "rgba(196, 152, 114, 0.45)" },
-  { id: 5, icon: "🧁", bg: "rgba(244, 143, 177, 0.16)", border: "rgba(244, 143, 177, 0.45)" },
-  { id: 6, icon: "🍩", bg: "rgba(255, 167, 108, 0.16)", border: "rgba(255, 167, 108, 0.45)" },
-  { id: 7, icon: "🍰", bg: "rgba(255, 138, 128, 0.16)", border: "rgba(255, 138, 128, 0.45)" },
-  { id: 8, icon: "🍓", bg: "rgba(239, 83, 80, 0.16)", border: "rgba(239, 83, 80, 0.45)" },
-  { id: 9, icon: "🍫", bg: "rgba(141, 110, 99, 0.2)", border: "rgba(188, 170, 164, 0.45)" },
-  { id: 10, icon: "🍋", bg: "rgba(255, 238, 88, 0.14)", border: "rgba(255, 238, 88, 0.45)" },
-  { id: 11, icon: "🫘", bg: "rgba(161, 136, 127, 0.2)", border: "rgba(215, 204, 200, 0.45)" },
-  { id: 12, icon: "🥛", bg: "rgba(144, 202, 249, 0.16)", border: "rgba(144, 202, 249, 0.45)" },
+  { id: 1, icon: "☕", bg: "linear-gradient(160deg, #fffbeb, #fde68a)", border: "#f59e0b", shadow: "#d97706" },
+  { id: 2, icon: "🥐", bg: "linear-gradient(160deg, #fff7ed, #fed7aa)", border: "#f97316", shadow: "#c2410c" },
+  { id: 3, icon: "🍵", bg: "linear-gradient(160deg, #ecfdf5, #a7f3d0)", border: "#10b981", shadow: "#047857" },
+  { id: 4, icon: "🧋", bg: "linear-gradient(160deg, #fefce8, #fcd34d)", border: "#ca8a04", shadow: "#a16207" },
+  { id: 5, icon: "🧁", bg: "linear-gradient(160deg, #fdf2f8, #fbcfe8)", border: "#ec4899", shadow: "#be185d" },
+  { id: 6, icon: "🍩", bg: "linear-gradient(160deg, #fff1f2, #fecdd3)", border: "#f43f5e", shadow: "#be123c" },
+  { id: 7, icon: "🍰", bg: "linear-gradient(160deg, #fef2f2, #fecaca)", border: "#ef4444", shadow: "#b91c1c" },
+  { id: 8, icon: "🍓", bg: "linear-gradient(160deg, #fff0f6, #fda4af)", border: "#e11d48", shadow: "#9f1239" },
+  { id: 9, icon: "🍫", bg: "linear-gradient(160deg, #f5f3ff, #ddd6fe)", border: "#8b5cf6", shadow: "#6d28d9" },
+  { id: 10, icon: "🍋", bg: "linear-gradient(160deg, #fefce8, #fef08a)", border: "#eab308", shadow: "#a16207" },
+  { id: 11, icon: "🫘", bg: "linear-gradient(160deg, #faf5ff, #e9d5ff)", border: "#a855f7", shadow: "#7e22ce" },
+  { id: 12, icon: "🥛", bg: "linear-gradient(160deg, #f0f9ff, #bae6fd)", border: "#0ea5e9", shadow: "#0369a1" },
 ];
 
 const LEVELS = {
@@ -351,7 +351,7 @@ export default function PikachuCafeGame({ bestScore, onBestScore }) {
                   disabled={cell === 0 || status !== "playing"}
                   aria-label={tile ? `Ô ${r + 1}-${c + 1}` : "Ô trống"}
                   className={`pika-cell${cell === 0 ? " is-empty" : ""}${isSelected ? " is-selected" : ""}${isHint ? " is-hint" : ""}`}
-                  style={tile ? { background: tile.bg, borderColor: isSelected ? "#f9d982" : tile.border } : undefined}
+                  style={tile ? { background: tile.bg, borderColor: isSelected ? "#ea580c" : tile.border, "--tile-shadow": tile.shadow } : undefined}
                   onClick={() => handleSelect(r, c)}
                 >
                   {tile?.icon || ""}
@@ -371,8 +371,17 @@ export default function PikachuCafeGame({ bestScore, onBestScore }) {
             <polyline
               points={laserPoints}
               fill="none"
-              stroke="#fae1a3"
-              strokeWidth="12"
+              stroke="#ea580c"
+              strokeWidth="18"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity="0.48"
+            />
+            <polyline
+              points={laserPoints}
+              fill="none"
+              stroke="#fde047"
+              strokeWidth="9"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
