@@ -1350,6 +1350,10 @@ main:focus,
   overflow-x: auto;
 }
 
+.lecker-svg-chart-wrap.is-compact {
+  overflow-x: visible;
+}
+
 .lecker-chart-hover-strip {
   position: absolute;
   top: 2px;
@@ -1388,6 +1392,10 @@ main:focus,
   width: 100%;
   min-width: 560px;
   height: auto;
+}
+
+.lecker-svg-bar.is-compact {
+  min-width: 0;
 }
 
 .lecker-bar-group {

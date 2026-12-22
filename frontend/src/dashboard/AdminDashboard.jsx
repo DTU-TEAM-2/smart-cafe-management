@@ -289,10 +289,23 @@ const TABLE_CHART_COLORS = [
   "#a78bfa",
 ];
 
-function shortAxisLabel(text, maxLen = 13) {
-  const s = String(text || "").trim();
-  if (s.length <= maxLen) return s;
-  return `${s.slice(0, maxLen - 1)}…`;
+function splitTwoLines(text, maxLine = 11) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const full = words.join(" ");
+  if (full.length <= maxLine) return [full];
+  let line1 = "";
+  let idx = 0;
+  while (idx < words.length) {
+    const candidate = line1 ? `${line1} ${words[idx]}` : words[idx];
+    if (candidate.length > maxLine && line1) break;
+    line1 = candidate;
+    idx += 1;
+  }
+  const rest = words.slice(idx).join(" ");
+  if (!rest) return [line1];
+  const line2 = rest.length > maxLine + 2 ? `${rest.slice(0, maxLine + 1)}…` : rest;
+  return [line1, line2];
 }
 
 function TopDishesCard({ items }) {
@@ -315,15 +328,15 @@ function TopDishesCard({ items }) {
   const maxQty = Math.max(...list.map((it) => Number(it.orderedQuantity || 0)), 1);
   const yMax = Math.max(4, Math.ceil(maxQty / 4) * 4);
   const width = 460;
-  const height = 252;
-  const padLeft = 36;
-  const padRight = 14;
-  const padTop = 28;
-  const padBottom = 50;
+  const height = 256;
+  const padLeft = 34;
+  const padRight = 12;
+  const padTop = 26;
+  const padBottom = 48;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
   const slotW = plotW / list.length;
-  const barW = Math.min(44, Math.max(22, slotW * 0.52));
+  const barW = Math.min(34, Math.max(20, slotW * 0.44));
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
   const hovered = hoveredIdx !== null ? list[hoveredIdx] : null;
 
@@ -333,7 +346,7 @@ function TopDishesCard({ items }) {
         <h3>Món gọi nhiều nhất</h3>
         <span>Biểu đồ cột · Top {list.length}</span>
       </div>
-      <div className="lecker-svg-chart-wrap">
+      <div className="lecker-svg-chart-wrap is-compact">
         {hovered ? (
           <div className="lecker-chart-hover-strip" role="status">
             <span className="lecker-chart-hover-date">{hovered.name}</span>
@@ -344,21 +357,21 @@ function TopDishesCard({ items }) {
           </div>
         ) : null}
         <svg
-          className="lecker-svg-bar"
+          className="lecker-svg-bar is-compact"
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label="Biểu đồ cột món gọi nhiều nhất"
         >
           <defs>
             <linearGradient id="leckerDishBarGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f8dc92" />
-              <stop offset="55%" stopColor="#d5a953" />
-              <stop offset="100%" stopColor="#946824" />
+              <stop offset="0%" stopColor="#f5d58b" />
+              <stop offset="55%" stopColor="#cfa049" />
+              <stop offset="100%" stopColor="#8b6120" />
             </linearGradient>
             <linearGradient id="leckerDishBarActive" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fff1c4" />
-              <stop offset="55%" stopColor="#ecc264" />
-              <stop offset="100%" stopColor="#b5832f" />
+              <stop offset="0%" stopColor="#fff0be" />
+              <stop offset="55%" stopColor="#e8bd61" />
+              <stop offset="100%" stopColor="#ad7c2b" />
             </linearGradient>
           </defs>
 
@@ -396,6 +409,7 @@ function TopDishesCard({ items }) {
             const y = padTop + plotH - barH;
             const baselineY = padTop + plotH;
             const isHovered = hoveredIdx === idx;
+            const lines = splitTwoLines(item.name, 11);
 
             return (
               <g
@@ -417,7 +431,7 @@ function TopDishesCard({ items }) {
                   y={y}
                   width={barW}
                   height={barH}
-                  rx="7"
+                  rx="6"
                   fill={isHovered ? "url(#leckerDishBarActive)" : "url(#leckerDishBarGrad)"}
                 />
                 <text
@@ -431,27 +445,20 @@ function TopDishesCard({ items }) {
                 >
                   {qty}
                 </text>
-                <text
-                  x={xCenter}
-                  y={baselineY + 18}
-                  textAnchor="middle"
-                  fill={isHovered ? "#fff4cf" : "#d9cbb7"}
-                  fontSize="10.5"
-                  fontWeight={isHovered ? "700" : "500"}
-                  fontFamily="Inter, sans-serif"
-                >
-                  {shortAxisLabel(item.name, 11)}
-                </text>
-                <text
-                  x={xCenter}
-                  y={baselineY + 33}
-                  textAnchor="middle"
-                  fill="#9b8c79"
-                  fontSize="9.5"
-                  fontFamily="Inter, sans-serif"
-                >
-                  #{idx + 1}
-                </text>
+                {lines.map((line, lineIdx) => (
+                  <text
+                    key={lineIdx}
+                    x={xCenter}
+                    y={baselineY + 17 + lineIdx * 13}
+                    textAnchor="middle"
+                    fill={isHovered ? "#fff4cf" : "#d9cbb7"}
+                    fontSize="10.5"
+                    fontWeight={isHovered ? "700" : "500"}
+                    fontFamily="Inter, sans-serif"
+                  >
+                    {line}
+                  </text>
+                ))}
               </g>
             );
           })}
