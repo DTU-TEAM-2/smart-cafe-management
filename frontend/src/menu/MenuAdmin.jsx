@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import AdminShell, { AdminIcon } from '../layout/AdminChrome.jsx';
+import {
+  AdminPagination,
+  AdminSearchBar,
+  BulkDeleteDialog,
+  DeleteBar,
+  matchesAnyViField,
+  matchesViSearch,
+  useSelectRows,
+} from '../layout/AdminTableKit.jsx';
 import MenuEditor from './MenuEditor.jsx';
 import DeleteDialog from './DeleteDialog.jsx';
 import { deleteMenu, listMenu, loadCategories, readMenu, reconcileMenuSave, saveMenu } from './menuApi.js';
@@ -7,9 +17,19 @@ import './menu.css';
 
 const money = new Intl.NumberFormat('vi-VN');
 const pageSize = 10;
-const blankQuery = { field: 'name', keyword: '', categoryCode: '', page: 0 };
+const blankQuery = { field: 'all', keyword: '', categoryCode: '', page: 0 };
 
-export default function MenuAdmin({ authorization: header }) {
+function formatMenuPrice(value) {
+  const raw = String(value ?? '').trim();
+  if (!/^\d+$/.test(raw)) return raw || '0';
+  try {
+    return money.format(BigInt(raw));
+  } catch {
+    return raw;
+  }
+}
+
+export default function MenuAdmin({ authorization: header, layout, expiryNotice, onDirtyChange }) {
   const { captureSession, isCurrentSession, expireSession, sessionGeneration } = useAuth();
   const authorization = useMemo(() => {
     const snapshot = captureSession();
@@ -26,58 +46,91 @@ export default function MenuAdmin({ authorization: header }) {
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState(null);
   const [target, setTarget] = useState(null);
-  const [selected, setSelected] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  const [bulkError, setBulkError] = useState('');
   const [pendingDelete, setPendingDelete] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [brokenThumbs, setBrokenThumbs] = useState(() => new Set());
   const action = useRef(null);
   const uploadedImages = useRef(new WeakMap());
   const heading = useRef(null);
   const itemView = kind === 'items';
   const noun = itemView ? 'món' : 'nhóm món';
-  const current = result?.query === query && result.kind === kind && result.revision === revision ? result : null;
-  const currentCategories = categoryResult?.revision === revision && categoryResult.query === query
-    && categoryResult.attempt === categoryAttempt ? categoryResult : null;
-  const categories = currentCategories?.data ?? null;
-  const rows = current?.data?.content ?? [];
-  const pageCount = Math.max(1, Math.ceil((current?.data?.totalElements ?? 0) / pageSize));
+  const exactResult = result?.kind === kind && result?.revision === revision ? result : null;
+  const current = exactResult ?? (result?.kind === kind && result?.data ? result : null);
+  const refreshing = Boolean(current && !exactResult);
+  const currentCategories = categoryResult?.revision === revision && categoryResult.attempt === categoryAttempt ? categoryResult : null;
+  const categories = currentCategories?.data ?? categoryResult?.data ?? null;
+  const allRows = current?.data?.content ?? [];
+  const filteredRows = useMemo(() => {
+    return allRows.filter(row => {
+      if (itemView && query.categoryCode && row.categoryCode !== query.categoryCode) return false;
+      const term = keyword.trim();
+      if (!term) return true;
+      if (!itemView) {
+        return matchesAnyViField([row.code, row.name, row.description], term);
+      }
+      if (query.field === 'code') return matchesViSearch(row.code, term);
+      if (query.field === 'name') return matchesViSearch(row.name, term);
+      if (query.field === 'price') return matchesAnyViField([String(row.price ?? ''), formatMenuPrice(row.price)], term);
+      if (query.field === 'category') return matchesAnyViField([row.categoryName, row.categoryCode], term);
+      return matchesAnyViField([row.code, row.name, row.categoryName, String(row.price ?? ''), row.available ? 'Có sẵn' : 'Hết món'], term);
+    });
+  }, [allRows, itemView, query.categoryCode, query.field, keyword]);
+
+  const totalElements = filteredRows.length;
+  const pageCount = Math.max(1, Math.ceil(totalElements / pageSize));
+  const safePage = Math.min(query.page, pageCount - 1);
+  const rows = useMemo(
+    () => filteredRows.slice(safePage * pageSize, (safePage + 1) * pageSize),
+    [filteredRows, safePage],
+  );
+  const {
+    selectedIds,
+    openBulk,
+    setOpenBulk,
+    isAllSelected,
+    isIndeterminate,
+    selectableCount,
+    handleSelectAll,
+    handleSelectRow,
+    clearSelected,
+  } = useSelectRows(rows, row => row.code, `${kind}:${query.field}:${keyword}:${query.categoryCode}:${safePage}:${rows.length}`);
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = { page: query.page, size: pageSize, keyword: query.keyword };
-    if (kind === 'items') {
-      params.field = query.field;
-      if (query.categoryCode) params.categoryCode = query.categoryCode;
-    }
+    const params = { page: 0, size: 100, keyword: '' };
     listMenu(kind, params, authorization, controller.signal).then(data => {
       if (controller.signal.aborted) return;
-      const last = Math.max(0, Math.ceil(data.totalElements / pageSize) - 1);
-      if (query.page > last) setQuery(current => current === query ? { ...current, page: last } : current);
-      else setResult({ query, kind, revision, data });
+      setResult({ kind, revision, data });
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ query, kind, revision, error: error.message });
+      if (!controller.signal.aborted) setResult({ kind, revision, error: error.message });
     });
     return () => controller.abort();
-  }, [authorization, kind, query, revision]);
+  }, [authorization, kind, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
     loadCategories(authorization, controller.signal).then(data => {
-      if (!controller.signal.aborted) setCategoryResult({ revision, query, attempt: categoryAttempt, data });
+      if (!controller.signal.aborted) setCategoryResult({ revision, attempt: categoryAttempt, data });
     }).catch(error => {
-      if (!controller.signal.aborted) setCategoryResult({ revision, query, attempt: categoryAttempt, error: error.message });
+      if (!controller.signal.aborted) setCategoryResult({ revision, attempt: categoryAttempt, error: error.message });
     });
     return () => controller.abort();
-  }, [authorization, revision, query, categoryAttempt]);
+  }, [authorization, revision, categoryAttempt]);
+
+  useEffect(() => {
+    onDirtyChange?.(Boolean(editor));
+    return () => onDirtyChange?.(false);
+  }, [editor, onDirtyChange]);
 
   useEffect(() => () => action.current?.abort(), []);
   useEffect(() => { if (!editor) heading.current?.focus(); }, [editor, kind]);
 
   function changeQuery(next) {
     setQuery(next);
-    setSelected('');
     setActionError('');
     setNotice('');
   }
@@ -94,9 +147,9 @@ export default function MenuAdmin({ authorization: header }) {
   }
 
   function refresh(message = '') {
-    setSelected('');
     setActionError('');
     setNotice(message);
+    setBrokenThumbs(new Set());
     setRevision(current => current + 1);
   }
 
@@ -137,8 +190,24 @@ export default function MenuAdmin({ authorization: header }) {
 
   async function save(value) {
     await runAction(async signal => {
-      await saveMenu(kind, value, Boolean(editor.value), authorization, signal, uploadedImages.current);
+      const editing = Boolean(editor.value);
+      const saved = await saveMenu(kind, value, editing, authorization, signal, uploadedImages.current);
       if (signal.aborted) return;
+      setResult(prev => {
+        if (!prev?.data?.content || prev.kind !== kind) return prev;
+        const list = prev.data.content;
+        const nextContent = editing
+          ? list.map(item => (item.code === saved.code ? { ...item, ...saved } : item))
+          : [saved, ...list.filter(item => item.code !== saved.code)];
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            content: nextContent,
+            totalElements: editing ? prev.data.totalElements : prev.data.totalElements + 1,
+          },
+        };
+      });
       setEditor(null);
       refresh(`Đã lưu ${noun}.`);
     });
@@ -159,8 +228,17 @@ export default function MenuAdmin({ authorization: header }) {
     setDeleteError('');
     try {
       await runAction(async signal => {
+        const removedCode = target.code;
         await deleteMenu(kind, target, authorization, signal);
         if (signal.aborted) return;
+        setResult(prev => {
+          if (!prev?.data?.content || prev.kind !== kind) return prev;
+          const nextContent = prev.data.content.filter(item => item.code !== removedCode);
+          return {
+            ...prev,
+            data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - 1) },
+          };
+        });
         setTarget(null);
         refresh(`Đã ẩn ${noun}${itemView ? '' : ' và các món thuộc nhóm'}.`);
       });
@@ -206,11 +284,33 @@ export default function MenuAdmin({ authorization: header }) {
     }
   }
 
-  function submitSearch(event) {
-    event.preventDefault();
-    const term = keyword.trim();
+  async function confirmBulkDelete() {
+    if (selectedIds.length === 0) return;
+    setBulkError('');
+    try {
+      await runAction(async signal => {
+        for (const code of selectedIds) {
+          if (signal.aborted) return;
+          const latest = await readMenu(kind, code, authorization, signal);
+          if (signal.aborted) return;
+          await deleteMenu(kind, latest, authorization, signal);
+        }
+        if (!signal.aborted) {
+          const count = selectedIds.length;
+          clearSelected();
+          setOpenBulk(false);
+          refresh(`Đã ẩn ${count} ${noun} đã chọn.`);
+        }
+      });
+    } catch (error) {
+      if (error.name !== 'AbortError') setBulkError(error.message);
+    }
+  }
+
+  function submitSearchValue(rawTerm) {
+    const term = String(rawTerm ?? '').trim();
     if (!term) {
-      setActionError('Vui lòng nhập từ khóa tìm kiếm.');
+      changeQuery({ ...query, keyword: '', page: 0 });
       return;
     }
     if (itemView && query.field === 'price' && !/^\d{1,18}$/.test(term)) {
@@ -220,82 +320,259 @@ export default function MenuAdmin({ authorization: header }) {
     changeQuery({ ...query, keyword: term, page: 0 });
   }
 
-  const selectedRow = rows.find(row => row.code === selected);
   const categoryError = currentCategories?.error;
   const canEdit = !busy;
-  const canCreate = !busy;
-  return <div className="menu-preview admin-shell">
-    <div className="workspace">
-      <header className="topbar"><a href="#admin">Về bảng điều khiển</a></header>
-      <main id="main-content" aria-busy={busy}>
-        <div className="page-heading"><h1 ref={heading} tabIndex={-1}>Quản lý thực đơn</h1></div>
-        {editor ? <MenuEditor key={editor.value?.code ?? 'new'} kind={kind} value={editor.value}
-          categories={categories ?? []} categoriesLoading={!categories && !categoryError} categoryError={categoryError}
-          onReloadCategories={() => setCategoryAttempt(current => current + 1)}
-          onSave={save} onReconcile={reconcile} onCancel={uncertain => {
-            setEditor(null);
-            if (uncertain) refresh();
-          }} /> : <section className="panel" aria-labelledby="menu-list-title">
-          <h2 id="menu-list-title">Danh sách {noun}</h2>
-          <div className="view-switch" role="group" aria-label="Loại danh sách">
-            <button disabled={busy} aria-pressed={itemView} onClick={() => switchKind('items')}>Món</button>
-            <button disabled={busy} aria-pressed={!itemView} onClick={() => switchKind('categories')}>Nhóm món</button>
-          </div>
-          <form className="list-controls" onSubmit={submitSearch}>
-            {itemView ? <label><span className="sr-only">Tiêu chí tìm kiếm</span><select disabled={busy} value={query.field} onChange={event => {
-              setKeyword('');
-              changeQuery({ ...query, field: event.target.value, keyword: '', page: 0 });
-            }}><option value="code">Mã món</option><option value="name">Tên món</option><option value="price">Đơn giá</option><option value="category">Nhóm món</option></select></label> : null}
-            <label className="search"><span className="sr-only">Tìm {noun}</span><input type="search" disabled={busy} maxLength={160} value={keyword} onChange={event => setKeyword(event.target.value)} /></label>
-            {itemView ? <label><span className="sr-only">Lọc nhóm món</span><select disabled={busy || !categories} value={query.categoryCode} onChange={event => changeQuery({ ...query, categoryCode: event.target.value, page: 0 })}>
-              <option value="">Tất cả nhóm món</option>{categories?.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
-            </select></label> : null}
-            <button disabled={busy}>TÌM KIẾM</button><button type="button" disabled={busy} onClick={showAll}>HIỂN THỊ TẤT CẢ</button>
-          </form>
-          {itemView ? <button type="button" disabled={busy} onClick={() => setCategoryAttempt(current => current + 1)}>Tải lại nhóm món</button> : null}
-          {itemView && categoryError ? <p role="alert">{categoryError}</p> : null}
-          {itemView && !categories && !categoryError ? <p role="status">Đang tải nhóm món…</p> : null}
-          {!current ? <p role="status">Đang tải {noun}…</p> : null}
-          {current?.error ? <p role="alert">{current.error} <button disabled={busy} onClick={() => refresh()}>Thử lại</button></p> : null}
-          {current?.data ? <>
-            <div className="selection-actions" role="group" aria-label="Thao tác với mục đã chọn">
-              <button disabled={!canEdit} onClick={() => void openAction(selectedRow, true)}>SỬA ĐÃ CHỌN</button>
-              <button disabled={busy} onClick={() => void openAction(selectedRow, false)}>XÓA ĐÃ CHỌN</button>
-            </div>
-            <div className="table-scroll" role="region" aria-label={`Bảng ${noun}`} tabIndex={0}><table>
-              <caption className="sr-only">Danh sách {noun}</caption>
-              <thead><tr><th scope="col">Chọn</th><th scope="col">Mã</th><th scope="col">Tên</th>
-                {itemView ? <><th scope="col">Danh mục</th><th scope="col">Giá</th><th scope="col">Trạng thái</th></> : <th scope="col">Số món</th>}
-                <th scope="col">Thao tác</th></tr></thead>
-              <tbody>{rows.map(row => <tr key={row.code}>
-                <td className="row-select"><input type="radio" name="menu-row" aria-label={`Chọn ${row.name}`} checked={selected === row.code} onChange={() => setSelected(row.code)} /></td>
-                <th scope="row">{row.code}</th><td>{row.name}</td>
-                {itemView ? <><td>{row.categoryName}</td><td className="price">{money.format(BigInt(row.price))}đ</td><td>{row.available ? 'Có sẵn' : 'Hết món'}</td></> : <td>{row.itemCount}</td>}
-                <td><div className="row-actions">
-                  <button disabled={!canEdit} aria-label={`Sửa ${row.name}`} onClick={() => void openAction(row, true)}>Sửa</button>
-                  <button disabled={busy} aria-label={`Xóa ${row.name}`} onClick={() => void openAction(row, false)}>Xóa</button>
-                </div></td>
-              </tr>)}</tbody>
-            </table></div>
-            {rows.length === 0 ? <p role="status">Không tìm thấy {noun}.</p> : null}
-            <div className="list-footer">
-              <button className="primary" disabled={!canCreate} onClick={() => {
-                if (itemView) setCategoryAttempt(current => current + 1);
-                setEditor({ value: null });
-              }}>THÊM {itemView ? 'MÓN' : 'NHÓM MÓN'} MỚI</button>
-              <div className="pagination"><span>{current.data.totalElements} {noun} · {query.page + 1}/{pageCount}</span>
-                <button aria-label="Trang trước" disabled={busy || query.page === 0} onClick={() => changeQuery({ ...query, page: query.page - 1 })}>‹</button>
-                <button aria-label="Trang sau" disabled={busy || query.page + 1 >= pageCount} onClick={() => changeQuery({ ...query, page: query.page + 1 })}>›</button>
+  const menuBody = (
+    <div className={`menu-preview${layout ? ' menu-integrated' : ' admin-shell'}`}>
+      <div className="workspace">
+        {!layout && <header className="topbar"><a href="#admin" className="lecker-arrow-btn" aria-label="Về bảng điều khiển" title="Về bảng điều khiển"><AdminIcon name="arrowLeft" size={16} /></a></header>}
+        <div className="menu-stage" id="main-content" aria-busy={busy}>
+          {editor ? (
+            <>
+              <div className="page-heading">
+                <h1 ref={heading} tabIndex={-1}>{editor.value ? `Chỉnh sửa ${noun}` : `Thêm ${noun} mới`}</h1>
+                <p>LECKER Coffee Cafe • Danh mục đồ uống, bánh ngọt, giá bán và trạng thái phục vụ</p>
               </div>
-            </div>
-          </> : null}
-        </section>}
-        {notice ? <p className="notice" role="status">{notice}</p> : null}
-        {actionError ? <p className="error" role="alert">{actionError}</p> : null}
-      </main>
+              <MenuEditor key={editor.value?.code ?? 'new'} kind={kind} value={editor.value}
+                categories={categories ?? []} categoriesLoading={!categories && !categoryError} categoryError={categoryError}
+                onReloadCategories={() => setCategoryAttempt(current => current + 1)}
+                onSave={save} onReconcile={reconcile} onCancel={uncertain => {
+                  setEditor(null);
+                  if (uncertain) refresh();
+                }} />
+            </>
+          ) : (
+            <section aria-label={`Danh sách ${noun}`}>
+              <AdminSearchBar
+                title="Quản lý thực đơn"
+                subtitle="Gõ để lọc tức thì theo tên món, mã, danh mục hoặc giá (hỗ trợ tiếng Việt có/không dấu)"
+                headingRef={heading}
+                placeholder={`Tìm nhanh ${noun}…`}
+                value={keyword}
+                disabled={busy}
+                onChange={(val) => {
+                  setKeyword(val);
+                  setQuery(prev => ({ ...prev, page: 0 }));
+                  setActionError('');
+                }}
+                onSubmit={submitSearchValue}
+                onClear={showAll}
+                onAdd={() => {
+                  if (itemView) setCategoryAttempt(current => current + 1);
+                  setEditor({ value: null });
+                }}
+                addLabel={itemView ? 'Thêm món mới' : 'Thêm nhóm món'}
+                filterSummary={
+                  <span className="mfilm-count-pill">
+                    <span className="mfilm-count-dot" aria-hidden="true" />
+                    <span>{totalElements} {noun}</span>
+                  </span>
+                }
+                extraControls={
+                  <>
+                    <div className="mfilm-filter-pills" role="group" aria-label="Loại danh sách">
+                      <button type="button" className="mfilm-filter-pill" disabled={busy} aria-pressed={itemView} onClick={() => switchKind('items')}>Món</button>
+                      <button type="button" className="mfilm-filter-pill" disabled={busy} aria-pressed={!itemView} onClick={() => switchKind('categories')}>Nhóm món</button>
+                    </div>
+                    {itemView ? (
+                      <select
+                        className="mfilm-filter-select"
+                        aria-label="Tiêu chí tìm kiếm"
+                        disabled={busy}
+                        value={query.field}
+                        onChange={event => {
+                          changeQuery({ ...query, field: event.target.value, page: 0 });
+                        }}
+                      >
+                        <option value="all">Tất cả trường</option>
+                        <option value="name">Theo tên</option>
+                        <option value="code">Theo mã</option>
+                        <option value="price">Theo giá</option>
+                        <option value="category">Theo nhóm</option>
+                      </select>
+                    ) : null}
+                    {itemView ? (
+                      <select
+                        className="mfilm-filter-select"
+                        aria-label="Lọc nhóm món"
+                        disabled={busy || !categories}
+                        value={query.categoryCode}
+                        onChange={event => changeQuery({ ...query, categoryCode: event.target.value, page: 0 })}
+                      >
+                        <option value="">Tất cả nhóm món</option>
+                        {categories?.map(row => <option key={row.code} value={row.code}>{row.name}</option>)}
+                      </select>
+                    ) : null}
+                  </>
+                }
+              />
+
+              {itemView && categoryError ? <p role="alert" className="error">{categoryError}</p> : null}
+              {itemView && !categories && !categoryError ? <p role="status">Đang tải nhóm món…</p> : null}
+              {!current ? <p role="status">Đang tải {noun}…</p> : null}
+              {exactResult?.error ? <p role="alert" className="error">{exactResult.error} <button disabled={busy} onClick={() => refresh()}>Thử lại</button></p> : null}
+              {notice ? <p className="notice" role="status" style={{ marginBottom: '12px' }}>{notice}</p> : null}
+              {actionError ? <p className="error" role="alert" style={{ marginBottom: '12px' }}>{actionError}</p> : null}
+
+              <DeleteBar
+                count={selectedIds.length}
+                noun={noun}
+                busy={busy}
+                onClear={clearSelected}
+                onDelete={() => {
+                  setBulkError('');
+                  setOpenBulk(true);
+                }}
+              />
+
+              {current?.data ? (
+                <div className="mfilm-table-wrapper" style={refreshing ? { opacity: 0.68, transition: 'opacity 0.15s ease' } : { transition: 'opacity 0.15s ease' }}>
+                  <div className="mfilm-table-container">
+                    <div className="mfilm-table-scroll" role="region" aria-label={`Bảng ${noun}`} tabIndex={0}>
+                      <table className="mfilm-table">
+                        <caption className="sr-only">Danh sách {noun}</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col" style={{ width: '44px', textAlign: 'center' }}>
+                              <input
+                                type="checkbox"
+                                className="mfilm-checkbox"
+                                aria-label={`Chọn tất cả ${noun} trên trang này`}
+                                checked={isAllSelected}
+                                disabled={busy || selectableCount === 0}
+                                ref={el => { if (el) el.indeterminate = isIndeterminate; }}
+                                onChange={handleSelectAll}
+                              />
+                            </th>
+                            <th scope="col" style={{ width: '52px' }}>STT</th>
+                            <th scope="col">Mã</th>
+                            <th scope="col">{itemView ? 'Tên món' : 'Tên nhóm món'}</th>
+                            {itemView ? <><th scope="col">Danh mục</th><th scope="col">Đơn giá</th><th scope="col">Trạng thái</th></> : <th scope="col">Số món trong nhóm</th>}
+                            <th scope="col" style={{ textAlign: 'right' }}>Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.length === 0 ? (
+                            <tr>
+                              <td colSpan={itemView ? 8 : 6} style={{ textAlign: 'center', padding: '36px 16px', color: '#b4a390' }}>
+                                Không tìm thấy {noun} nào.
+                              </td>
+                            </tr>
+                          ) : (
+                            rows.map((row, idx) => {
+                              const isChecked = selectedIds.includes(row.code);
+                              return (
+                                <tr
+                                  key={row.code}
+                                  className={isChecked ? 'is-checked' : undefined}
+                                >
+                                  <td style={{ textAlign: 'center' }} onClick={event => event.stopPropagation()}>
+                                    <input
+                                      type="checkbox"
+                                      className="mfilm-checkbox"
+                                      aria-label={`Chọn ${row.name}`}
+                                      checked={isChecked}
+                                      disabled={busy}
+                                      onChange={() => handleSelectRow(row.code)}
+                                    />
+                                  </td>
+                                  <td style={{ color: '#b9aa98', fontVariantNumeric: 'tabular-nums' }}>{safePage * pageSize + idx + 1}</td>
+                                  <th scope="row" style={{ color: '#fae2a3', fontWeight: 700 }}>{row.code}</th>
+                                  <td>
+                                    <div className="menu-name-cell">
+                                      {itemView && (row.imageUrl && !brokenThumbs.has(row.imageUrl)
+                                        ? <img
+                                            key={row.imageUrl}
+                                            className="menu-row-thumb"
+                                            src={row.imageUrl}
+                                            alt=""
+                                            onError={() => setBrokenThumbs((prev) => new Set(prev).add(row.imageUrl))}
+                                          />
+                                        : <span className="menu-row-thumb-fallback" aria-hidden="true"><AdminIcon name="menu" size={16} /></span>)}
+                                      <span style={{ fontWeight: 600 }}>{row.name}</span>
+                                    </div>
+                                  </td>
+                                  {itemView ? (
+                                    <>
+                                      <td>{row.categoryName}</td>
+                                      <td className="price" style={{ color: '#f3cc7b', fontWeight: 700 }}>{formatMenuPrice(row.price)} đ</td>
+                                      <td><span className={`menu-status-pill ${row.available ? 'is-available' : 'is-out'}`}>{row.available ? 'Có sẵn' : 'Hết món'}</span></td>
+                                    </>
+                                  ) : (
+                                    <td><strong style={{ color: '#f3cc7b' }}>{row.itemCount}</strong> món</td>
+                                  )}
+                                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={event => event.stopPropagation()}>
+                                    <div className="lecker-icon-actions">
+                                      <button type="button" className="lecker-icon-btn is-edit" disabled={!canEdit} aria-label={`Sửa ${row.name}`} title="Chỉnh sửa" onClick={() => void openAction(row, true)}><AdminIcon name="write" size={15} /></button>
+                                      <button type="button" className="lecker-icon-btn is-delete" disabled={busy} aria-label={`Xóa ${row.name}`} title="Xóa" onClick={() => void openAction(row, false)}><AdminIcon name="trash" size={15} /></button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <AdminPagination
+                      page={safePage}
+                      totalPages={pageCount}
+                      totalElements={totalElements}
+                      pageSize={pageSize}
+                      noun={noun}
+                      disabled={busy}
+                      onPageChange={nextPage => changeQuery({ ...query, page: nextPage })}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          )}
+        </div>
+      </div>
+      {target ? <DeleteDialog target={target} kind={kind} itemCount={target.itemCount} preview={false} pending={busy}
+        uncertain={Boolean(pendingDelete)} onCheck={() => void checkDelete()}
+        error={deleteError} onClose={closeDelete} onConfirm={() => void confirmDelete()} /> : null}
+      <BulkDeleteDialog
+        open={openBulk}
+        count={selectedIds.length}
+        noun={noun}
+        note={itemView ? 'Các món đã chọn sẽ được ẩn khỏi thực đơn.' : 'Các nhóm món và món thuộc nhóm sẽ được ẩn.'}
+        pending={busy}
+        error={bulkError}
+        onClose={() => { setBulkError(''); setOpenBulk(false); }}
+        onConfirm={() => void confirmBulkDelete()}
+      />
     </div>
-    {target ? <DeleteDialog target={target} kind={kind} itemCount={target.itemCount} preview={false} pending={busy}
-      uncertain={Boolean(pendingDelete)} onCheck={() => void checkDelete()}
-      error={deleteError} onClose={closeDelete} onConfirm={() => void confirmDelete()} /> : null}
-  </div>;
+  );
+
+  if (layout) {
+    return (
+      <AdminShell
+        role="ADMIN"
+        activeHref="#admin-menu"
+        layout={layout}
+        expiryNotice={expiryNotice}
+        backHref="#admin"
+        backLabel={editor ? "Quay lại danh sách thực đơn" : "Quay lại bảng điều khiển"}
+        onBack={editor ? () => { if (!busy) setEditor(null); } : undefined}
+        crumbs={
+          editor
+            ? [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Thực đơn", href: "#admin-menu", onClick: () => { if (!busy) setEditor(null); } },
+                { label: editor.value ? `Sửa ${editor.value.name}` : `Thêm ${noun}` },
+              ]
+            : [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Quản lý thực đơn" },
+              ]
+        }
+      >
+        {menuBody}
+      </AdminShell>
+    );
+  }
+  return menuBody;
 }

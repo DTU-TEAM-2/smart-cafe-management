@@ -62,8 +62,11 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<MessageResponse> logout() {
-        return ResponseEntity.ok(new MessageResponse("Đăng xuất thành công"));
+    public ResponseEntity<MessageResponse> logout(@AuthenticationPrincipal UserRecord principal) {
+        authService.logout(principal);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new MessageResponse("Đăng xuất thành công"));
     }
 
     @PostMapping("/forgot-password")

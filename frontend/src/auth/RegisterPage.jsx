@@ -29,17 +29,35 @@ function fieldErrorsFor({ username, email, password, confirmPassword }) {
   return errors;
 }
 
-function RegisterField({ name, label, hint, id, error, ...input }) {
+function RegisterField({ name, label, hint, id, error, type, ...input }) {
+  const [shown, setShown] = useState(false);
+  const isPassword = type === "password";
   const fieldId = `${id}-${name}`;
   const showHint = hint && hint !== error;
   const description = [showHint && `${fieldId}-hint`, error && `${fieldId}-error`].filter(Boolean).join(" ");
+  const control = (
+    <input {...input} type={isPassword && shown ? "text" : type} id={fieldId} name={name} required className="form-input"
+      aria-label={label} aria-invalid={Boolean(error)} aria-describedby={description || undefined} />
+  );
   return (
     <div className="form-group">
       <label className="form-label" htmlFor={fieldId}>
         {label}<span className="required-asterisk" aria-hidden="true">*</span>
       </label>
-      <input {...input} id={fieldId} name={name} required className="form-input"
-        aria-label={label} aria-invalid={Boolean(error)} aria-describedby={description || undefined} />
+      {isPassword ? (
+        <div className="password-input-wrapper">
+          {control}
+          <button
+            type="button"
+            className="password-toggle-btn"
+            onClick={() => setShown((prev) => !prev)}
+            aria-label={shown ? `Ẩn ${label.toLowerCase()}` : `Hiện ${label.toLowerCase()}`}
+            disabled={input.disabled}
+          >
+            {shown ? "Ẩn" : "Hiện"}
+          </button>
+        </div>
+      ) : control}
       {showHint && <p id={`${fieldId}-hint`} className="form-hint">{hint}</p>}
       {error && <p id={`${fieldId}-error`} className="form-error" role="alert">{error}</p>}
     </div>
@@ -167,21 +185,13 @@ export default function RegisterPage({ onNavigate }) {
   return (
     <section className="auth-page-container auth-container" aria-labelledby={`${id}-title`}>
       <div className="auth-card">
-        <AuthSidebar />
+        <AuthSidebar
+          description="Tạo tài khoản khách hàng LECKER để lưu lịch sử và nhận ưu đãi."
+          backHref="#top"
+          backLabel="Về trang chủ"
+          onBack={() => handleNavigate("#top")}
+        />
         <div className="auth-content auth-flow-card">
-          <a
-            href="#top"
-            className="auth-back-link"
-            onClick={(event) => {
-              event.preventDefault();
-              handleNavigate("#top");
-            }}
-          >
-            ← Về trang chủ
-          </a>
-          <div className="auth-brand-tag">
-            LECKER<span>COFFEE CAFE</span>
-          </div>
           <h1 id={`${id}-title`} ref={heading} tabIndex={-1} className="auth-title">
             {complete ? "Đăng ký thành công" : verifying ? "Xác minh email" : "Đăng ký tài khoản"}
           </h1>
@@ -237,11 +247,14 @@ export default function RegisterPage({ onNavigate }) {
                   </button>
                 )}
               </form>
-              <div className="auth-links-row">
-                <a href="#login" className="auth-link" onClick={(event) => {
-                  event.preventDefault();
-                  handleNavigate("#login");
-                }}>Đăng nhập</a>
+              <div className="auth-links-row" style={{ justifyContent: "flex-end" }}>
+                <span className="auth-register-composite">
+                  <span className="auth-text-link">Đã có tài khoản?</span>
+                  <a href="#login" className="auth-register-pill" onClick={(event) => {
+                    event.preventDefault();
+                    handleNavigate("#login");
+                  }}>Đăng nhập</a>
+                </span>
               </div>
             </>
           )}

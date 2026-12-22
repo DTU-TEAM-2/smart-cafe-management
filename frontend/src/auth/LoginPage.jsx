@@ -65,31 +65,17 @@ export default function LoginPage({ onNavigate, returnHref = "#top" }) {
   return (
     <section className="auth-page-container login-page-container" aria-labelledby={`${id}-title`}>
       <div className="auth-card login-split-card">
-        {/* Left Column: Atmospheric Cafe Story Side (Desktop) + Figma Brand Column (Mobile) */}
+        {/* Left Column: Atmospheric Cafe Story Side (Desktop) + Compact Brand Bar (Mobile) */}
         <AuthSidebar
-          eyebrow="LECKER COFFEE CAFE"
           title={"Một tách cà phê.\nMột ngày thật đẹp."}
           description="Chào mừng bạn trở lại với LECKER."
+          backHref={returnHref}
+          backLabel={returnHref === "#customer" ? "Về thực đơn" : "Về trang chủ"}
+          onBack={() => handleNavigate(returnHref)}
         />
 
-        {/* Right Column: Login form panel matching Image 2 & Image 5 */}
+        {/* Right Column: Clean Login Form Panel */}
         <div className="auth-content login-content-card">
-          <a
-            href={returnHref}
-            className="auth-back-link login-back"
-            onClick={(e) => {
-              e.preventDefault();
-              handleNavigate(returnHref);
-            }}
-          >
-            ← {returnHref === "#customer" ? "Về thực đơn" : "Về trang chủ"}
-          </a>
-
-          {/* Gold brand tag matching Image 2 / Image 5 */}
-          <div className="auth-brand-tag">
-            LECKER<span className="auth-brand-tag-sub">COFFEE CAFE</span>
-          </div>
-
           <h1 id={`${id}-title`} className="auth-title">Đăng nhập</h1>
           <p className="auth-subtitle login-intro">Hệ thống Quản lý Quán Cà phê Thông minh</p>
           <p className="auth-welcome-mobile">Chào mừng quay lại</p>
@@ -226,6 +212,7 @@ export default function LoginPage({ onNavigate, returnHref = "#top" }) {
                   handleNavigate("#register");
                 }}
               >
+                <span className="auth-register-prompt">Chưa có tài khoản?</span>{" "}
                 <span className="auth-register-pill">Đăng ký</span>
               </a>
             </div>

@@ -16,7 +16,7 @@ test("conflicting edits keep the original version until reload discards the draf
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
   const save = page.getByRole("button", { name: "Lưu thay đổi", exact: true });
   await save.click();
   await expect(page.getByRole("alert")).toContainText("Thông tin bàn đã thay đổi");
@@ -28,11 +28,11 @@ test("conflicting edits keep the original version until reload discards the draf
   const guard = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
   await expect(guard).toBeVisible();
   await guard.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Lỗi");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Lỗi");
   await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
   await guard.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Tốt");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Tốt");
 });
 
 for (const response of ["dropped", "null", "wrong-code"]) {
@@ -50,9 +50,9 @@ test(`an uncertain create (${response}) requires a read before another write`, a
     return route.fulfill({ json: { items: rows, total: rows.length, page: 0, size: 10 } });
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-  await page.getByLabel("ID *", { exact: true }).fill("TB001");
-  await page.getByLabel("State *", { exact: true }).fill("Tốt");
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("TB001");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Tốt");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("tải lại");
   await expect(page.getByRole("button", { name: "Lưu bàn mới", exact: true })).toBeDisabled();
@@ -83,7 +83,7 @@ test("busy delete ignores Escape and an uncertain delete cannot be submitted twi
   await page.goto("http://127.0.0.1:15174/#admin-tables");
   await expect(page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Xóa bàn TB001?" });
   await dialog.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await seen;
@@ -117,7 +117,7 @@ test("a failed list read offers retry without showing a successful empty list", 
   await expect(page.getByRole("heading", { name: "Chưa có bàn", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Tải lại danh sách", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Chưa có bàn", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Thêm bàn", exact: true })).toBeEnabled();
   expect(reads).toBe(2);
 });
 
@@ -136,19 +136,19 @@ test("production keeps SRS messages and blocks invalid actions before any write"
     return route.fulfill({ json: { items: [], total: 0, page: 0, size: 10 } });
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
-  for (const name of ["Sửa bàn (Edit)", "Xóa bàn (Remove)"]) {
+  for (const name of ["Sửa bàn", "Xóa bàn"]) {
     await page.getByRole("button", { name, exact: true }).click();
-    await expect(page.getByRole("alert")).toContainText("No table is chosen!");
+    await expect(page.getByRole("alert")).toContainText("Vui lòng chọn một bàn");
   }
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("Please enter a keyword!");
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Vui lòng nhập từ khóa tìm kiếm.");
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Some of fields are invalid!" })).toHaveCount(2);
+  await expect(page.getByRole("alert").filter({ hasText: "Vui lòng nhập" })).toHaveCount(2);
   await page.getByRole("button", { name: "Hủy", exact: true }).click();
   await page.getByRole("searchbox").fill("missing");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
-  await expect(page.getByText("Not found! Thử từ khóa khác hoặc chọn Show List Table.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Không tìm thấy bàn phù hợp. Hãy thử từ khóa khác hoặc bấm Hiển thị tất cả.", { exact: true })).toBeVisible();
   expect(methods.every(method => method === "GET")).toBe(true);
 });
 
@@ -189,12 +189,12 @@ test("existing UI loads, persists, searches and reports server conflicts", async
     return route.fulfill({ json: { items: found, total: found.length, page: 0, size: 10 } });
   });
   await page.goto("http://127.0.0.1:15174/#admin-tables");
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-  await page.getByLabel("ID *", { exact: true }).fill("TB001");
-  await page.getByLabel("State *", { exact: true }).fill("Tốt");
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("TB001");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Tốt");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await page.reload();
   await expect(page.getByRole("cell", { name: "Lỗi", exact: true })).toBeVisible();
@@ -204,12 +204,12 @@ test("existing UI loads, persists, searches and reports server conflicts", async
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
   conflict = true;
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Bàn còn phiên mở");
   await page.getByRole("button", { name: "Hủy xóa", exact: true }).click();
   conflict = false;
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Không tìm thấy bàn", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("tables-integrated.png"), fullPage: true });

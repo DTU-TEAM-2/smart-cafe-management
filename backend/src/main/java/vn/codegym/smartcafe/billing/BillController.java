@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,11 +22,13 @@ public class BillController {
     }
 
     @GetMapping("/api/v1/bills/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     ResponseEntity<BillSnapshot> detail(@PathVariable long id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reader.get(id));
     }
 
     @GetMapping("/api/v1/bills")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     ResponseEntity<BillQueryService.Page> list(
             @RequestParam(required = false) String code,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -39,6 +42,7 @@ public class BillController {
     }
 
     @GetMapping("/api/v1/statistics/revenue")
+    @PreAuthorize("hasRole('ADMIN')")
     ResponseEntity<BillQueryService.Statistics> statistics(
             @RequestParam(required = false) String period,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,

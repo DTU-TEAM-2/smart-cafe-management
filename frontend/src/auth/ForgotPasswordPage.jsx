@@ -43,28 +43,15 @@ export default function ForgotPasswordPage({ onNavigate }) {
       <div className="auth-card">
         {/* Left Column: Atmospheric Story Side */}
         <AuthSidebar
-          eyebrow="LECKER COFFEE CAFE"
           title={"Bảo mật tài khoản.\nKhôi phục dễ dàng."}
           description="Nhập email đã đăng ký để nhận mã OTP xác minh."
+          backHref="#login"
+          backLabel="Về đăng nhập"
+          onBack={() => onNavigate("#login")}
         />
 
         {/* Right Column: Forgot password form */}
         <div className="auth-content auth-flow-card">
-          <a
-            href="#login"
-            className="auth-back-link"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate("#login");
-            }}
-          >
-            ← Quay lại Đăng nhập
-          </a>
-
-          <div className="auth-brand-tag">
-            LECKER<span>COFFEE CAFE</span>
-          </div>
-
           <span className="auth-step-pill">Bước 01 / 03 · Khôi phục tài khoản</span>
           <h1 className="auth-title">Quên mật khẩu</h1>
           <p className="auth-subtitle">Nhập email đã đăng ký để nhận mã OTP xác minh.</p>
@@ -112,19 +99,6 @@ export default function ForgotPasswordPage({ onNavigate }) {
               </button>
             </div>
           </form>
-
-          <div className="auth-links-row" style={{ justifyContent: "center" }}>
-            <a
-              href="#login"
-              className="auth-link"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("#login");
-              }}
-            >
-              Đã nhớ mật khẩu? Đăng nhập ngay
-            </a>
-          </div>
         </div>
       </div>
     </section>

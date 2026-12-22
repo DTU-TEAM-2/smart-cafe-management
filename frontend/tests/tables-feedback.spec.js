@@ -25,17 +25,17 @@ async function action(page, method) {
     await page.getByRole("searchbox").fill("tb001");
     await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   } else if (method === "POST") {
-    await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-    await page.getByLabel("ID *", { exact: true }).fill("TB003");
-    await page.getByLabel("State *", { exact: true }).fill("Tốt");
+    await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+    await page.getByLabel("Mã bàn *", { exact: true }).fill("TB003");
+    await page.getByLabel("Tình trạng *", { exact: true }).fill("Tốt");
     await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   } else {
     await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
     if (method === "PATCH") {
-      await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+      await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
       await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
     } else {
-      await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+      await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
       await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
     }
   }
@@ -52,7 +52,7 @@ for (const status of [401, 403]) for (const method of ["GET", "POST", "PATCH", "
     });
     await action(page, method);
     await expect(page.getByRole("button", { name: "Chọn bàn TB001", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Thêm bàn", exact: true })).toHaveCount(0);
     if (status === 401) await expect.poll(() => page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
     else {
       await expect.poll(() => state.me).toBeGreaterThan(1);
@@ -80,7 +80,7 @@ for (const status of [401, 403]) for (const method of ["GET", "POST", "PATCH", "
     release(); await expect.poll(() => finished).toBe(true);
     expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBe("new-table-session");
     await expect(page.getByRole("button", { name: "Chọn bàn TB002", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Thêm bàn", exact: true })).toBeEnabled();
   });
 }
 
@@ -121,7 +121,7 @@ test("dirty table drafts survive Back, hash navigation and a dismissed reload", 
   await page.goto(`${root}#admin`);
   await page.getByRole("link", { name: "Mở quản lý bàn", exact: true }).click();
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
   await page.goBack();
   const guard = page.getByRole("dialog", { name: "Rời trang đang chỉnh sửa?" });
   await expect(guard).toBeVisible();
@@ -135,13 +135,13 @@ test("dirty table drafts survive Back, hash navigation and a dismissed reload", 
   const reload = page.evaluate(() => { window.location.reload(); });
   const warning = await prompted;
   expect(warning.type()).toBe("beforeunload"); await warning.dismiss(); await reload;
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Lỗi");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Lỗi");
   await page.getByRole("link", { name: "Về trang chủ", exact: true }).click();
   await guard.getByRole("button", { name: "Rời trang", exact: true }).click();
   await expect(page).toHaveURL(/#top$/);
   await page.evaluate(() => { location.hash = "#admin-tables"; });
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Tốt");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Tốt");
 });
 
 test("Show List Table refreshes records even when already showing all tables", async ({ page }) => {
@@ -149,7 +149,7 @@ test("Show List Table refreshes records even when already showing all tables", a
   await page.goto(`${root}#admin-tables`);
   await expect(page.getByRole("button", { name: "Chọn bàn TB001", exact: true })).toBeVisible();
   state.rows = [replacement];
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn bàn TB002", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chọn bàn TB001", exact: true })).toHaveCount(0);
 });
@@ -166,16 +166,16 @@ test("an accepted reload discards only the local draft and blocks writes until t
   });
   await page.goto(`${root}#admin-tables`);
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Lỗi");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Lỗi");
   const prompted = page.waitForEvent("dialog");
   const reload = page.reload();
   const warning = await prompted;
   expect(warning.type()).toBe("beforeunload"); await warning.accept();
   await seen;
-  await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Thêm bàn", exact: true })).toBeDisabled();
   release(); await reload;
   await page.getByRole("button", { name: "Chọn bàn TB001", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Tốt");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Tốt");
   expect(reads).toBe(2);
 });
 

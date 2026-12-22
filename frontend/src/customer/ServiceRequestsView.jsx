@@ -1,16 +1,82 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { guestSessionStatusCopy, useCustomer } from "./CustomerContext.jsx";
 import { sendWaiterRequest, sendBillRequest, fetchCsrfToken } from "./customerApi.js";
 import { clearAttempt, getOrCreateAttempt, guestSessionClosedReason, readCustomerSession } from "./customerSession.js";
 import OrderResultModal from "./OrderResultModal.jsx";
 
+const WAITER_COOLDOWN_MS = 60_000;
+const BILL_COOLDOWN_MS = 45_000;
+
+function cooldownStorageKey(sessionId, kind) {
+  return `lecker_req_cooldown_${sessionId || "guest"}_${kind}`;
+}
+
+function readCooldownUntil(sessionId, kind) {
+  try {
+    const raw = sessionStorage.getItem(cooldownStorageKey(sessionId, kind));
+    const ts = Number(raw);
+    return Number.isFinite(ts) && ts > Date.now() ? ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveCooldownUntil(sessionId, kind, untilMs) {
+  try {
+    if (untilMs > Date.now()) {
+      sessionStorage.setItem(cooldownStorageKey(sessionId, kind), String(untilMs));
+    } else {
+      sessionStorage.removeItem(cooldownStorageKey(sessionId, kind));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function parseWaitSeconds(message, fallbackSec) {
+  const m = String(message || "").match(/(\d+)\s*giây/i);
+  if (m) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 300) return n;
+  }
+  return fallbackSec;
+}
+
 export default function ServiceRequestsView({ onNavigateFeedback }) {
   const { session, sessionClosedReason, endGuestSession } = useCustomer();
   const [loadingType, setLoadingType] = useState(null); // 'waiter' | 'bill' | null
   const [resultModal, setResultModal] = useState(null); // { status, title, detail }
+  const [cooldowns, setCooldowns] = useState(() => ({
+    waiter: readCooldownUntil(session?.sessionId, "waiter"),
+    bill: readCooldownUntil(session?.sessionId, "bill"),
+  }));
+  const [now, setNow] = useState(() => Date.now());
+
+  const waiterRemaining = Math.max(0, Math.ceil((cooldowns.waiter - now) / 1000));
+  const billRemaining = Math.max(0, Math.ceil((cooldowns.bill - now) / 1000));
+
+  useEffect(() => {
+    setCooldowns({
+      waiter: readCooldownUntil(session?.sessionId, "waiter"),
+      bill: readCooldownUntil(session?.sessionId, "bill"),
+    });
+  }, [session?.sessionId]);
+
+  useEffect(() => {
+    if (cooldowns.waiter <= Date.now() && cooldowns.bill <= Date.now()) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [cooldowns.waiter, cooldowns.bill]);
+
+  function startCooldown(kind, durationMs) {
+    const until = Date.now() + durationMs;
+    saveCooldownUntil(session?.sessionId, kind, until);
+    setNow(Date.now());
+    setCooldowns((prev) => ({ ...prev, [kind]: until }));
+  }
 
   async function handleCallWaiter() {
-    if (loadingType || sessionClosedReason || guestSessionClosedReason(session)) return;
+    if (loadingType || waiterRemaining > 0 || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
@@ -35,12 +101,12 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         csrf,
       });
       clearAttempt(session, "waiter");
+      startCooldown("waiter", WAITER_COOLDOWN_MS);
 
-      // 12-waiter-success.png
       setResultModal({
         status: "success",
         title: "Đã gọi nhân viên!",
-        detail: "Yêu cầu hỗ trợ của bạn đã được chuyển đến nhân viên phục vụ bàn. Chúng tôi sẽ có mặt ngay.",
+        detail: "Yêu cầu hỗ trợ của bạn đã được chuyển đến nhân viên phục vụ bàn. Để tránh gửi trùng lặp, bạn có thể gửi lại sau 60 giây nếu cần thêm hỗ trợ.",
       });
     } catch (err) {
       if (err.guestSessionEnded) {
@@ -52,7 +118,17 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         });
         return;
       }
-      // 13-waiter-failure.png
+      if (err.status === 409 || err.status === 429) {
+        clearAttempt(session, "waiter");
+        const sec = parseWaitSeconds(err.message, 30);
+        startCooldown("waiter", sec * 1000);
+        setResultModal({
+          status: "success",
+          title: "Yêu cầu đang được xử lý",
+          detail: err.message || "Nhân viên đã nhận tín hiệu từ bàn của bạn và đang tới ngay. Vui lòng đợi trong giây lát.",
+        });
+        return;
+      }
       setResultModal({
         status: "failure",
         title: "Gửi yêu cầu thất bại",
@@ -64,7 +140,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
   }
 
   async function handleRequestBill() {
-    if (loadingType || sessionClosedReason || guestSessionClosedReason(session)) return;
+    if (loadingType || billRemaining > 0 || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
@@ -89,8 +165,8 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         csrf,
       });
       clearAttempt(session, "bill");
+      startCooldown("bill", BILL_COOLDOWN_MS);
 
-      // 14-bill-request-success.png
       setResultModal({
         status: "success",
         title: "Đã yêu cầu thanh toán!",
@@ -106,7 +182,17 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         });
         return;
       }
-      // 15-bill-request-failure.png
+      if (err.status === 409 || err.status === 429) {
+        clearAttempt(session, "bill");
+        const sec = parseWaitSeconds(err.message, 30);
+        startCooldown("bill", sec * 1000);
+        setResultModal({
+          status: "success",
+          title: "Đang chuẩn bị hóa đơn",
+          detail: err.message || "Yêu cầu thanh toán của bàn đã được ghi nhận. Nhân viên sẽ mang hóa đơn tới ngay.",
+        });
+        return;
+      }
       setResultModal({
         status: "failure",
         title: "Yêu cầu thanh toán thất bại",
@@ -120,9 +206,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
   return (
     <div className="c-content">
       <h1 className="c-title">Dịch vụ tại bàn</h1>
-      <p className="c-subtitle">Bạn cần hỗ trợ gì từ nhân viên Smart Cafe LECKER?</p>
+      <p className="c-subtitle">Bạn cần hỗ trợ gì từ nhân viên LECKER Coffee Cafe?</p>
 
-      {/* Waiter Request Card (04-service-requests.png) */}
+      <div className="c-service-grid">
+      {/* Waiter Request Card */}
       <div className="c-service-card">
         <div className="c-service-card-header">
           <div className="c-service-icon-box">
@@ -137,13 +224,23 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           </div>
         </div>
 
+        {waiterRemaining > 0 && (
+          <p className="c-cooldown-pill" role="status">
+            Đã gửi tín hiệu tới nhân viên · Có thể gọi lại sau {waiterRemaining}s
+          </p>
+        )}
+
         <button
           type="button"
           className="c-btn-primary"
           onClick={handleCallWaiter}
-          disabled={Boolean(sessionClosedReason) || loadingType === "waiter"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "waiter" || waiterRemaining > 0}
         >
-          {loadingType === "waiter" ? "ĐANG GỬI YÊU CẦU..." : "GỌI PHỤC VỤ NGAY"}
+          {loadingType === "waiter"
+            ? "ĐANG GỬI YÊU CẦU..."
+            : waiterRemaining > 0
+              ? `ĐÃ GỌI NHÂN VIÊN (${waiterRemaining}s)`
+              : "GỌI PHỤC VỤ NGAY"}
         </button>
       </div>
 
@@ -162,14 +259,24 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           </div>
         </div>
 
+        {billRemaining > 0 && (
+          <p className="c-cooldown-pill" role="status">
+            Đang chuẩn bị hóa đơn · Có thể gửi lại sau {billRemaining}s
+          </p>
+        )}
+
         <button
           type="button"
           className="c-btn-primary"
           style={{ background: "#f1bf77" }}
           onClick={handleRequestBill}
-          disabled={Boolean(sessionClosedReason) || loadingType === "bill"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "bill" || billRemaining > 0}
         >
-          {loadingType === "bill" ? "ĐANG GỬI YÊU CẦU..." : "YÊU CẦU HÓA ĐƠN"}
+          {loadingType === "bill"
+            ? "ĐANG GỬI YÊU CẦU..."
+            : billRemaining > 0
+              ? `ĐÃ YÊU CẦU HÓA ĐƠN (${billRemaining}s)`
+              : "YÊU CẦU HÓA ĐƠN"}
         </button>
       </div>
 
@@ -195,6 +302,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         >
           GỬI Ý KIẾN ĐÓNG GÓP
         </button>
+      </div>
       </div>
 
       {/* Result Modal */}

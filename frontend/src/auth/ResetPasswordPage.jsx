@@ -19,6 +19,7 @@ export default function ResetPasswordPage({ onNavigate }) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,9 +80,9 @@ export default function ResetPasswordPage({ onNavigate }) {
       return;
     }
 
-    const hasUpper = /[A-Z]/.test(newPassword);
-    const hasLower = /[a-z]/.test(newPassword);
-    const hasDigit = /[0-9]/.test(newPassword);
+    const hasUpper = /\p{Lu}/u.test(newPassword);
+    const hasLower = /\p{Ll}/u.test(newPassword);
+    const hasDigit = /\p{Nd}/u.test(newPassword);
 
     if (!hasUpper || !hasLower || !hasDigit) {
       setErrorMessage("Mật khẩu phải chứa ít nhất 1 chữ hoa, 1 chữ thường và 1 chữ số.");
@@ -105,17 +106,16 @@ export default function ResetPasswordPage({ onNavigate }) {
       <div className="auth-card">
         {/* Left Column: Atmospheric Story Side */}
         <AuthSidebar
-          eyebrow="LECKER COFFEE CAFE"
           title={"Mật khẩu mới.\nTrải nghiệm liền mạch."}
           description="Thiết lập mật khẩu an toàn cho tài khoản của bạn."
+          backHref="#login"
+          backLabel="Về đăng nhập"
+          onBack={() => onNavigate("#login")}
         />
 
         {/* Right Column: Reset Password Content */}
         <div className="auth-content auth-flow-card">
           <div className="auth-card-header">
-            <div className="auth-brand-tag">
-              LECKER<span>COFFEE CAFE</span>
-            </div>
             <span className="auth-step-pill">Bước 03 / 03 · Hoàn tất khôi phục</span>
             <h1 className="auth-title">Đặt lại mật khẩu</h1>
             <p className="auth-subtitle">Thiết lập mật khẩu mới cho tài khoản của bạn.</p>
@@ -212,19 +212,30 @@ export default function ResetPasswordPage({ onNavigate }) {
                     Xác nhận mật khẩu mới
                     <span className="required-asterisk" aria-hidden="true" title="Bắt buộc">*</span>
                   </label>
-                  <input
-                    id="confirm-password"
-                    type={showPassword ? "text" : "password"}
-                    aria-label="Xác nhận mật khẩu mới"
-                    className="form-input"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    disabled={isSubmitting}
-                    autoComplete="new-password"
-                    required
-                    aria-describedby={errorMessage ? "reset-password-error" : undefined}
-                    aria-invalid={Boolean(errorMessage)}
-                  />
+                  <div className="password-input-wrapper">
+                    <input
+                      id="confirm-password"
+                      type={showConfirmPassword ? "text" : "password"}
+                      aria-label="Xác nhận mật khẩu mới"
+                      className="form-input"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={isSubmitting}
+                      autoComplete="new-password"
+                      required
+                      aria-describedby={errorMessage ? "reset-password-error" : undefined}
+                      aria-invalid={Boolean(errorMessage)}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle-btn"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      aria-label={showConfirmPassword ? "Ẩn xác nhận mật khẩu" : "Hiện xác nhận mật khẩu"}
+                      disabled={isSubmitting}
+                    >
+                      {showConfirmPassword ? "Ẩn" : "Hiện"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="auth-actions-row">
@@ -239,19 +250,6 @@ export default function ResetPasswordPage({ onNavigate }) {
               </form>
             </>
           )}
-
-          <div className="auth-links-row" style={{ justifyContent: "center" }}>
-            <a
-              href="#login"
-              className="auth-link"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("#login");
-              }}
-            >
-              ← Quay lại trang Đăng nhập
-            </a>
-          </div>
         </div>
       </div>
     </section>

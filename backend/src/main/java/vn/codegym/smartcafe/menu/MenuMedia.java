@@ -14,7 +14,9 @@ class MenuMedia {
 
     Long resolve(Long mediaId) {
         if (mediaId == null) return null;
-        if (jdbc.queryForList("SELECT id FROM media_assets WHERE id=? AND deleted_at IS NULL FOR SHARE", Long.class, mediaId).isEmpty()) {
+        if (jdbc.queryForList(
+                "SELECT id FROM media_assets WHERE id=? AND provider='CLOUDINARY' AND mime_type IN ('image/png','image/jpeg') AND deleted_at IS NULL FOR SHARE",
+                Long.class, mediaId).isEmpty()) {
             throw new MenuException(HttpStatus.CONFLICT, "MEDIA_UNAVAILABLE", "Ảnh không tồn tại hoặc đã được xóa.");
         }
         return mediaId;

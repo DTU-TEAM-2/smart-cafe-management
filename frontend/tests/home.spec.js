@@ -21,7 +21,7 @@ test("shows the Figma homepage structure and server-provided ranked lists", asyn
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("main")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "High Quality COFFEE" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hương vị nguyên bản CÀ PHÊ LECKER" })).toBeVisible();
   await expect(page.locator("#about article")).toHaveCount(3);
   const heroImage = page.locator(".hero-art img");
   await expect(heroImage).toHaveAttribute("src", "/images/home-coffee-hero.jpg");
@@ -76,7 +76,7 @@ test("opens the customer menu from the homepage for a guest without a table sess
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
 
   await page.getByRole("button", { name: "Về trang chủ" }).click();
-  await page.getByRole("contentinfo").getByRole("link", { name: "Menu", exact: true }).click();
+  await page.getByRole("contentinfo").getByRole("link", { name: "Thực đơn", exact: true }).click();
   await expect(page).toHaveURL(/#customer$/);
   await expect(page.getByRole("heading", { name: "Thực đơn hôm nay" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bạc xỉu" })).toBeVisible();

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import vn.codegym.smartcafe.common.ShortCodes;
 import static vn.codegym.smartcafe.customeractions.CustomerAccess.conflict;
 
 @Service
@@ -59,8 +60,8 @@ public class CustomerOrderService {
                 throw bad("Tổng tiền vượt giới hạn cho phép.");
             menus.add(row);
         }
-        String code = "ORD-" + UUID.randomUUID();
         var now = clock.instant();
+        String code = ShortCodes.orderCode(now);
         jdbc.update("""
                 INSERT INTO order_batches(order_code,session_id,submitted_by_client_id,submitted_at,editable_until,edit_policy,idempotency_key,request_hash)
                 VALUES(?,?,?,?,?,?,?,?)

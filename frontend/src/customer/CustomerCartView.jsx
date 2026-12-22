@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useCustomer, formatVnd } from "./CustomerContext.jsx";
 
 export default function CustomerCartView({ onNavigateMenu }) {
+  const [brokenImages, setBrokenImages] = useState(() => new Set());
   const {
     cart,
     updateCartQuantity,
@@ -15,7 +17,7 @@ export default function CustomerCartView({ onNavigateMenu }) {
   const isEmpty = cart.length === 0;
 
   return (
-    <div className="c-content">
+    <div className="c-content c-content-narrow">
       <h1 className="c-title">Giỏ hàng của bạn</h1>
       <p className="c-subtitle">
         {isEmpty ? "Chưa có món nào được chọn" : `Bạn đang chọn ${cart.length} món`}
@@ -48,8 +50,13 @@ export default function CustomerCartView({ onNavigateMenu }) {
           <div style={{ flex: 1 }}>
             {cart.map(({ item, quantity }) => (
               <div key={item.id} className="c-cart-item">
-                {item.imageUrl ? (
-                  <img src={item.imageUrl} alt={item.name} className="c-cart-thumb" />
+                {item.imageUrl && !brokenImages.has(String(item.id)) ? (
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="c-cart-thumb"
+                    onError={() => setBrokenImages((prev) => new Set(prev).add(String(item.id)))}
+                  />
                 ) : (
                   <div className="c-cart-thumb c-item-thumb-placeholder">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">

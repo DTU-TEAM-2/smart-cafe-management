@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.codegym.smartcafe.auth.UserRecord;
+import vn.codegym.smartcafe.common.ShortCodes;
 import vn.codegym.smartcafe.customeractions.CustomerAccess;
 
 @Service
@@ -73,7 +74,7 @@ public class GuestTableSessionService {
         var current = activeSession(table.id());
         if (current != null) requireOpen(current);
         else {
-            var code = UUID.randomUUID().toString();
+            var code = ShortCodes.sessionCode(clock.instant());
             jdbc.sql("""
                     INSERT INTO table_sessions(table_id, session_code, status, opened_by_user_id, started_at)
                     VALUES (?, ?, 'OPEN', ?, ?)

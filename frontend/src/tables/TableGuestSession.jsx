@@ -80,7 +80,7 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
     <h3 id="table-guest-session-title">Phiên gọi món · {code}</h3>
     <p>Quản lý mở bàn và đưa mã cho khách đang ngồi tại bàn. Nếu bàn đã mở, thao tác này chỉ lấy mã mới.</p>
     {status !== "ACTIVE" && <p role="status">Bàn đang ngừng phục vụ.</p>}
-    <button type="button" className="table-primary" onClick={open} disabled={busy || status !== "ACTIVE"}>
+    <button type="button" className="lecker-btn-gold" onClick={open} disabled={busy || status !== "ACTIVE"}>
       {busy ? "Đang chuẩn bị mã…" : "Mở phiên / lấy mã mời"}
     </button>
     {error && <p className="table-error" role="alert">{error}</p>}
@@ -94,7 +94,7 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
       <label htmlFor="table-guest-link">Liên kết mời vào bàn</label>
       <input id="table-guest-link" ref={copiedLink} value={url} readOnly />
       <div className="table-preview-actions">
-        <button type="button" onClick={copy}>Sao chép liên kết</button>
+        <button type="button" className="lecker-btn-outline" onClick={copy}>Sao chép liên kết</button>
         <a href={url} target="_blank" rel="noopener noreferrer">Mở trang tham gia</a>
       </div>
     </div>}

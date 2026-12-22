@@ -7,6 +7,7 @@ export default function ItemDetailModal({ item, onClose }) {
   const { addToCart, isSubmittingOrder } = useCustomer();
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   const dismissTimer = useRef(null);
   useEffect(() => () => clearTimeout(dismissTimer.current), []);
@@ -30,8 +31,8 @@ export default function ItemDetailModal({ item, onClose }) {
   return (
     <CustomerDialog onDismiss={onClose} dismissOnBackdrop>
       {({ id, dismissRef }) => <>
-        {item.imageUrl ? (
-          <img src={item.imageUrl} alt={item.name} className="c-modal-image" />
+        {item.imageUrl && !imageError ? (
+          <img src={item.imageUrl} alt={item.name} className="c-modal-image" onError={() => setImageError(true)} />
         ) : (
           <div className="c-modal-image c-item-thumb-placeholder">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">

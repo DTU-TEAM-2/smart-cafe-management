@@ -40,6 +40,9 @@ function Icon({ name }) {
     {name === "account" && <><circle cx="12" cy="8" r="3" /><path d="M5 20a7 7 0 0 1 14 0" /></>}
     {name === "logout" && <path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9" />}
     {name === "sales" && <path d="M5 11h14M7 11v8m10-8v8M6 6h12l2 5H4l2-5Z" />}
+    {name === "dashboard" && <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>}
+    {name === "table" && <><rect x="3" y="6" width="18" height="4" rx="1" /><path d="M6 10v9M18 10v9" /></>}
+    {name === "arrowLeft" && <path d="M19 12H5m6-6-6 6 6 6" />}
     {name === "pin" && <><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>}
     {name === "phone" && <path d="m8 3 3 5-3 2a10 10 0 0 0 6 6l2-3 5 3v2a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3Z" />}
     {name === "mail" && <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>}
@@ -53,7 +56,7 @@ function SiteFooter({ links, currentPage }) {
       <div className="footer-columns">
         <div className="footer-intro">
           <a className="brand footer-brand" href="#top" aria-label="LECKER Coffee Cafe Về trang chủ">
-            <strong>LECKER.</strong><span>COFFEE CAFE</span>
+            <strong>LECKER</strong><span>COFFEE CAFE</span>
           </a>
           <p className="footer-tagline">Cà phê ngon,<br />chuyện trò lâu hơn.</p>
           <p>Dành một khoảng thảnh thơi<br />cho chính mình, mỗi ngày.</p>
@@ -76,7 +79,7 @@ function SiteFooter({ links, currentPage }) {
           <p>Hẹn bạn một ly cà phê.</p>
           <h2 className="footer-explore" id="footer-explore">Khám phá</h2>
           <nav aria-labelledby="footer-explore">
-            <SiteLink href={links.menu ?? customerMenuHref}>Menu</SiteLink>
+            <SiteLink href={links.menu ?? customerMenuHref}>Thực đơn</SiteLink>
             <SiteLink href={links.news}>Tin tức</SiteLink>
             <a href="#about">Về chúng tôi</a>
           </nav>
@@ -102,8 +105,8 @@ function SiteFooter({ links, currentPage }) {
 }
 
 export default function SiteLayout({ children, account = null, notifications = null, links = {}, onNavigate,
-  currentPage = "home", isAuthPage = false, showFooter = true, notificationState = "ready", onRetryNotifications, onLogout, management = false, homepage = false,
-  readNotices, setReadNotices }) {
+  currentPage = "home", isAuthPage = false, showHeader = true, showFooter = true, notificationState = "ready", onRetryNotifications, onLogout, management = false, homepage = false,
+  readNotices, setReadNotices, mobileSidebarButton = null }) {
   const [panel, setPanel] = useState(null);
   const regionId = useId();
   const menuButton = useRef(null);
@@ -162,30 +165,46 @@ export default function SiteLayout({ children, account = null, notifications = n
       event.preventDefault();
       document.getElementById("main")?.focus();
     }}>Bỏ qua điều hướng</a>
+    {showHeader && (
     <header className={`site-header${management ? " billing-header" : ""}${isAuthPage ? " site-header-auth" : ""}${homepage ? " site-header-home" : ""}`} onKeyDown={handleHeaderKey} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setPanel(null);
     }}>
       <div className="header-inner" ref={headerInner}>
-        {management ? <strong className="billing-header-title">{account?.role === "ADMIN" ? "KHU VỰC QUẢN TRỊ" : "KHÔNG GIAN NHÂN VIÊN"}</strong> : <>
+        {management ? <div className="management-header-left">
+          {mobileSidebarButton}
+          <strong className="billing-header-title mfilm-header-greeting">
+            <span className="mfilm-greeting-prefix">
+              {(() => {
+                const hour = new Date().getHours();
+                if (hour < 12) return "Chào buổi sáng,";
+                if (hour < 18) return "Chào buổi chiều,";
+                return "Chào buổi tối,";
+              })()}
+            </span>{" "}
+            <span className="mfilm-greeting-name">{account?.name || (account?.role === "ADMIN" ? "Quản trị viên" : "Nhân viên")}</span>
+          </strong>
+        </div> : <>
         <a className="brand" href="#top" aria-label="LECKER Coffee Cafe Trang chủ">
           <strong>LECKER</strong>{" "}<span>Coffee Cafe</span>
         </a>
+        {isAuthPage && (
+          <a href="#top" className="auth-mobile-back" aria-label="Quay lại trang chủ" title="Trang chủ">
+            <Icon name="arrowLeft" />
+          </a>
+        )}
         <button ref={menuButton} type="button" className="icon-button mobile-toggle" aria-label="Điều hướng"
           aria-expanded={panel === "menu"} aria-controls={`${regionId}-nav`} onClick={() => toggle("menu")}>
           <Icon name="menu" />
         </button>
         <nav id={`${regionId}-nav`} className={`header-nav ${panel === "menu" ? "is-open" : ""}`} aria-label="Điều hướng chính">
-          {[
-            ...navigation,
-            ...(isStaff ? [{ label: "Quản lý hóa đơn", href: "#bills" }] : []),
-          ].map(({ label, href, key }) => (
+          {navigation.map(({ label, href, key }) => (
             <SiteLink key={label} href={links[key] ?? href} aria-current={key === currentPage ? "page" : undefined}
               onClick={() => { if (panel === "menu") menuButton.current?.focus(); setPanel(null); }}>{label}</SiteLink>
           ))}
         </nav>
         </>}
         <div className="header-actions">
-          {!management && <>
+          {!management && !isAuthPage && <>
           <a className="icon-button" href={links.menu ?? customerMenuHref} aria-label="Tìm món trong thực đơn"><Icon name="search" /></a>
           <a className="icon-button" href="#most-ordered" aria-label="Món được gọi nhiều"><Icon name="heart" /></a>
           </>}
@@ -205,8 +224,8 @@ export default function SiteLayout({ children, account = null, notifications = n
                 : notices.length === 0 ? <p>Chưa có thông báo.</p>
                   : <ul className="notice-list">{notices.map(({ id, message, href, type, createdAt, read }) => <li key={id}>
                     <span className={`notice-symbol ${read ? "is-read" : ""}`} aria-hidden="true"><Icon name="bell" /></span>
-                    <div><span className="notice-kind">{type === "ORDER" ? "Gọi món" : type === "WAITER" ? "Gọi phục vụ" : "Thông báo"}</span>
-                      <p>{localLink(href) ? <a href={href}>{message}</a> : message}</p>
+                    <div><span className="notice-kind">{type === "ORDER" ? "Gọi món" : type === "WAITER" ? "Gọi phục vụ" : type === "BILL" ? "Yêu cầu thanh toán" : "Thông báo"}</span>
+                      <p>{localLink(href) ? <a href={href} onClick={() => setPanel(null)}>{message}</a> : message}</p>
                       {formattedTime(createdAt) && <time dateTime={createdAt}>{formattedTime(createdAt)}</time>}
                     </div>
                   </li>)}</ul>}
@@ -214,7 +233,9 @@ export default function SiteLayout({ children, account = null, notifications = n
           </div>}
           {!account && localLink(links.login) ? (homepage
             ? <a href={links.login} className="icon-button home-login" aria-label="Đăng nhập"><Icon name="account" /></a>
-            : <a href={links.login} className="header-login" aria-current={currentPage === "login" ? "page" : undefined}>Đăng nhập</a>
+            : currentPage === "login"
+              ? null
+              : <a href={links.login} className="header-login">Đăng nhập</a>
           ) : <div className="header-control">
             <button type="button" ref={accountButton} className="icon-button" aria-label={account ? `Tài khoản ${account.name}` : "Tài khoản"}
               aria-expanded={panel === "account"} aria-controls={`${regionId}-account`} onClick={() => toggle("account")}>
@@ -230,8 +251,14 @@ export default function SiteLayout({ children, account = null, notifications = n
               {account && onNavigate && <button type="button" className="account-panel-action" onClick={() => selectAccountAction(() => onNavigate("#account"))}>
                 <Icon name="account" /> <span>Thông tin tài khoản</span>
               </button>}
-              {isStaff && onNavigate && <button type="button" className="account-panel-action" onClick={() => selectAccountAction(() => onNavigate("#sale"))}>
-                <Icon name="sales" /> <span>Bán hàng theo bàn</span>
+              {isStaff && onNavigate && <button type="button" className="account-panel-action" onClick={() => selectAccountAction(() => onNavigate("#account-password"))}>
+                <Icon name="account" /> <span>Đổi mật khẩu</span>
+              </button>}
+              {!management && account?.role === "ADMIN" && onNavigate && <button type="button" className="account-panel-action" onClick={() => selectAccountAction(() => onNavigate("#admin"))}>
+                <Icon name="dashboard" /> <span>Vào khu vực quản trị</span>
+              </button>}
+              {!management && account?.role === "STAFF" && onNavigate && <button type="button" className="account-panel-action" onClick={() => selectAccountAction(() => onNavigate("#staff"))}>
+                <Icon name="dashboard" /> <span>Vào không gian nhân viên</span>
               </button>}
               {!account && <p className="account-panel-empty">Bạn chưa đăng nhập.</p>}
               {account && onLogout && <div className="account-panel-footer"><button type="button" className="account-panel-action" onClick={() => selectAccountAction(onLogout)}>
@@ -242,7 +269,8 @@ export default function SiteLayout({ children, account = null, notifications = n
         </div>
       </div>
     </header>
-    <main id="main" className={homepage ? "site-main-home" : undefined} tabIndex={-1}>{children}</main>
+    )}
+    <main id="main" className={homepage ? "site-main-home" : !showHeader ? "site-main-auth" : undefined} tabIndex={-1}>{children}</main>
     {!management && showFooter && <SiteFooter links={links} currentPage={currentPage} />}
   </>;
 }

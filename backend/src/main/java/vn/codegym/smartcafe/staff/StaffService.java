@@ -66,7 +66,7 @@ public class StaffService {
             return;
         }
         Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM media_assets WHERE id = ? AND deleted_at IS NULL",
+                "SELECT COUNT(*) FROM media_assets WHERE id = ? AND provider = 'CLOUDINARY' AND mime_type IN ('image/png', 'image/jpeg') AND deleted_at IS NULL",
                 Integer.class,
                 avatarMediaId);
         if (count == null || count == 0) {

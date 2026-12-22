@@ -4,7 +4,27 @@ import { fetchCategories, fetchMenuItems } from "./customerApi.js";
 import ItemDetailModal from "./ItemDetailModal.jsx";
 
 export default function CustomerMenuView() {
-  const { addToCart, selectedItemForDetail, setSelectedItemForDetail, isSubmittingOrder } = useCustomer();
+  const { addToCart, selectedItemForDetail, setSelectedItemForDetail, isSubmittingOrder, session, sessionClosedReason } = useCustomer();
+  const [toast, setToast] = useState("");
+  const [brokenImages, setBrokenImages] = useState(() => new Set());
+  const toastTimer = useRef(null);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  function markImageBroken(id) {
+    setBrokenImages((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }
+
+  function handleQuickAdd(item) {
+    addToCart(item, 1);
+    setToast(`Đã thêm "${item.name}" vào giỏ hàng`);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2200);
+  }
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [activeCategoryId, setActiveCategoryId] = useState(null);
@@ -40,8 +60,6 @@ export default function CustomerMenuView() {
     const controller = new AbortController();
     filterRequest.current = controller;
     setLoading(true);
-    setItems([]);
-    setTotalElements(0);
     setNextPage(1);
     setLoadingMore(false);
     setError(null);
@@ -117,9 +135,26 @@ export default function CustomerMenuView() {
 
   return (
     <div className="c-content">
-      {/* Header Info */}
-      <h1 className="c-title">Thực đơn hôm nay</h1>
-      <p className="c-subtitle">Chọn món và thêm vào giỏ để gửi tới quầy bar</p>
+      {/* Specialty Coffee Hero Banner */}
+      <section className="c-menu-hero" aria-label="Giới thiệu thực đơn">
+        <div className="c-menu-hero-copy">
+          <span className="c-menu-eyebrow">THỰC ĐƠN ĐẶC TRƯNG LECKER</span>
+          <h1 className="c-title">Thực đơn hôm nay</h1>
+          <p className="c-subtitle">
+            {session?.token && !sessionClosedReason
+              ? "Chọn món yêu thích và thêm vào giỏ để gửi trực tiếp tới quầy bar"
+              : "Khám phá thực đơn cà phê thủ công, trà trái cây & bánh ngọt mới mỗi ngày · Quét mã QR tại bàn để đặt món trực tiếp"}
+          </p>
+        </div>
+        <div className="c-menu-hero-photo" aria-hidden="true">
+          <img src="/images/coffee-cup.jpg" alt="" />
+        </div>
+      </section>
+      {toast && (
+        <div className="c-add-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
 
       {/* Search Input */}
       <div className="c-search-bar">
@@ -187,8 +222,8 @@ export default function CustomerMenuView() {
         </div>
       )}
 
-      {/* Loading Skeletons (09-menu-loading.png) */}
-      {loading && (
+      {/* Loading Skeletons (only on initial empty load) */}
+      {loading && items.length === 0 && (
         <div className="c-menu-grid">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="c-item-card" style={{ opacity: 0.6 }}>
@@ -217,22 +252,34 @@ export default function CustomerMenuView() {
       )}
 
       {/* Menu Grid */}
-      {!loading && items.length > 0 && (
-        <div className="c-menu-grid">
-          {items.map((item) => (
+      {items.length > 0 && (
+        <div
+          className="c-menu-grid"
+          aria-busy={loading}
+          style={loading ? { opacity: 0.65, transition: "opacity 0.15s ease" } : { transition: "opacity 0.15s ease" }}
+        >
+          {items.map((item, idx) => (
             <article key={item.id} className="c-item-card">
-              {item.imageUrl ? (
-                <img src={item.imageUrl} alt={item.name} className="c-item-thumb" loading="lazy" />
-              ) : (
-                <div className="c-item-thumb-placeholder">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
-                    <line x1="6" y1="1" x2="6" y2="4" />
-                    <line x1="10" y1="1" x2="10" y2="4" />
-                    <line x1="14" y1="1" x2="14" y2="4" />
-                  </svg>
-                </div>
-              )}
+              <div className="c-item-media">
+                {item.imageUrl && !brokenImages.has(String(item.id)) ? (
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="c-item-thumb"
+                    loading={idx < 8 ? "eager" : "lazy"}
+                    onError={() => markImageBroken(String(item.id))}
+                  />
+                ) : (
+                  <div className="c-item-thumb-placeholder">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                      <path d="M18 8h1a4 4 0 0 1 0 8h-1M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z" />
+                      <line x1="6" y1="1" x2="6" y2="4" />
+                      <line x1="10" y1="1" x2="10" y2="4" />
+                      <line x1="14" y1="1" x2="14" y2="4" />
+                    </svg>
+                  </div>
+                )}
+              </div>
 
               <div className="c-item-info">
                 <span className="c-item-category">{item.categoryName || "Thực đơn"}</span>
@@ -252,7 +299,7 @@ export default function CustomerMenuView() {
                   <button
                     type="button"
                     className="c-btn-add"
-                    onClick={() => addToCart(item, 1)}
+                    onClick={() => handleQuickAdd(item)}
                     aria-label={item.available === false ? `${item.name} tạm hết` : `Thêm ${item.name} vào giỏ hàng`}
                     disabled={item.available === false || isSubmittingOrder}
                   >

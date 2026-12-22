@@ -67,10 +67,14 @@ export function useSalesResource(path, authorization, credentials, poll = 0) {
     void refresh();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [path, authorization, credentials, poll, key]);
-  const current = path && result?.path === path && result.authorization === authorization
+  const exact = path && result?.path === path && result.authorization === authorization
     && result.credentials === credentials ? result : null;
-  return { data: current?.data ?? null, error: current?.error ?? null, loading: Boolean(path && !current),
-    refreshing: Boolean(current && current.key !== key),
+  const sameScope = !exact && path && result?.authorization === authorization
+    && result.credentials === credentials
+    && result.path?.split("?")[0] === path.split("?")[0] ? result : null;
+  const current = exact ?? sameScope;
+  return { data: current?.data ?? null, error: exact?.error ?? null, loading: Boolean(path && !current),
+    refreshing: Boolean(path && (!exact || exact.key !== key)),
     reload: () => setAttempt(value => value + 1) };
 }
 

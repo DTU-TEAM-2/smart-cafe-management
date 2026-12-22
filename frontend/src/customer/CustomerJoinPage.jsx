@@ -93,7 +93,15 @@ export default function CustomerJoinPage({ hash, onBrowse }) {
 
   return <main className="c-container c-join-shell" aria-labelledby="customer-join-title">
     <div className="c-join-panel">
-      <span className="c-brand-logo">LECKER</span>
+      <div className="c-join-top">
+        <span className="c-brand-logo">LECKER</span>
+        <a href="#top" className="c-join-back" aria-label="Về trang chủ" title="Về trang chủ">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+          </svg>
+        </a>
+      </div>
       <h1 id="customer-join-title">Tham gia bàn gọi món</h1>
       {invitation && !lookup && <p role="status">Đang xác minh bàn…</p>}
       {invitation && lookup?.table && <>

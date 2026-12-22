@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import HomePage from "../home/HomePage.jsx";
 import SiteLayout from "./SiteLayout.jsx";
 import LoginPage from "../auth/LoginPage.jsx";
@@ -11,20 +11,20 @@ import StaffDashboard from "../dashboard/StaffDashboard.jsx";
 import SalesWorkspace from "../sales/SalesWorkspace.jsx";
 import BillsWorkspace from "../billing/BillsWorkspace.jsx";
 import CustomerApp from "../customer/CustomerApp.jsx";
+import CustomerJoinPage from "../customer/CustomerJoinPage.jsx";
+import MenuAdmin from "../menu/MenuAdmin.jsx";
+import TableManagement from "../tables/TableManagementPage.jsx";
+import NewsPage from "../news/NewsPage.jsx";
+import StaffWorkspace from "../staff/StaffWorkspace.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
 import PersonnelAccountPage from "../account/AccountPage.jsx";
 import PasswordExpiryNotice from "../account/PasswordExpiryNotice.jsx";
 import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 
 import useNewsSocket from "../news/useNewsSocket.js";
-import { readCustomerSession } from "../customer/customerSession.js";
+import AdminShell, { AdminShellHost } from "./AdminChrome.jsx";
+import { guestSessionClosedReason, readCustomerSession } from "../customer/customerSession.js";
 import { isCustomerJoinRoute } from "../customer/guestSessionApi.js";
-
-const MenuAdmin = lazy(() => import("../menu/MenuAdmin.jsx"));
-const TableManagement = lazy(() => import("../tables/TableManagementPage.jsx"));
-const CustomerJoinPage = lazy(() => import("../customer/CustomerJoinPage.jsx"));
-const NewsPage = lazy(() => import("../news/NewsPage.jsx"));
-const StaffWorkspace = lazy(() => import("../staff/StaffWorkspace.jsx"));
 
 const roles = { ADMIN: "Quản trị viên", STAFF: "Nhân viên phục vụ", CUSTOMER: "Khách hàng thân thiết" };
 const money = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
@@ -70,7 +70,7 @@ function isNotice(item) {
     && typeof item.message === "string" && !!item.message.trim()
     && ["type", "tableId", "tableName", "createdAt", "href"].every(field => item[field] == null || typeof item[field] === "string")
     && (item.tableId == null || isHomeId(item.tableId))
-    && (item.type == null || ["ORDER", "WAITER"].includes(item.type))
+    && (item.type == null || ["ORDER", "WAITER", "BILL"].includes(item.type))
     && (item.createdAt == null || /^\d{4}-\d{2}-\d{2}T.*Z$/.test(item.createdAt)
       && isBirthday(item.createdAt.slice(0, 10)) && Number.isFinite(Date.parse(item.createdAt)));
 }
@@ -352,7 +352,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       return () => cancelAnimationFrame(frame);
     }
     if (isSpecialPage) {
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: "instant" });
       document.getElementById(onSalesPage ? "sale-main" : "main")?.focus({ preventScroll: true });
     }
   }, [hash, isSpecialPage, onSalesPage]);
@@ -372,39 +372,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       acceptHash(target);
     }} />;
 
-  if (onCustomerJoinPage) return <Suspense fallback={<main><p role="status">Đang mở mã tham gia bàn…</p></main>}>
-    <CustomerJoinPage key={hash} hash={hash} onBrowse={() => {
-      window.history.replaceState(window.history.state, "", "#customer");
-      acceptHash("#customer");
-    }} />
-  </Suspense>;
-  if (onCustomerPage) return <CustomerApp onNavigateHome={() => handleNavigate("#top")} />;
-  const tableMenuHref = readCustomerSession() ? "#customer" : undefined;
-  if (onMenuAdminPage || hash === "#admin-tables") {
-    const managementName = onMenuAdminPage ? "thực đơn" : "bàn";
-    if (identityStatus === "loading") return <main><p role="status">Đang xác minh tài khoản…</p></main>;
-    if (identityStatus === "error") return <main><p role="alert">Chưa xác minh được tài khoản.</p>
-      <button onClick={retryIdentity}>Thử lại</button></main>;
-    if (account?.role !== "ADMIN" || !authorization) return <main><h1>Quản lý {managementName}</h1>
-      <p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý {managementName}.</p>
-      <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a></main>;
-    if (hash === "#admin-tables" && tableForbidden) return <main><h1>Quản lý bàn</h1>
-      <p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
-      <button onClick={() => { setTableForbidden(false); retryVerification(); recheckIdentity(); }}>Xác minh lại quyền</button>
-      <a href="#top">Về trang chủ</a></main>;
-    return <><Suspense fallback={<main><p role="status">Đang tải quản lý {managementName}…</p></main>}>
-      <PasswordExpiryNotice status={auth.passwordStatus} />
-      {hash === "#admin-tables" ? <TableManagement key={authorization} authorization={authorization} onForbidden={onTableForbidden}
-        onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#top")} /> : <MenuAdmin authorization={authorization} />}
-    </Suspense>{navigationDialog}</>;
-  }
-  if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
-    authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
-    retryIdentity={retryIdentity} />;
   function logout() {
     void auth.logout();
     if (!onNewsPage) window.location.hash = "#login";
   }
+  const activeGuestSession = readCustomerSession();
+  const tableMenuHref = activeGuestSession && !guestSessionClosedReason(activeGuestSession) ? "#customer" : undefined;
   const layout = {
     account: displayAccount, notifications: feed.data, links: { login: loginHref, news: "#news", menu: tableMenuHref }, notificationState: feed.status,
     readNotices, setReadNotices,
@@ -419,49 +392,192 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const isAdmin = account?.role === "ADMIN";
   const canUseStaffTools = account?.role === "STAFF" || isAdmin;
   const expiryNotice = auth.token && canUseStaffTools
-    ? <PasswordExpiryNotice status={auth.passwordStatus} /> : null;
+    ? <PasswordExpiryNotice status={auth.passwordStatus} hideAction={hash === "#account-password"} /> : null;
+
+  if (onCustomerJoinPage) return <CustomerJoinPage key={hash} hash={hash} onBrowse={() => {
+    window.history.replaceState(window.history.state, "", "#customer");
+    acceptHash("#customer");
+  }} />;
   const staffAdminAccount = isAdmin ? account : suspendedAccount?.role === "ADMIN" ? suspendedAccount : null;
-  if (onStaffAdminPage && staffAdminAccount && authorization) {
+  const newsStaffAccount = canUseStaffTools ? account : ["ADMIN", "STAFF"].includes(suspendedAccount?.role) ? suspendedAccount : null;
+
+  let shellView = null;
+  let shellRole = isAdmin ? "ADMIN" : "STAFF";
+  let shellActiveHref = hash;
+
+  if ((onMenuAdminPage || hash === "#admin-tables") && isAdmin && authorization && !(hash === "#admin-tables" && tableForbidden)) {
+    shellRole = "ADMIN";
+    shellActiveHref = hash === "#admin-tables" ? "#admin-tables" : "#admin-menu";
+    shellView = hash === "#admin-tables"
+      ? <TableManagement key={authorization} authorization={authorization} layout={layout} expiryNotice={expiryNotice}
+          onForbidden={onTableForbidden} onGuardChange={onTableGuardChange} onNavigateHome={() => handleNavigate("#admin")} />
+      : <MenuAdmin authorization={authorization} layout={layout} expiryNotice={expiryNotice} onDirtyChange={onDirtyChange} />;
+  } else if (onSalesPage && canUseStaffTools) {
+    shellRole = isAdmin ? "ADMIN" : "STAFF";
+    shellActiveHref = hash === "#sale-income" ? "#sale-income" : "#sale";
+    shellView = <SalesWorkspace account={account} identityStatus={identityStatus}
+      authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
+      retryIdentity={retryIdentity} layout={layout} expiryNotice={expiryNotice} />;
+  } else if (onStaffAdminPage && staffAdminAccount && authorization) {
+    shellRole = "ADMIN";
+    shellActiveHref = "#admin-staff";
+    shellView = (
+      <StaffWorkspace
+        key={staffAdminAccount.id}
+        layout={layout}
+        account={account}
+        suspended={!account}
+        verificationFailed={identityStatus === "error"}
+        onRetryVerification={retryIdentity}
+        recheckIdentity={recheckIdentity}
+        getVerifiedAccount={getProfileScope}
+        authorization={authorization}
+        expiryNotice={expiryNotice}
+        onDirtyChange={onDirtyChange}
+      />
+    );
+  } else if (onBillsPage && (isAdmin || (!onStatistics && account?.role === "STAFF"))) {
+    shellRole = isAdmin ? "ADMIN" : "STAFF";
+    shellActiveHref = onStatistics ? "#statistics" : "#bills";
+    shellView = <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
+      isAdmin={isAdmin} expiryNotice={expiryNotice} />;
+  } else if (onAdminPage && isAdmin && !(hash === "#admin-feedback" && feedbackForbidden)) {
+    shellRole = "ADMIN";
+    shellActiveHref = hash === "#admin-feedback" ? "#admin-feedback" : "#admin";
+    shellView = (
+      <AdminDashboard
+        onNavigate={handleNavigate}
+        feedback={hash === "#admin-feedback"}
+        onFeedbackForbidden={onFeedbackForbidden}
+        layout={layout}
+        expiryNotice={expiryNotice}
+      />
+    );
+  } else if (onStaffPage && canUseStaffTools) {
+    shellRole = isAdmin ? "ADMIN" : "STAFF";
+    shellActiveHref = isAdmin ? "#admin" : "#staff";
+    shellView = <StaffDashboard onNavigate={handleNavigate} layout={layout} expiryNotice={expiryNotice} />;
+  } else if (onNewsPage && newsStaffAccount) {
+    const newsRole = newsStaffAccount.role;
+    const isNewsSubroute = hash !== "#news";
+    const newsCrumbs = newsRole === "ADMIN"
+      ? [
+          { label: "Quản trị", href: "#admin" },
+          ...(isNewsSubroute ? [{ label: "Quản lý tin tức", href: "#news" }, { label: hash === "#news/new" ? "Viết tin mới" : hash.endsWith("/edit") ? "Chỉnh sửa tin" : "Chi tiết tin tức" }] : [{ label: "Quản lý tin tức" }]),
+        ]
+      : [
+          { label: "Nhân viên", href: "#staff" },
+          ...(isNewsSubroute ? [{ label: "Tin tức nội bộ", href: "#news" }, { label: "Chi tiết tin tức" }] : [{ label: "Tin tức nội bộ" }]),
+        ];
+    shellRole = newsRole;
+    shellActiveHref = "#news";
+    shellView = (
+      <AdminShell
+        role={newsRole}
+        activeHref="#news"
+        layout={layout}
+        expiryNotice={expiryNotice}
+        backHref={isNewsSubroute ? "#news" : (newsRole === "ADMIN" ? "#admin" : "#staff")}
+        backLabel={isNewsSubroute ? "Quay lại danh sách tin tức" : (newsRole === "ADMIN" ? "Quay lại quản trị" : "Quay lại không gian nhân viên")}
+        crumbs={newsCrumbs}
+      >
+        {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
+          <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
+        <NewsPage authorization={authorization} account={account} identityStatus={identityStatus}
+          suspendedAccount={suspendedAccount} getVerifiedAccount={getProfileScope}
+          route={hash} revision={news.revision} connection={news.connection} setNavigationGuard={setNavigationGuard} inShell />
+      </AdminShell>
+    );
+  } else if (onAccountPage && profileAccount && ["ADMIN", "STAFF"].includes(profileAccount.role)) {
+    const accRole = profileAccount.role;
+    const changingPass = hash === "#account-password";
+    shellRole = accRole;
+    shellActiveHref = "#account";
+    shellView = (
+      <AdminShell
+        role={accRole}
+        activeHref="#account"
+        layout={layout}
+        expiryNotice={expiryNotice}
+        backHref={changingPass ? "#account" : (accRole === "ADMIN" ? "#admin" : "#staff")}
+        backLabel={changingPass ? "Quay lại hồ sơ" : (accRole === "ADMIN" ? "Quay lại quản trị" : "Quay lại không gian nhân viên")}
+        crumbs={changingPass
+          ? [
+              { label: accRole === "ADMIN" ? "Quản trị" : "Nhân viên", href: accRole === "ADMIN" ? "#admin" : "#staff" },
+              { label: "Hồ sơ cá nhân", href: "#account" },
+              { label: "Đổi mật khẩu" },
+            ]
+          : [
+              { label: accRole === "ADMIN" ? "Quản trị" : "Nhân viên", href: accRole === "ADMIN" ? "#admin" : "#staff" },
+              { label: "Thông tin cá nhân" },
+            ]}
+      >
+        {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
+          <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
+        <PersonnelAccountPage key={`${changingPass ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={changingPass}
+          access={canUseStaffTools ? "verified" : identityStatus}
+          scopeKey={profileScopeKey}
+          getProfileScope={getProfileScope} nextDisplaySequence={nextDisplaySequence}
+          onProfileLoaded={onProfileLoaded} onDirtyChange={onDirtyChange} inShell />
+      </AdminShell>
+    );
+  }
+
+  if (shellView) {
     return (
       <>
-        <Suspense fallback={<main id="main" tabIndex={-1}><p role="status">Đang tải quản lý nhân viên…</p></main>}>
-          <StaffWorkspace
-            key={staffAdminAccount.id}
-            layout={layout}
-            account={account}
-            suspended={!account}
-            verificationFailed={identityStatus === "error"}
-            onRetryVerification={retryIdentity}
-            recheckIdentity={recheckIdentity}
-            getVerifiedAccount={getProfileScope}
-            authorization={authorization}
-            expiryNotice={expiryNotice}
-            onDirtyChange={onDirtyChange}
-          />
-        </Suspense>
+        <AdminShellHost role={shellRole} activeHref={shellActiveHref} layout={layout} expiryNotice={expiryNotice}>
+          {shellView}
+        </AdminShellHost>
         {navigationDialog}
       </>
     );
   }
-  if (onBillsPage && (isAdmin || (!onStatistics && account?.role === "STAFF"))) {
-    return <BillsWorkspace layout={layout} authorization={authorization} credentials={credentials} statistics={onStatistics}
-      isAdmin={isAdmin} expiryNotice={expiryNotice} />;
+
+  if (onMenuAdminPage || hash === "#admin-tables") {
+    const managementName = onMenuAdminPage ? "thực đơn" : "bàn";
+    return <SiteLayout {...layout} showFooter={false}>
+      <section className="account-page">
+        <h1>Quản lý {managementName}</h1>
+        {identityStatus === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
+          : identityStatus === "error" ? <><p role="alert">Chưa xác minh được tài khoản.</p><button type="button" className="hero-cta" onClick={retryIdentity}>Thử lại</button></>
+          : hash === "#admin-tables" && tableForbidden ? <><p role="alert">Quyền quản lý bàn đã bị từ chối. Dữ liệu cũ đã được ẩn.</p>
+            <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "12px" }}>
+              <button type="button" className="hero-cta" onClick={() => { setTableForbidden(false); retryVerification(); recheckIdentity(); }}>Xác minh lại quyền</button>
+              <a className="account-secondary" href="#top">Về trang chủ</a>
+            </div></>
+          : <><p role="alert">Chỉ quản trị viên đã đăng nhập mới có thể quản lý {managementName}.</p>
+            <a className="hero-cta" href={account ? (account.role === "STAFF" ? "#staff" : "#top") : loginHref}>{account ? (account.role === "STAFF" ? "Về không gian nhân viên" : "Về trang chủ") : "Đăng nhập"}</a></>}
+      </section>
+    </SiteLayout>;
   }
-  return <SiteLayout {...layout} homepage={!isSpecialPage || onNewsPage}
-    currentPage={onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
-    isAuthPage={isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
+  if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
+    authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
+    retryIdentity={retryIdentity} layout={layout} expiryNotice={expiryNotice} />;
+  return <SiteLayout {...layout} homepage={!isSpecialPage || onNewsPage || onCustomerPage}
+    currentPage={onCustomerPage ? "menu" : onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
+    isAuthPage={isAuthPage} showHeader={!isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
     {expiryNotice}
     {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
       <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
-    {onNewsPage ? (
-      <Suspense fallback={<section className="account-page"><p role="status">Đang mở tin tức…</p></section>}>
-        <NewsPage authorization={authorization} account={account} identityStatus={identityStatus}
-          suspendedAccount={suspendedAccount} getVerifiedAccount={getProfileScope}
-          route={hash} revision={news.revision} connection={news.connection} setNavigationGuard={setNavigationGuard} />
-      </Suspense>
+    {onCustomerPage ? (
+      <CustomerApp embeddedInSite onNavigateHome={() => handleNavigate("#top")} />
+    ) : onNewsPage ? (
+      <NewsPage authorization={authorization} account={account} identityStatus={identityStatus}
+        suspendedAccount={suspendedAccount} getVerifiedAccount={getProfileScope}
+        route={hash} revision={news.revision} connection={news.connection} setNavigationGuard={setNavigationGuard} />
     ) : onLoginPage ? (
       account ? (
-        <section className="account-page"><h1>Bạn đã đăng nhập</h1><a href="#account">Xem thông tin tài khoản</a></section>
+        <section className="account-page">
+          <h1>Bạn đã đăng nhập</h1>
+          <p>Xin chào, <strong>{account.name}</strong> ({roles[account.role]}).</p>
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "14px" }}>
+            <a className="hero-cta" href={account.role === "ADMIN" ? "#admin" : account.role === "STAFF" ? "#staff" : "#top"}>
+              {account.role === "ADMIN" ? "Vào khu vực quản trị" : account.role === "STAFF" ? "Vào không gian nhân viên" : "Về trang chủ"}
+            </a>
+            <a className="account-secondary" href="#account">Xem thông tin tài khoản</a>
+          </div>
+        </section>
       ) : (
         <LoginPage onNavigate={handleNavigate} returnHref={tableMenuHref} />
       )
@@ -477,24 +593,21 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       <section className="account-page" aria-labelledby="staff-gate-title">
         <h1 id="staff-gate-title">Quản lý nhân viên</h1>
         {identityStatus === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
-          : identityStatus === "ready" && <p role="alert">Chỉ Quản trị viên (ADMIN) mới có quyền quản lý nhân viên.</p>}
-        <a className="hero-cta" href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
+          : identityStatus === "ready" && <p role="alert">Chỉ Quản trị viên mới có quyền quản lý nhân viên.</p>}
+        <a className="hero-cta" href={account ? (account.role === "STAFF" ? "#staff" : "#top") : loginHref}>{account ? (account.role === "STAFF" ? "Về không gian nhân viên" : "Về trang chủ") : "Đăng nhập"}</a>
       </section>
     ) : onAdminPage ? (
-      isAdmin ? hash === "#admin-feedback" && feedbackForbidden ? (
+      isAdmin && hash === "#admin-feedback" && feedbackForbidden ? (
         <section className="account-page">
           <h1>Quản lý phản hồi</h1>
           <p role="alert">Bạn không có quyền xem phản hồi. Dữ liệu cũ đã được ẩn.</p>
-          <button onClick={() => { retryVerification(); recheckIdentity(); setFeedbackForbidden(false); }}>
+          <button type="button" className="hero-cta" onClick={() => { retryVerification(); recheckIdentity(); setFeedbackForbidden(false); }}>
             Xác minh lại quyền
           </button>
         </section>
-      ) : (
-        <AdminDashboard onNavigate={handleNavigate} feedback={hash === "#admin-feedback"}
-          onFeedbackForbidden={onFeedbackForbidden} />
-      ) : <DashboardGate status={identityStatus} />
+      ) : <DashboardGate status={identityStatus} account={account} loginHref={loginHref} area="khu vực quản trị" />
     ) : onStaffPage ? (
-      canUseStaffTools ? <StaffDashboard onNavigate={handleNavigate} /> : <DashboardGate status={identityStatus} />
+      <DashboardGate status={identityStatus} account={account} loginHref={loginHref} area="không gian nhân viên" />
     ) : onAccountPage ? (
       account?.role === "CUSTOMER" && hash !== "#account-password"
         ? <CustomerAccountPage status={identityStatus} account={displayAccount} onNavigate={handleNavigate} />
@@ -506,9 +619,9 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     ) : onBillsPage ? (
       <section className="account-page">
         <h1>{onStatistics ? "Thống kê doanh thu" : "Khu vực quản lý hóa đơn"}</h1>
-        {identity.status === "loading" ? <p role="status">Đang tải thông tin tài khoản…</p>
-          : identity.status === "ready" && <p>{onStatistics ? "Chỉ Quản trị viên (ADMIN) được xem thống kê." : "Khu vực dành cho nhân viên và Quản trị viên (ADMIN)."}</p>}
-        <a href={account ? "#top" : loginHref}>{account ? "Về trang chủ" : "Đăng nhập"}</a>
+        {identityStatus === "loading" ? <p role="status">Đang tải thông tin tài khoản…</p>
+          : identityStatus === "ready" && <p>{onStatistics ? "Chỉ Quản trị viên được xem thống kê." : "Khu vực dành cho nhân viên và Quản trị viên."}</p>}
+        <a className="hero-cta" href={account ? (account.role === "STAFF" ? "#staff" : "#top") : loginHref}>{account ? (account.role === "STAFF" ? "Về không gian nhân viên" : "Về trang chủ") : "Đăng nhập"}</a>
       </section>
     ) : (
       <HomePage tableMenuHref={tableMenuHref} />
@@ -517,10 +630,17 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   </SiteLayout>;
 }
 
-function DashboardGate({ status }) {
-  if (status === "loading") return <p role="status">Đang xác minh tài khoản…</p>;
-  if (status === "ready") return <p>Vui lòng dùng tài khoản có quyền truy cập khu vực này.</p>;
-  return null;
+function DashboardGate({ status, account, loginHref, area }) {
+  return <section className="account-page">
+    <h1>Quyền truy cập</h1>
+    {status === "loading" ? <p role="status">Đang xác minh tài khoản…</p>
+      : status === "ready" ? <>
+        <p role="alert">Vui lòng dùng tài khoản có quyền truy cập {area}.</p>
+        <a className="hero-cta" href={account ? (account.role === "STAFF" ? "#staff" : "#top") : loginHref}>
+          {account ? (account.role === "STAFF" ? "Về không gian nhân viên" : "Về trang chủ") : "Đăng nhập"}
+        </a>
+      </> : null}
+  </section>;
 }
 
 function CustomerAccountPage({ status, account, onNavigate }) {

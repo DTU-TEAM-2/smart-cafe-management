@@ -176,7 +176,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
   }
 
   return (
-    <div className="c-content">
+    <div className="c-content c-content-narrow">
       <h1 className="c-title" ref={ordersHeadingRef} tabIndex={-1}>Đơn hàng của bạn</h1>
       <p className="c-subtitle">
         {hasOrders
@@ -267,6 +267,8 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                               ? "Đã gửi"
                               : status === "PREPARING"
                               ? "Đang làm"
+                              : status === "SERVED"
+                              ? "Đã phục vụ"
                               : status === "CANCELLED"
                               ? "Đã hủy"
                               : status}
@@ -278,6 +280,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                                 type="button"
                                 className="c-btn-icon"
                                 title="Sửa số lượng"
+                                aria-label={`Sửa số lượng ${it.name}`}
                                 onClick={() =>
                                   setEditingItem({
                                     batchId,
@@ -297,6 +300,7 @@ export default function ActiveOrdersView({ onNavigateMenu }) {
                                 type="button"
                                 className="c-btn-icon"
                                 title="Hủy món"
+                                aria-label={`Hủy món ${it.name}`}
                                 onClick={() =>
                                   setCancellingItem({
                                     batchId,

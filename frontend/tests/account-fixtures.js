@@ -18,6 +18,7 @@ export async function productMocks(page, overrides = {}) {
   await page.route("**/api/v1/home/account", route => route.request().headers().authorization === `Bearer ${token}`
     ? route.fulfill({ json: profile }) : route.fulfill({ status: 401, json: { code: "UNAUTHORIZED" } }));
   await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: profile.id, items: [] } }));
+  await page.route("**/api/v1/sales/tables", route => route.fulfill({ json: [] }));
   await page.route("**/api/v1/profiles/me", route => {
     const request = route.request();
     calls.push({ method: request.method(), authorization: request.headers().authorization,

@@ -206,9 +206,9 @@ function fallbackErrorMessage(status, operation) {
     return "Xung đột dữ liệu trên máy chủ. Vui lòng tải lại và kiểm tra.";
   }
   if (status === 400) {
-    if (operation === "delete") return "Không được phép xóa tài khoản Quản trị viên (ADMIN).";
+    if (operation === "delete") return "Không được phép xóa tài khoản Quản trị viên.";
     if (operation === "avatar") return "Tệp ảnh không hợp lệ (chỉ hỗ trợ JPG/PNG, tối đa 5 MB và 20 triệu pixel).";
-    return "Dữ liệu gửi lên không hợp lệ hoặc vi phạm giới hạn Quản trị viên (tối đa 2 ADMIN, không hạ quyền ADMIN).";
+    return "Dữ liệu gửi lên không hợp lệ hoặc vi phạm giới hạn Quản trị viên (tối đa 2 Quản trị viên, không hạ quyền Quản trị viên).";
   }
   return "Không thể hoàn tất yêu cầu với máy chủ nhân sự. Vui lòng thử lại.";
 }

@@ -1,21 +1,23 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import AccountAvatar from "../layout/AccountAvatar.jsx";
+import { AdminIcon } from "../layout/AdminChrome.jsx";
 import {
-  formatBirthday,
+  AdminPagination,
+  AdminSearchBar,
+  BulkDeleteDialog,
+  DeleteBar,
+  matchesAnyViField,
+  useSelectRows,
+} from "../layout/AdminTableKit.jsx";
+import {
   formatSalary,
-  GENDER_LABELS,
   ROLE_LABELS,
   STAFF_PAGE_SIZE,
   STATUS_LABELS,
 } from "./staffValidation.js";
 
-function pageNumbers(currentPage, totalPages) {
-  if (totalPages <= 1) return [0];
-  const pages = new Set([0, totalPages - 1, currentPage - 1, currentPage, currentPage + 1]);
-  return [...pages].filter(p => p >= 0 && p < totalPages).sort((a, b) => a - b);
-}
-
 export default function StaffList({
+  headingRef,
   query,
   data,
   loading,
@@ -23,76 +25,131 @@ export default function StaffList({
   error,
   currentUserId,
   currentUsername,
-  onSearch,
   onShowAll,
   onPageChange,
   onRetry,
   onAdd,
+  onView,
   onEdit,
   onDelete,
+  onBulkDelete,
 }) {
   const [draftKeyword, setDraftKeyword] = useState(query.keyword ?? "");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [localPage, setLocalPage] = useState(0);
+  const [bulkError, setBulkError] = useState("");
 
-  const rows = data?.content ?? [];
-  const totalElements = data?.totalElements ?? 0;
-  const totalPages = data?.totalPages ?? 0;
-  const currentPage = data?.page ?? query.page ?? 0;
-  const hasFilter = Boolean(query.keyword);
-  const pages = pageNumbers(currentPage, totalPages);
+  const allRows = data?.content ?? [];
+  const filteredRows = useMemo(() => {
+    return allRows.filter((row) => {
+      if (roleFilter !== "ALL" && row.role !== roleFilter) return false;
+      return matchesAnyViField(
+        [row.username, row.fullName, row.phone, row.email, row.address, ROLE_LABELS[row.role]],
+        draftKeyword,
+      );
+    });
+  }, [allRows, roleFilter, draftKeyword]);
 
-  function handleSubmit(event) {
-    event.preventDefault();
-    onSearch(draftKeyword.trim());
-  }
+  const totalElements = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / STAFF_PAGE_SIZE));
+  const currentPage = Math.min(localPage, totalPages - 1);
+  const rows = useMemo(
+    () => filteredRows.slice(currentPage * STAFF_PAGE_SIZE, (currentPage + 1) * STAFF_PAGE_SIZE),
+    [filteredRows, currentPage],
+  );
+  const hasFilter = Boolean(draftKeyword.trim()) || roleFilter !== "ALL";
+
+  const isRowDeletable = (row) => {
+    const isSelf =
+      (currentUserId && String(row.id) === String(currentUserId)) ||
+      (currentUsername && row.username.toLowerCase() === currentUsername.toLowerCase());
+    return !isSelf && row.role !== "ADMIN";
+  };
+
+  const {
+    selectedIds,
+    openBulk,
+    setOpenBulk,
+    isAllSelected,
+    isIndeterminate,
+    selectableCount,
+    handleSelectAll,
+    handleSelectRow,
+    clearSelected,
+  } = useSelectRows(rows, (row) => row.id, `${query.keyword}:${currentPage}:${roleFilter}:${rows.length}`, isRowDeletable);
 
   function handleReset() {
     setDraftKeyword("");
+    setRoleFilter("ALL");
+    setLocalPage(0);
     onShowAll();
   }
 
+  async function handleConfirmBulkDelete() {
+    if (!onBulkDelete || selectedIds.length === 0) return;
+    setBulkError("");
+    const targets = rows.filter((row) => selectedIds.includes(row.id));
+    try {
+      await onBulkDelete(targets);
+      clearSelected();
+      setOpenBulk(false);
+    } catch (err) {
+      setBulkError(err?.message || "Không thể xóa các nhân viên đã chọn.");
+    }
+  }
+
   return (
-    <section className="staff-panel" aria-labelledby="staff-list-title">
-      <div className="staff-panel-header">
-        <div>
-          <h2 id="staff-list-title">Danh sách nhân viên</h2>
-          <p className="staff-panel-description">
-            Tra cứu dữ liệu nghiệp vụ theo quyền • Hiển thị tối đa {STAFF_PAGE_SIZE} nhân viên/trang
-          </p>
-        </div>
-      </div>
-
-      <form className="staff-search-form" onSubmit={handleSubmit}>
-        <div className="staff-search-row">
-          <div className="staff-search-field">
-            <label htmlFor="staff-search-keyword">Tìm kiếm nhân viên</label>
-            <input
-              id="staff-search-keyword"
-              name="keyword"
-              type="search"
-              className="staff-input"
-              placeholder="Nhập tên tài khoản, họ và tên hoặc số điện thoại..."
-              maxLength={160}
-              value={draftKeyword}
-              onChange={event => setDraftKeyword(event.target.value)}
-            />
+    <section aria-labelledby="staff-list-heading">
+      <AdminSearchBar
+        title="Quản lý nhân viên"
+        subtitle="Gõ để lọc tức thì theo tên, tài khoản, SĐT hoặc email (hỗ trợ tiếng Việt có/không dấu)"
+        headingRef={headingRef}
+        placeholder="Tìm nhanh nhân viên theo tên, tài khoản, SĐT…"
+        value={draftKeyword}
+        disabled={busy}
+        onChange={(val) => {
+          setDraftKeyword(val);
+          setLocalPage(0);
+        }}
+        onSubmit={(val) => {
+          setDraftKeyword(val);
+          setLocalPage(0);
+        }}
+        onClear={() => {
+          setDraftKeyword("");
+          setLocalPage(0);
+        }}
+        onAdd={onAdd}
+        addLabel="Thêm nhân viên"
+        filterSummary={
+          <span className="mfilm-count-pill">
+            <span className="mfilm-count-dot" aria-hidden="true" />
+            <span>{totalElements} nhân viên{hasFilter ? " phù hợp" : " đang hoạt động"}</span>
+          </span>
+        }
+        extraControls={
+          <div className="mfilm-filter-pills" role="group" aria-label="Lọc theo vai trò">
+            {[
+              ["ALL", "Tất cả"],
+              ["ADMIN", "Quản trị viên"],
+              ["STAFF", "Nhân viên"],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                className="mfilm-filter-pill"
+                aria-pressed={roleFilter === val}
+                onClick={() => {
+                  setRoleFilter(val);
+                  setLocalPage(0);
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-
-          <div className="staff-search-buttons">
-            <button type="submit" className="staff-button primary" disabled={loading || busy}>
-              Tìm kiếm
-            </button>
-            <button type="button" className="staff-button secondary" disabled={loading || busy} onClick={handleReset}>
-              Hiển thị tất cả
-            </button>
-          </div>
-        </div>
-
-        <div className="staff-search-actions">
-          <p className="staff-search-hint">
-            Tìm theo điều kiện HOẶC theo tên tài khoản (username), họ và tên hoặc số điện thoại.
-          </p>
-        </div>
-      </form>
+        }
+      />
 
       {error ? (
         <div className="staff-banner error" role="alert">
@@ -103,177 +160,206 @@ export default function StaffList({
         </div>
       ) : null}
 
-      <div className="staff-table-scroll" role="region" aria-label="Bảng danh sách nhân viên" tabIndex={0}>
-        <table className="staff-table" aria-label="Bảng danh sách nhân viên">
-          <caption className="staff-sr-only">Danh sách nhân viên đang hoạt động</caption>
-          <thead>
-            <tr>
-              <th scope="col">STT</th>
-              <th scope="col">Tên tài khoản</th>
-              <th scope="col">Họ và tên</th>
-              <th scope="col">Email</th>
-              <th scope="col">Số điện thoại</th>
-              <th scope="col">Địa chỉ</th>
-              <th scope="col">Giới tính</th>
-              <th scope="col">Ngày sinh</th>
-              <th scope="col">Lương</th>
-              <th scope="col">Vị trí</th>
-              <th scope="col">Trạng thái</th>
-              <th scope="col">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={12} className="staff-loading-state">
-                  <span role="status">Đang tải danh sách nhân viên…</span>
-                </td>
-              </tr>
-            ) : error ? null : rows.length === 0 ? (
-              <tr>
-                <td colSpan={12} className="staff-empty-state">
-                  <div role="status">
-                    <h3>{hasFilter ? "Không tìm thấy nhân viên phù hợp" : "Chưa có nhân viên nào"}</h3>
-                    <p>
-                      {hasFilter
-                        ? "Thử thay đổi từ khóa tìm kiếm hoặc hiển thị lại toàn bộ danh sách."
-                        : "Nhấn Thêm nhân viên để tạo tài khoản nhân sự mới."}
-                    </p>
-                    {hasFilter ? (
-                      <button type="button" className="staff-button secondary" onClick={handleReset}>
-                        Hiển thị tất cả
-                      </button>
-                    ) : (
-                      <button type="button" className="staff-button primary" onClick={onAdd}>
-                        Thêm nhân viên
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ) : (
-              rows.map((row, index) => {
-                const isSelf =
-                  (currentUserId && String(row.id) === String(currentUserId)) ||
-                  (currentUsername && row.username.toLowerCase() === currentUsername.toLowerCase());
-                const deleteDisabledReason = isSelf
-                  ? "Không thể tự xóa tài khoản đang đăng nhập"
-                  : row.role === "ADMIN"
-                    ? "Không thể xóa tài khoản Quản trị viên (ADMIN)"
-                    : "";
+      <DeleteBar
+        count={selectedIds.length}
+        noun="nhân viên"
+        busy={busy}
+        onClear={clearSelected}
+        onDelete={() => {
+          setBulkError("");
+          setOpenBulk(true);
+        }}
+      />
 
-                return (
-                  <tr key={row.id}>
-                    <td>{currentPage * STAFF_PAGE_SIZE + index + 1}</td>
-                    <td>
-                      <div className="staff-user-cell">
-                        <AccountAvatar name={row.fullName} url={row.avatarUrl} />
-                        <span>
-                          {row.username}
-                          {isSelf ? <span className="staff-self-pill">Bạn</span> : null}
-                        </span>
-                      </div>
+      <div className="mfilm-table-wrapper">
+        <div className="mfilm-table-container">
+          <div className="mfilm-table-scroll" role="region" aria-label="Bảng danh sách nhân viên" tabIndex={0}>
+            <table className="mfilm-table" aria-label="Bảng danh sách nhân viên">
+              <caption className="staff-sr-only">Danh sách nhân viên đang hoạt động</caption>
+              <thead>
+                <tr>
+                  <th scope="col" style={{ width: "44px", textAlign: "center" }}>
+                    <input
+                      type="checkbox"
+                      className="mfilm-checkbox"
+                      aria-label="Chọn tất cả nhân viên có thể xóa trên trang này"
+                      checked={isAllSelected}
+                      disabled={busy || selectableCount === 0}
+                      ref={(el) => {
+                        if (el) el.indeterminate = isIndeterminate;
+                      }}
+                      onChange={handleSelectAll}
+                    />
+                  </th>
+                  <th scope="col" style={{ width: "52px" }}>STT</th>
+                  <th scope="col">Nhân viên</th>
+                  <th scope="col">Liên hệ</th>
+                  <th scope="col">Vị trí</th>
+                  <th scope="col">Lương</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col" style={{ textAlign: "right" }}>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading && rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="staff-loading-state">
+                      <span role="status">Đang tải danh sách nhân viên…</span>
                     </td>
-                    <td>{row.fullName}</td>
-                    <td>{row.email}</td>
-                    <td>{row.phone ?? "—"}</td>
-                    <td>{row.address || "—"}</td>
-                    <td>{GENDER_LABELS[row.gender] ?? "—"}</td>
-                    <td>{formatBirthday(row.birthday)}</td>
-                    <td className="staff-salary-cell">{formatSalary(row.salary)}</td>
-                    <td>
-                      <span className={`staff-badge ${row.role.toLowerCase()}`}>
-                        {ROLE_LABELS[row.role] ?? row.role}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`staff-badge ${row.status.toLowerCase()}`}>
-                        {STATUS_LABELS[row.status] ?? row.status}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="staff-row-actions">
-                        <button
-                          type="button"
-                          className="staff-row-action edit"
-                          aria-label={`Sửa ${row.fullName}`}
-                          disabled={busy}
-                          onClick={() => onEdit(row)}
-                        >
-                          Sửa
-                        </button>
-                        <button
-                          type="button"
-                          className="staff-row-action delete"
-                          aria-label={`Xóa ${row.fullName}`}
-                          disabled={busy || Boolean(deleteDisabledReason)}
-                          title={deleteDisabledReason || undefined}
-                          onClick={() => onDelete(row)}
-                        >
-                          Xóa
-                        </button>
+                  </tr>
+                ) : error ? null : rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="staff-empty-state">
+                      <div role="status">
+                        <h3>{hasFilter ? "Không tìm thấy nhân viên phù hợp" : "Chưa có nhân viên nào"}</h3>
+                        <p>
+                          {hasFilter
+                            ? "Thử thay đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc."
+                            : "Nhấn Thêm nhân viên để tạo tài khoản nhân sự mới."}
+                        </p>
+                        {hasFilter ? (
+                          <button type="button" className="staff-button secondary" onClick={handleReset}>
+                            Hiển thị tất cả
+                          </button>
+                        ) : (
+                          <button type="button" className="mfilm-btn-add" onClick={onAdd}>
+                            <AdminIcon name="plus" size={15} />
+                            <span>Thêm nhân viên</span>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                ) : (
+                  rows.map((row, index) => {
+                    const isSelf =
+                      (currentUserId && String(row.id) === String(currentUserId)) ||
+                      (currentUsername && row.username.toLowerCase() === currentUsername.toLowerCase());
+                    const deleteDisabledReason = isSelf
+                      ? "Không thể tự xóa tài khoản đang đăng nhập"
+                      : row.role === "ADMIN"
+                        ? "Không thể xóa tài khoản Quản trị viên"
+                        : "";
+                    const isChecked = selectedIds.includes(row.id);
+
+                    return (
+                      <tr
+                        key={row.id}
+                        className={isChecked ? "is-checked" : undefined}
+                        onClick={() => onView?.(row)}
+                        style={{ cursor: "pointer" }}
+                      >
+                        <td style={{ textAlign: "center" }} onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            className="mfilm-checkbox"
+                            aria-label={`Chọn nhân viên ${row.fullName}`}
+                            title={deleteDisabledReason || `Chọn ${row.fullName}`}
+                            checked={isChecked}
+                            disabled={busy || Boolean(deleteDisabledReason)}
+                            onChange={() => handleSelectRow(row.id)}
+                          />
+                        </td>
+                        <td style={{ color: "#b9aa98", fontVariantNumeric: "tabular-nums" }}>{currentPage * STAFF_PAGE_SIZE + index + 1}</td>
+                        <td>
+                          <div className="staff-user-cell">
+                            <AccountAvatar name={row.fullName} url={row.avatarUrl} />
+                            <div className="staff-user-meta">
+                              <strong className="staff-user-name">
+                                {row.fullName}
+                                {isSelf ? <span className="staff-self-pill">Bạn</span> : null}
+                              </strong>
+                              <span className="staff-user-handle">@{row.username}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="staff-contact-cell">
+                            <span className="staff-contact-phone">{row.phone ?? "—"}</span>
+                            <span className="staff-contact-email">{row.email}</span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`staff-badge ${row.role.toLowerCase()}`}>
+                            {ROLE_LABELS[row.role] ?? row.role}
+                          </span>
+                        </td>
+                        <td className="staff-salary-cell">{formatSalary(row.salary)}</td>
+                        <td>
+                          <span className={`staff-badge ${row.status.toLowerCase()}`}>
+                            {STATUS_LABELS[row.status] ?? row.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }} onClick={(event) => event.stopPropagation()}>
+                          <div className="lecker-icon-actions">
+                            <button
+                              type="button"
+                              className="lecker-icon-btn is-view"
+                              aria-label={`Xem chi tiết ${row.fullName}`}
+                              title="Xem đầy đủ hồ sơ"
+                              disabled={busy}
+                              onClick={() => onView?.(row)}
+                            >
+                              <AdminIcon name="eye" size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              className="lecker-icon-btn is-edit"
+                              aria-label={`Sửa ${row.fullName}`}
+                              title="Chỉnh sửa"
+                              disabled={busy}
+                              onClick={() => onEdit(row)}
+                            >
+                              <AdminIcon name="write" size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="lecker-icon-btn is-delete"
+                              aria-label={`Xóa ${row.fullName}`}
+                              title={deleteDisabledReason || "Xóa nhân viên"}
+                              disabled={busy || Boolean(deleteDisabledReason)}
+                              onClick={() => onDelete(row)}
+                            >
+                              <AdminIcon name="trash" size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <AdminPagination
+            page={currentPage}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            pageSize={STAFF_PAGE_SIZE}
+            noun="nhân viên"
+            disabled={loading || busy}
+            onPageChange={(nextPage) => {
+              setLocalPage(nextPage);
+              onPageChange?.(nextPage);
+            }}
+          />
+        </div>
       </div>
 
-      <div className="staff-footer-bar">
-        <div className="staff-footer-actions">
-          <button type="button" className="staff-button primary" disabled={busy} onClick={onAdd}>
-            THÊM NHÂN VIÊN
-          </button>
-        </div>
-
-        <div className="staff-pagination-wrap">
-          <span className="staff-pagination-info">
-            Hiển thị {rows.length} / {totalElements} nhân viên
-            {totalPages > 0 ? ` · Trang ${currentPage + 1}/${totalPages}` : ""}
-          </span>
-
-          <nav className="staff-pagination" aria-label="Phân trang danh sách nhân viên">
-            <button
-              type="button"
-              className="staff-page-btn"
-              disabled={loading || busy || currentPage <= 0}
-              onClick={() => onPageChange(currentPage - 1)}
-            >
-              Trước
-            </button>
-            {pages.map((pageIndex, position) => {
-              const previousPage = pages[position - 1];
-              const showGap = position > 0 && pageIndex - previousPage > 1;
-              return (
-                <span key={pageIndex} style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                  {showGap ? <span aria-hidden="true">…</span> : null}
-                  <button
-                    type="button"
-                    className="staff-page-btn"
-                    aria-current={pageIndex === currentPage ? "page" : undefined}
-                    aria-label={`Trang ${pageIndex + 1}`}
-                    disabled={loading || busy}
-                    onClick={() => onPageChange(pageIndex)}
-                  >
-                    {pageIndex + 1}
-                  </button>
-                </span>
-              );
-            })}
-            <button
-              type="button"
-              className="staff-page-btn"
-              disabled={loading || busy || currentPage >= totalPages - 1}
-              onClick={() => onPageChange(currentPage + 1)}
-            >
-              Sau
-            </button>
-          </nav>
-        </div>
-      </div>
+      <BulkDeleteDialog
+        open={openBulk}
+        count={selectedIds.length}
+        noun="nhân viên"
+        note="Tài khoản sẽ chuyển sang trạng thái Ngừng hoạt động để bảo toàn lịch sử hóa đơn."
+        pending={busy}
+        error={bulkError}
+        onClose={() => {
+          setBulkError("");
+          setOpenBulk(false);
+        }}
+        onConfirm={() => void handleConfirmBulkDelete()}
+      />
     </section>
   );
 }

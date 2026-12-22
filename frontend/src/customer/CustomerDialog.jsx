@@ -42,7 +42,7 @@ export default function CustomerDialog({
       <div className="c-modal-overlay" onClick={event => {
         if (dismissOnBackdrop && !busy && event.target === event.currentTarget) onDismiss?.();
       }}>
-        <div className="c-modal-dialog" style={{ borderRadius: `${radius}px` }}>
+        <div className="c-modal-dialog" style={{ "--c-modal-radius": `${radius}px` }}>
           {children({ id, dismissRef })}
         </div>
       </div>

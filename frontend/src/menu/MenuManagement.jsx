@@ -79,12 +79,12 @@ export default function MenuManagement() {
         <button className={!isItem ? 'active' : ''} aria-current={!isItem ? 'page' : undefined} onClick={() => changeKind('categories')}>▤  Quản lý nhóm món</button>
         {otherModules.map(label => <span className="nav-unavailable" key={label} title="Ngoài phạm vi FE thực đơn">{label}</span>)}
       </nav>
-      <small className="sidebar-footer">SMART CAFÉ MANAGEMENT</small>
+      <small className="sidebar-footer">HỆ THỐNG QUẢN LÝ QUÁN CÀ PHÊ</small>
     </aside>
     <div className="workspace">
       <header className="topbar"><strong>KHU VỰC QUẢN TRỊ</strong><span className="header-tools" aria-hidden="true">⌕　 ◉　 Thông báo　 Tài khoản</span></header>
       <main id="main-content">
-        <div className="page-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>LECKER Coffee Cafe • Smart Café Management System</p></div>
+        <div className="page-heading"><h1 ref={heading} tabIndex={-1}>{title}</h1><p>LECKER Coffee Cafe • Hệ thống quản lý quán cà phê</p></div>
         <p className="demo-note">Bản xem thử giao diện · Dữ liệu minh họa, thay đổi được đặt lại khi tải lại trang.</p>
         {editor ? <MenuEditor key={`${kind}-${editor.value?.code ?? 'new'}`} kind={kind} value={editor.value} categories={activeCategories} onSave={save} onCancel={() => setEditor(null)} /> : <section className="panel" aria-labelledby="list-title">
           <h2 id="list-title">Quản lý nhóm món &amp; món</h2>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stripJavaText } from "../javaText.js";
+import { NavArrows } from "../layout/AdminChrome.jsx";
+import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 import NewsImage from "./NewsImage.jsx";
 import { audienceNames, hasNewsVersion, isNewsDetail, isNewsId, newsError, isUncertainNewsWrite } from "./newsApi.js";
 
@@ -37,7 +39,7 @@ function autoSlug(title) {
   return `${stem || "news"}-${suffix}`;
 }
 
-export default function NewsEditor({ id, accountId, authorization, request, setNavigationGuard, paused, verificationFailed }) {
+export default function NewsEditor({ id, accountId, authorization, request, setNavigationGuard, paused, verificationFailed, inShell = false }) {
   const [openedPostId, setOpenedPostId] = useState(null);
   useEffect(() => {
     if (!paused && openedPostId) location.hash = `#news/${openedPostId}`;
@@ -249,16 +251,15 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     const files = [...event.target.files]; event.target.value = "";
     if (!files.length || state !== "ready" || uploading || busy || uploadUncertain || pending || conflict || editUncertain) return;
     if (draft.images.length + files.length > 20) { showError("Mỗi bài viết có tối đa 20 ảnh."); return; }
-    if (files.some(file => !["image/png", "image/jpeg"].includes(file.type) || file.size > 5 * 1024 * 1024 || file.size === 0)) {
-      showError("Chọn ảnh PNG/JPEG, mỗi ảnh lớn hơn 0 byte và không quá 5 MiB."); return;
-    }
     const signal = beginOperation();
     if (!signal) return;
     setUploading(true); setError("");
     // Sequential uploads bound memory and preserve successful images when a later upload fails.
     const mediaIds = new Set(draft.images.map(image => image.mediaId));
     try {
-      for (const file of files) {
+      for (const rawFile of files) {
+        const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 12_000_000 });
+        if (signal.aborted) return;
         const body = new FormData(); body.append("file", file);
         const { data } = await request("/images", { method: "POST", body, signal });
         if (signal.aborted) return;
@@ -323,8 +324,16 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
   }
   if (paused) return <section className="news-page"><p role="status">{verificationFailed
     ? "Bản nháp sẽ có lại khi bạn xác minh được phiên đăng nhập." : "Đang kiểm tra phiên đăng nhập…"}</p></section>;
-  return <section className="news-page news-editor" aria-labelledby="editor-title">
-    <a className="news-text-link" href={id ? `#news/${id}` : "#news"}>← {id ? "Về bài viết" : "Danh sách tin tức"}</a>
+  return <section className={`news-page news-editor${inShell ? " news-in-shell" : ""}`} aria-labelledby="editor-title">
+    {!inShell && <NavArrows
+      backHref={id ? `#news/${id}` : "#news"}
+      backLabel={id ? "Quay lại bài viết" : "Quay lại danh sách tin tức"}
+      crumbs={[
+        { label: "Quản trị", href: "#admin" },
+        { label: "Quản lý tin tức", href: "#news" },
+        { label: id ? "Chỉnh sửa tin tức" : "Viết tin mới" },
+      ]}
+    />}
     <div className="news-heading"><h1 id="editor-title">{id ? "Chỉnh sửa tin tức" : "Một câu chuyện mới."}</h1></div>
     {saveNotice && <p role="status">{saveNotice}{dirty && " Các chỉnh sửa sau đó đang chờ lưu."}</p>}
     {error && <div className="news-error" role="alert" tabIndex={-1} ref={errorRef}><p>{error}</p>{conflict &&
@@ -368,7 +377,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
           <p id="news-body-help" className={invalid.body ? "news-field-error" : "news-field-help"}>{invalid.body || "Nội dung văn bản, giữ nguyên xuống dòng."}</p>
         </section>
           <section className="news-form-panel"><div className="news-panel-title"><h2>Hình ảnh</h2><span>{shownImages.length}/20</span></div>
-            <p className="news-field-help" id="news-upload-help">PNG hoặc JPEG, tối đa 5 MiB/ảnh, 6000 px mỗi chiều và 12 triệu pixel. Ảnh đầu là ảnh đại diện.</p>
+            <p className="news-field-help" id="news-upload-help">Hỗ trợ JPG, PNG, WebP… (tự động tối ưu kích thước). Ảnh đầu là ảnh đại diện.</p>
             {shownImages.length > 0 && <ol className="news-upload-list">{shownImages.map((image, index) => <li key={image.mediaId}>
               <NewsImage request={request} url={image.url} authorization={authorization} alt={`Ảnh ${index + 1}`} />
               <div className="news-upload-actions"><button type="button" disabled={saveDisabled || index === 0} aria-label={`Đưa ảnh ${index + 1} lên trước`} onClick={() => move(index, -1)}>←</button>
@@ -376,7 +385,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
                 <button type="button" disabled={saveDisabled} aria-label={`Gỡ ảnh ${index + 1}`} onClick={() => field("images", draft.images.filter(item => item.mediaId !== image.mediaId))}>Gỡ</button></div>
             </li>)}</ol>}
             <label className={`news-upload-zone ${saveDisabled || uploadUncertain || shownImages.length >= 20 ? "is-disabled" : ""}`} htmlFor="news-images"><span aria-hidden="true">＋</span><strong>{uploading ? "Đang tải ảnh lên…" : "Chọn ảnh từ thiết bị"}</strong>
-              <span>Ảnh được tải lên trước khi lưu bài.</span><input id="news-images" type="file" accept="image/png,image/jpeg" multiple disabled={saveDisabled || uploadUncertain || shownImages.length >= 20} onChange={upload} aria-describedby="news-upload-help" /></label>
+              <span>Ảnh được tải lên trước khi lưu bài.</span><input id="news-images" type="file" accept="image/*" multiple disabled={saveDisabled || uploadUncertain || shownImages.length >= 20} onChange={upload} aria-describedby="news-upload-help" /></label>
             {uploading && <p role="status">Đang tải ảnh. Vui lòng đợi trước khi lưu tin.</p>}
           </section>
         </div><aside className="news-editor-sidebar"><section className="news-form-panel"><h2>Xuất bản</h2>

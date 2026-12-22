@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { imageDimensions } from "../menu/imageDimensions.js";
+import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 import {
   analyzeStaffConflict,
   createInitialStaffForm,
@@ -129,54 +129,27 @@ export default function StaffEditor({
     if (!file || saving || pendingUpload || pendingSave || pendingConflictReload) return;
     const seq = ++imageSeqRef.current;
     readerRef.current?.abort();
-    setReadingImage(false);
+    setReadingImage(true);
     setImageError("");
     setSubmitError("");
-
-    if (!["image/jpeg", "image/png"].includes(file.type) || file.size === 0 || file.size > MAX_AVATAR_BYTES) {
-      setImageError("Chọn ảnh JPG hoặc PNG hợp lệ, tối đa 5 MB và 20 triệu pixel.");
-      return;
-    }
-
-    setReadingImage(true);
     try {
-      const buffer = await file.arrayBuffer();
+      const prepared = await prepareUploadImage(file, {
+        maxBytes: MAX_AVATAR_BYTES,
+        maxPixels: MAX_AVATAR_PIXELS,
+      });
       if (seq !== imageSeqRef.current) return;
-      const header = imageDimensions(buffer, file.type);
-      const bitmap = await createImageBitmap(file);
-      const pixels = bitmap.width * bitmap.height;
-      bitmap.close();
-      if (pixels !== header.width * header.height || pixels > MAX_AVATAR_PIXELS) {
-        throw new Error("Invalid dimensions");
-      }
-    } catch {
+      setForm(current => ({
+        ...current,
+        avatarUrl: prepared.dataUrl,
+        avatarFile: prepared.file,
+      }));
+      setReadingImage(false);
+    } catch (err) {
       if (seq === imageSeqRef.current) {
-        setImageError("Không đọc được ảnh JPG/PNG hợp lệ hoặc ảnh vượt quá 20 triệu pixel.");
+        setImageError(err?.message || "Không đọc được tệp ảnh hợp lệ. Vui lòng chọn ảnh JPG, PNG hoặc WebP.");
         setReadingImage(false);
       }
-      return;
     }
-
-    if (seq !== imageSeqRef.current) return;
-    const reader = new FileReader();
-    readerRef.current = reader;
-    reader.onload = () => {
-      if (seq === imageSeqRef.current) {
-        setForm(current => ({
-          ...current,
-          avatarUrl: String(reader.result ?? ""),
-          avatarFile: file,
-        }));
-        setReadingImage(false);
-      }
-    };
-    reader.onerror = () => {
-      if (seq === imageSeqRef.current) {
-        setImageError("Không đọc được tệp ảnh. Vui lòng chọn lại.");
-        setReadingImage(false);
-      }
-    };
-    reader.readAsDataURL(file);
   }
 
   async function handleSubmit(event) {
@@ -365,7 +338,7 @@ export default function StaffEditor({
           <p className="staff-panel-description">
             {editing
               ? "Chỉnh sửa hồ sơ nhân sự. Tên tài khoản là cố định và không thể thay đổi."
-              : "Nhập thông tin nhân viên mới. Vai trò mặc định là Nhân viên (STAFF); nhân viên mới dùng Quên mật khẩu để đặt mật khẩu lần đầu."}
+              : "Nhập thông tin nhân viên mới. Vai trò mặc định là Nhân viên; nhân viên mới dùng Quên mật khẩu để đặt mật khẩu lần đầu."}
           </p>
         </div>
         <button type="button" className="staff-back-button" disabled={saving} onClick={() => onBack(uncertain)}>
@@ -668,15 +641,15 @@ export default function StaffEditor({
                 onChange={event => updateField("role", event.target.value)}
                 {...a11yProps("role", "staff-hint-role")}
               >
-                <option value="STAFF">Nhân viên (STAFF)</option>
-                <option value="ADMIN">Quản lý (ADMIN)</option>
+                <option value="STAFF">Nhân viên</option>
+                <option value="ADMIN">Quản trị viên</option>
               </select>
               <span id="staff-hint-role" className="staff-field-hint">
                 {isLockedAdmin
-                  ? "Tài khoản Quản trị viên (ADMIN) không được phép hạ quyền theo quy định hệ thống."
+                  ? "Tài khoản Quản trị viên không được phép hạ quyền theo quy định hệ thống."
                   : form.role === "ADMIN"
-                    ? "Hệ thống chỉ cho phép tối đa 2 tài khoản Quản trị viên (ADMIN) đang hoạt động."
-                    : "Mặc định khi thêm mới là Nhân viên (STAFF)."}
+                    ? "Hệ thống chỉ cho phép tối đa 2 tài khoản Quản trị viên đang hoạt động."
+                    : "Mặc định khi thêm mới là Nhân viên."}
               </span>
               {fieldError("role")}
             </div>
@@ -706,7 +679,7 @@ export default function StaffEditor({
             </div>
 
             <div className="staff-field full-span">
-              <label htmlFor="staff-field-avatar">Ảnh đại diện (Cloudinary)</label>
+              <label htmlFor="staff-field-avatar">Ảnh đại diện</label>
               <div
                 className="staff-upload-box"
                 onDragOver={event => event.preventDefault()}
@@ -715,15 +688,15 @@ export default function StaffEditor({
                   void handleImageFile(event.dataTransfer.files?.[0]);
                 }}
               >
-                <span className="staff-upload-title">Kéo thả ảnh hoặc bấm để chọn tệp JPG / PNG</span>
+                <span className="staff-upload-title">Kéo thả ảnh hoặc bấm để chọn tệp ảnh</span>
                 <span className="staff-upload-meta">
-                  Tối đa 5 MB và 20 triệu pixel • Lưu trữ an toàn qua Cloudinary
+                  Hỗ trợ JPG, PNG, WebP… (tự động tối ưu kích thước & định dạng)
                 </span>
                 <input
                   id="staff-field-avatar"
                   name="avatar"
                   type="file"
-                  accept="image/jpeg,image/png"
+                  accept="image/*"
                   aria-describedby={imageError ? "staff-avatar-error" : undefined}
                   aria-invalid={Boolean(imageError)}
                   onChange={event => {

@@ -1,24 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
-import SiteLayout from "../layout/SiteLayout.jsx";
+import AdminShell from "../layout/AdminChrome.jsx";
 import StaffDeleteDialog from "./StaffDeleteDialog.jsx";
+import StaffDetailModal from "./StaffDetailModal.jsx";
 import StaffEditor from "./StaffEditor.jsx";
 import StaffList from "./StaffList.jsx";
 import { deleteStaff, getStaffDetail, listStaff, reconcileStaffSave, saveStaff } from "./staffApi.js";
-import { STAFF_PAGE_SIZE } from "./staffValidation.js";
 import "./staff.css";
 
 const EMPTY_QUERY = { keyword: "", page: 0 };
-const ADMIN_NAV = [
-  { label: "Tổng quan quản trị", href: "#admin" },
-  { label: "Quản lý món", href: "#admin-menu" },
-  { label: "Danh sách nhân viên", href: "#admin-staff", current: true },
-  { label: "Quản lý bàn", href: "#sale" },
-  { label: "Hóa đơn", href: "#bills" },
-  { label: "Thống kê doanh thu", href: "#statistics" },
-  { label: "Quản lý tin tức", href: "#news" },
-];
 
 export default function StaffWorkspace({
   layout,
@@ -61,6 +52,7 @@ export default function StaffWorkspace({
   const [listState, setListState] = useState({ loading: true, data: null, error: "" });
   const [revision, setRevision] = useState(0);
   const [editor, setEditor] = useState(null);
+  const [detailTarget, setDetailTarget] = useState(null);
   const [confirmLeaveEditor, setConfirmLeaveEditor] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState("");
@@ -78,14 +70,9 @@ export default function StaffWorkspace({
     const requestSnapshot = sessionRef.current;
     setListState(prev => ({ ...prev, loading: true, error: "" }));
 
-    listStaff({ ...query, size: STAFF_PAGE_SIZE }, authorization, controller.signal)
+    listStaff({ ...query, page: 0, size: 100 }, authorization, controller.signal)
       .then(data => {
         if (controller.signal.aborted || !isCurrentSession(requestSnapshot)) return;
-        const lastPage = Math.max(0, data.totalPages - 1);
-        if (data.totalElements > 0 && query.page > lastPage) {
-          setQuery(current => (current.page > lastPage ? { ...current, page: lastPage } : current));
-          return;
-        }
         setListState({ loading: false, data, error: "" });
       })
       .catch(error => {
@@ -207,7 +194,7 @@ export default function StaffWorkspace({
       return;
     }
     if (row.role === "ADMIN") {
-      setActionError("Không được phép xóa tài khoản Quản trị viên (ADMIN) theo quy định hệ thống.");
+      setActionError("Không được phép xóa tài khoản Quản trị viên theo quy định hệ thống.");
       return;
     }
     setDeleteError("");
@@ -221,11 +208,20 @@ export default function StaffWorkspace({
     try {
       await runAction(async signal => {
         assertVerifiedAdmin();
+        const removedId = String(deleteTarget.id);
         await deleteStaff(deleteTarget.id, authorization, signal);
         if (signal.aborted) return;
         const deletedName = deleteTarget.fullName;
+        setListState(prev => {
+          if (!prev.data?.content) return prev;
+          const nextContent = prev.data.content.filter(row => String(row.id) !== removedId);
+          return {
+            ...prev,
+            data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - 1) },
+          };
+        });
         setDeleteTarget(null);
-        reloadList(`Đã chuyển nhân viên ${deletedName} sang trạng thái Ngừng hoạt động (INACTIVE).`);
+        reloadList(`Đã chuyển nhân viên ${deletedName} sang trạng thái Ngừng hoạt động.`);
       });
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -236,6 +232,30 @@ export default function StaffWorkspace({
         setDeleteError(error.message);
       }
     }
+  }
+
+  async function handleBulkDelete(targets) {
+    if (!targets || targets.length === 0) return;
+    await runAction(async (signal) => {
+      assertVerifiedAdmin();
+      const removedIds = new Set();
+      for (const row of targets) {
+        if (signal.aborted) return;
+        await deleteStaff(row.id, authorization, signal);
+        removedIds.add(String(row.id));
+      }
+      if (!signal.aborted) {
+        setListState(prev => {
+          if (!prev.data?.content) return prev;
+          const nextContent = prev.data.content.filter(row => !removedIds.has(String(row.id)));
+          return {
+            ...prev,
+            data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - removedIds.size) },
+          };
+        });
+        reloadList(`Đã chuyển ${targets.length} nhân viên sang trạng thái Ngừng hoạt động.`);
+      }
+    });
   }
 
   function handleCloseDelete() {
@@ -263,6 +283,24 @@ export default function StaffWorkspace({
         uploadedImagesRef.current,
       );
       if (signal.aborted) return;
+      setListState(prev => {
+        if (!prev.data?.content) return prev;
+        const list = prev.data.content;
+        const nextContent = editing
+          ? list.map(row => (String(row.id) === String(saved.id) ? { ...row, ...saved } : row))
+          : [saved, ...list.filter(row => String(row.id) !== String(saved.id))];
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            content: nextContent,
+            totalElements: editing ? prev.data.totalElements : prev.data.totalElements + 1,
+          },
+        };
+      });
+      if (isSelfAccount(saved)) {
+        recheckIdentity?.();
+      }
       closeEditor(false);
       reloadList(
         editing
@@ -299,48 +337,65 @@ export default function StaffWorkspace({
     setEditor(current => (current ? { value: nextSnapshot } : current));
   }
 
-  return (
-    <div className="staff-workspace">
-      <aside className="staff-sidebar" aria-label="Điều hướng quản trị">
-        <a className="staff-brand" href="#top">
-          <strong>LECKER</strong>{" "}
-          <span>COFFEE CAFE</span>
-          <span className="staff-sr-only"> — Trang chủ</span>
-        </a>
-        <nav aria-label="Chức năng quản trị">
-          {ADMIN_NAV.map(item => (
-            <a
-              key={item.href}
-              href={item.href}
-              aria-current={item.current ? "page" : undefined}
-              onClick={event => {
-                if (!item.current || !editor) return;
-                event.preventDefault();
-                if (busy || suspended) return;
-                if (editorDirtyRef.current) {
-                  setConfirmLeaveEditor(true);
-                  return;
-                }
-                closeEditor(false);
-              }}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-        <small className="staff-sidebar-caption">SMART CAFÉ MANAGEMENT</small>
-      </aside>
+  function handleBackFromStaff() {
+    if (editor) {
+      if (busy || suspended) return;
+      if (editorDirtyRef.current) {
+        setConfirmLeaveEditor(true);
+        return;
+      }
+      closeEditor(false);
+      return;
+    }
+    if (layout?.onNavigate) layout.onNavigate("#admin");
+    else window.location.hash = "#admin";
+  }
 
-      <div className="staff-main">
-        <SiteLayout {...layout} management>
-          {expiryNotice}
+  return (
+    <>
+      <AdminShell
+        role="ADMIN"
+        activeHref="#admin-staff"
+        layout={layout}
+        expiryNotice={expiryNotice}
+        className="staff-workspace-host"
+        backHref="#admin"
+        backLabel={editor ? "Quay lại danh sách nhân viên" : "Quay lại bảng điều khiển"}
+        onBack={handleBackFromStaff}
+        onNavSelect={(event, href) => {
+          if (href !== "#admin-staff" || !editor) return false;
+          event.preventDefault();
+          if (busy || suspended) return true;
+          if (editorDirtyRef.current) {
+            setConfirmLeaveEditor(true);
+            return true;
+          }
+          closeEditor(false);
+          return true;
+        }}
+        crumbs={
+          editor
+            ? [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Nhân viên", href: "#admin-staff", onClick: handleBackFromStaff },
+                { label: editor.value ? `Chỉnh sửa @${editor.value.username}` : "Thêm nhân viên" },
+              ]
+            : [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Quản lý nhân viên" },
+              ]
+        }
+      >
+        <div className="staff-workspace-inner">
           <div className="staff-content">
-            <div className="staff-page-heading">
-              <h1 id="staff-page-title" ref={headingRef} tabIndex={-1}>
-                Danh sách nhân viên
-              </h1>
-              <p>LECKER Coffee Cafe • Smart Café Management System</p>
-            </div>
+            {editor ? (
+              <div className="staff-page-heading">
+                <h1 id="staff-page-title" ref={headingRef} tabIndex={-1}>
+                  {editor.value ? "Chỉnh sửa nhân viên" : "Thêm mới nhân viên"}
+                </h1>
+                <p>LECKER Coffee Cafe • Hệ thống quản lý quán cà phê</p>
+              </div>
+            ) : null}
 
             {!suspended && notice ? (
               <div className="staff-banner success" role="status">
@@ -383,7 +438,13 @@ export default function StaffWorkspace({
                 onReconcileSave={handleReconcileSave}
                 onReloadDetail={editor.value ? handleReloadEditorDetail : undefined}
                 onRebaseEditor={handleRebaseEditor}
-                onBack={closeEditor}
+                onBack={(uncertain) => {
+                  if (uncertain) {
+                    closeEditor(true);
+                    return;
+                  }
+                  handleBackFromStaff();
+                }}
                 onDirtyChange={handleEditorDirtyChange}
                 onUncertainChange={handleEditorUncertainChange}
               />
@@ -402,6 +463,7 @@ export default function StaffWorkspace({
               </section>
             ) : (
               <StaffList
+                headingRef={headingRef}
                 query={query}
                 data={listState.data}
                 loading={listState.loading}
@@ -429,18 +491,30 @@ export default function StaffWorkspace({
                   setNotice("");
                   setEditor({ value: null });
                 }}
+                onView={row => setDetailTarget(row)}
                 onEdit={row => void openEdit(row)}
                 onDelete={requestDelete}
+                onBulkDelete={handleBulkDelete}
               />
             )}
           </div>
-        </SiteLayout>
-      </div>
+        </div>
+      </AdminShell>
 
       {!suspended && confirmLeaveEditor ? (
         <LeaveProfileDialog
           onCancel={() => setConfirmLeaveEditor(false)}
           onLeave={() => closeEditor(editorUncertainRef.current)}
+        />
+      ) : null}
+
+      {!suspended && detailTarget ? (
+        <StaffDetailModal
+          staff={detailTarget}
+          isSelf={isSelfAccount(detailTarget)}
+          busy={busy}
+          onClose={() => setDetailTarget(null)}
+          onEdit={row => void openEdit(row)}
         />
       ) : null}
 
@@ -454,6 +528,6 @@ export default function StaffWorkspace({
           onConfirm={() => void handleConfirmDelete()}
         />
       ) : null}
-    </div>
+    </>
   );
 }

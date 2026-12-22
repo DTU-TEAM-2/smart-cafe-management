@@ -16,14 +16,14 @@ test.describe("DT2-2 Authentication layouts and flows", () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto("/#login");
 
-    // Check Atmospheric Story Side components (Image 2)
+    // Check Atmospheric Story Side components
     await expect(page.locator(".login-story-side")).toBeVisible();
-    await expect(page.locator(".login-story-eyebrow")).toContainText("LECKER COFFEE CAFE");
+    await expect(page.locator(".auth-story-brand")).toContainText("LECKER");
     await expect(page.locator(".login-story-title")).toContainText("Một tách cà phê.");
     await expect(page.locator(".login-story-desc")).toHaveText("Chào mừng bạn trở lại với LECKER.");
 
     // Check Form elements & Brand Header
-    await expect(page.locator(".auth-brand-tag")).toBeVisible();
+    await expect(page.locator(".auth-story-brand")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Đăng nhập", exact: true })).toBeVisible();
     await expect(page.getByLabel("Tên đăng nhập", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Mật khẩu", { exact: true })).toBeVisible();

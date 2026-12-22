@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { submitFeedback, fetchCsrfToken } from "./customerApi.js";
 import OrderResultModal from "./OrderResultModal.jsx";
-import { validateFeedbackImage } from "./feedbackImages.js";
+import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 
 export default function FeedbackView({ onNavigateMenu }) {
   const [rating, setRating] = useState(5);
@@ -24,8 +24,12 @@ export default function FeedbackView({ onNavigateMenu }) {
     setValidatingImages(true);
     try {
       if (images.length + files.length > 3) throw new Error("Vui lòng chọn tối đa 3 ảnh.");
-      for (const file of files) await validateFeedbackImage(file);
-      if (generation === imageGeneration.current) setImages(prev => [...prev, ...files]);
+      const preparedFiles = [];
+      for (const rawFile of files) {
+        const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 4_000_000, maxDimension: 1800 });
+        preparedFiles.push(file);
+      }
+      if (generation === imageGeneration.current) setImages(prev => [...prev, ...preparedFiles]);
     } catch (error) {
       if (generation === imageGeneration.current) setModalResult({ status: "failure", title: "Ảnh không hợp lệ", detail: error.message });
     } finally {
@@ -67,7 +71,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       setModalResult({
         status: "success",
         title: "Cảm ơn bạn!",
-        detail: "Phản hồi của bạn đã được gửi thành công tới ban quản lý Smart Cafe LECKER.",
+        detail: "Phản hồi của bạn đã được gửi thành công tới ban quản lý LECKER Coffee Cafe.",
       });
 
       // Clear form
@@ -88,7 +92,7 @@ export default function FeedbackView({ onNavigateMenu }) {
   }
 
   return (
-    <div className="c-content">
+    <div className="c-content c-content-narrow">
       <h1 className="c-title">Đánh giá trải nghiệm</h1>
       <p className="c-subtitle">Ý kiến của bạn giúp LECKER không ngừng hoàn thiện chất lượng phục vụ</p>
 
@@ -168,7 +172,7 @@ export default function FeedbackView({ onNavigateMenu }) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png"
+            accept="image/*"
             multiple
             style={{ display: "none" }}
             onChange={handleImageChange}
@@ -237,8 +241,8 @@ export default function FeedbackView({ onNavigateMenu }) {
           status={modalResult.status}
           title={modalResult.title}
           detail={modalResult.detail}
-          primaryText="VỀ THỰC ĐƠN"
-          onPrimaryAction={onNavigateMenu}
+          primaryText={modalResult.status === "success" ? "VỀ THỰC ĐƠN" : "ĐÓNG"}
+          onPrimaryAction={modalResult.status === "success" ? onNavigateMenu : () => setModalResult(null)}
           onClose={() => setModalResult(null)}
         />
       )}

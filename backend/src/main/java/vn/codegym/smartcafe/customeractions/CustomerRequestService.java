@@ -2,14 +2,20 @@ package vn.codegym.smartcafe.customeractions;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import static vn.codegym.smartcafe.customeractions.CustomerAccess.conflict;
 
 @Service
 public class CustomerRequestService {
+    private static final long WAITER_COOLDOWN_SECONDS = 60L;
+    private static final long BILL_COOLDOWN_SECONDS = 45L;
+
     private final JdbcTemplate jdbc;
     private final CustomerAccess access;
     private final Clock clock;
@@ -29,7 +35,21 @@ public class CustomerRequestService {
         }
         var active = jdbc.queryForList("SELECT id FROM service_requests WHERE session_id=? AND request_type=? AND status IN ('PENDING','ACKNOWLEDGED')", sessionId, type);
         if (!active.isEmpty()) {
-            throw conflict("Đã có yêu cầu cùng loại đang mở. Mã gửi lần này chưa được chấp nhận hoặc lưu.");
+            throw conflict(type.equals("WAITER")
+                    ? "Bạn đã gọi nhân viên và yêu cầu đang được tiếp nhận. Vui lòng đợi trong giây lát."
+                    : "Yêu cầu thanh toán của bàn đang được xử lý. Vui lòng đợi nhân viên mang hóa đơn tới.");
+        }
+        var latest = jdbc.queryForList("SELECT created_at FROM service_requests WHERE session_id=? AND request_type=? ORDER BY created_at DESC LIMIT 1", sessionId, type);
+        if (!latest.isEmpty() && latest.getFirst().get("created_at") instanceof Timestamp ts) {
+            long elapsedSeconds = Duration.between(ts.toInstant(), clock.instant()).getSeconds();
+            long cooldownSeconds = type.equals("WAITER") ? WAITER_COOLDOWN_SECONDS : BILL_COOLDOWN_SECONDS;
+            if (elapsedSeconds >= 0 && elapsedSeconds < cooldownSeconds) {
+                long remaining = cooldownSeconds - elapsedSeconds;
+                throw new ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        (type.equals("WAITER") ? "Bạn vừa gọi nhân viên rồi" : "Bạn vừa yêu cầu thanh toán rồi")
+                                + ". Vui lòng đợi " + remaining + " giây trước khi gửi lại.");
+            }
         }
         if (type.equals("BILL")) {
             access.requireWritable(client);

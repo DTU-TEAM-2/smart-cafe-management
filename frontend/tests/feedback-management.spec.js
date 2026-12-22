@@ -29,8 +29,8 @@ test.beforeEach(async ({ page }) => setup(page));
 
 test("Feedback list reuses Admin layout and renders all five columns", async ({ page }, info) => {
   await page.goto("/#admin-feedback");
-  await expect(page.getByRole("heading", { name: "Feedback Management" })).toBeVisible();
-  await expect(page.locator(".feedback-table th[scope=col]")).toHaveText(["ID", "Creator", "Email", "Date", "Feedback"]);
+  await expect(page.getByRole("heading", { name: "Quản lý phản hồi" })).toBeVisible();
+  await expect(page.locator(".feedback-table th[scope=col]")).toHaveText(["Mã", "Khách hàng", "Email", "Ngày gửi", "Nội dung phản hồi"]);
   await expect(page.getByRole("button", { name: "Xem phản hồi 9007199254740993" })).toBeVisible();
   await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");
   await evidence(page, info, "01-list");
@@ -60,22 +60,22 @@ test("Search date, no results, empty search and Show All reset selection", async
   await page.goto("/#admin-feedback");
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
   await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-  await page.getByLabel("Search by Date").fill("2026-11-19");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Tìm theo ngày").fill("2026-11-19");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.locator(".feedback-table tbody tr")).toHaveCount(1);
   await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
   await evidence(page, info, "03-search");
-  await page.getByLabel("Search by Date").fill("2026-11-20");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Not found!", { exact: true })).toBeVisible();
+  await page.getByLabel("Tìm theo ngày").fill("2026-11-20");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page.getByText("Không tìm thấy phản hồi nào trong ngày này.", { exact: true })).toBeVisible();
   await expect(page.locator(".feedback-table tbody tr")).toHaveCount(0);
   await evidence(page, info, "04-not-found");
-  await page.getByLabel("Search by Date").fill("");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Please enter a keyword!", { exact: true })).toBeVisible();
+  await page.getByLabel("Tìm theo ngày").fill("");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page.getByText("Vui lòng chọn ngày cần tìm!", { exact: true })).toBeVisible();
   await expect(page.locator(".feedback-table")).toHaveCount(0);
   await evidence(page, info, "05-empty-search");
-  await page.getByRole("button", { name: "Show All" }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
   await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
   expect(requests.at(-1)).toEqual({ page: "0", size: "20", sort: "newest" });
   await evidence(page, info, "06-show-all");
@@ -90,12 +90,12 @@ test("Out-of-range dates do not query the server and invalid search does not reo
   });
   await page.goto("/#admin-feedback");
   await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
-  const date = page.getByLabel("Search by Date");
-  const search = page.getByRole("button", { name: "Search", exact: true });
+  const date = page.getByLabel("Tìm theo ngày");
+  const search = page.getByRole("button", { name: "Tìm kiếm", exact: true });
   for (const invalid of ["0999-12-31", "9999-01-01"]) {
     await date.fill(invalid);
     await search.click();
-    await expect(page.locator("#feedback-date-error")).toHaveText("Enter a date from 1000-01-01 to 9998-12-31.");
+    await expect(page.locator("#feedback-date-error")).toHaveText("Vui lòng chọn ngày hợp lệ từ 1000-01-01 đến 9998-12-31.");
     await expect(page.locator(".feedback-table")).toHaveCount(0);
   }
   await page.locator("#feedback-sort").selectOption("oldest");
@@ -147,10 +147,10 @@ test("Late detail and list responses cannot overwrite the latest choice", async 
     if (new URL(route.request().url()).searchParams.get("date")) { await gateList; await route.fulfill({ json: pageData([rows[0]]) }).catch(() => {}); }
     else await route.fulfill({ json: pageData([rows[1]]) });
   });
-  await page.getByLabel("Search by Date").fill("2026-11-19");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Tìm theo ngày").fill("2026-11-19");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByText("Đang tải phản hồi…")).toBeVisible();
-  await page.getByRole("button", { name: "Show All" }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
   await expect(page.locator(".feedback-table tbody tr")).toContainText("Khách B");
   releaseList();
   await expect(page.locator(".feedback-table tbody tr")).not.toContainText("Khách A");
@@ -191,7 +191,7 @@ test("Detail 404 and failed list retry clear selected data", async ({ page }) =>
   await expect(page.locator(".feedback-detail")).toContainText("Không tìm thấy phản hồi.");
   await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
   await page.route(`${API}?*`, route => route.abort());
-  await page.getByRole("button", { name: "Show All" }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
   await expect(page.locator(".feedback-error")).toContainText("Không thể tải phản hồi.");
   await expect(page.locator(".feedback-table")).toHaveCount(0);
   await page.route(`${API}?*`, route => route.fulfill({ json: pageData([]) }));
@@ -205,7 +205,7 @@ for (const role of ["STAFF", "CUSTOMER"]) test(`${role} cannot open Admin Feedba
   await page.route(`${API}?*`, route => { reads++; return route.fulfill({ json: pageData() }); });
   await page.goto("/#admin-feedback");
   await expect(page.getByText("Vui lòng dùng tài khoản có quyền truy cập khu vực này.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Feedback Management" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Quản lý phản hồi" })).toHaveCount(0);
   expect(reads).toBe(0);
 });
 

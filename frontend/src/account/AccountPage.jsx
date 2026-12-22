@@ -4,9 +4,10 @@ import useAccountProfile from "./useAccountProfile.js";
 import ProfileView, { ProfileIdentity } from "./ProfileView.jsx";
 import ChangePasswordForm from "./ChangePasswordForm.jsx";
 import { AccountIssue, ErrorSummary } from "./AccountFeedback.jsx";
+import { NavArrows } from "../layout/AdminChrome.jsx";
 import "./account.css";
 
-export default function AccountPage({ changingPassword, access, scopeKey, getProfileScope, nextDisplaySequence, onProfileLoaded, onDirtyChange }) {
+export default function AccountPage({ changingPassword, access, scopeKey, getProfileScope, nextDisplaySequence, onProfileLoaded, onDirtyChange, inShell = false }) {
   const auth = useAuth();
   const account = useAccountProfile({ scopeKey, verified: access === "verified", getProfileScope, nextDisplaySequence, onProfileLoaded });
   const [success, setSuccess] = useState("");
@@ -55,10 +56,29 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
     </section>;
   }
 
-  return <section className="personnel-page" aria-labelledby="personnel-title">
+  const parentHref = changingPassword ? "#account" : profile?.role === "ADMIN" ? "#admin" : profile?.role === "STAFF" ? "#staff" : "#top";
+  const parentLabel = changingPassword ? "Quay lại hồ sơ" : profile?.role === "ADMIN" ? "Quay lại bảng điều khiển" : profile?.role === "STAFF" ? "Quay lại bảng phục vụ" : "Quay về trang chủ";
+
+  return <section className={`personnel-page${inShell ? " personnel-in-shell" : ""}`} aria-labelledby="personnel-title">
+    {!inShell && <NavArrows
+      backHref={parentHref}
+      backLabel={parentLabel}
+      crumbs={
+        changingPassword
+          ? [
+              ...(profile?.role === "ADMIN" ? [{ label: "Quản trị", href: "#admin" }] : profile?.role === "STAFF" ? [{ label: "Nhân viên", href: "#staff" }] : []),
+              { label: "Hồ sơ cá nhân", href: "#account" },
+              { label: "Đổi mật khẩu" },
+            ]
+          : [
+              ...(profile?.role === "ADMIN" ? [{ label: "Quản trị", href: "#admin" }] : profile?.role === "STAFF" ? [{ label: "Nhân viên", href: "#staff" }] : [{ label: "Trang chủ", href: "#top" }]),
+              { label: "Thông tin cá nhân" },
+            ]
+      }
+    />}
     <div className="personnel-heading">
       <h1 id="personnel-title">{changingPassword ? "Đổi mật khẩu" : "Thông tin cá nhân"}</h1>
-      <a className="personnel-back" href={changingPassword ? "#account" : "#top"}>← {changingPassword ? "Về hồ sơ" : "Về trang chủ"}</a></div>
+    </div>
     {(success || auth.accountNotice) && <div className="account-feedback account-feedback-success" role="status">
       <span className="personnel-check" aria-hidden="true">✓</span><span>{success || auth.accountNotice}</span>
       <button aria-label="Đóng thông báo thành công" type="button" onClick={() => { setSuccess(""); auth.clearAccountNotice(); }}>×</button></div>}
@@ -68,11 +88,12 @@ export default function AccountPage({ changingPassword, access, scopeKey, getPro
           : account.status === "forbidden" ? <><h2>Không có quyền truy cập</h2><p>Hồ sơ nhân sự dành cho quản trị viên và nhân viên.</p><a className="hero-cta" href="#top">Về trang chủ</a></>
             : <><h2>Chưa tải được hồ sơ</h2><AccountIssue issue={account.issue} /><button className="hero-cta" onClick={account.retry}>Thử lại</button></>}
     </div> : <div className="personnel-grid">
-      <ProfileIdentity profile={profile} />
+      <ProfileIdentity profile={profile} changingPassword={changingPassword} />
       <section className="personnel-card" aria-labelledby="profile-section-title">
         <div className="personnel-card-heading">
+          <span className="personnel-card-eyebrow">{changingPassword ? "Bảo mật tài khoản" : "Hồ sơ nhân sự LECKER"}</span>
           <h2 id="profile-section-title">{changingPassword ? "Thiết lập mật khẩu mới" : account.snapshot ? "Cập nhật thông tin" : "Thông tin tài khoản"}</h2>
-          {account.snapshot && <p>Bạn có thể chỉnh sửa họ tên, địa chỉ và điện thoại.</p>}
+          <p>{changingPassword ? "Thay đổi mật khẩu định kỳ để bảo vệ tài khoản vận hành của bạn." : account.snapshot ? "Bạn có thể chỉnh sửa họ tên, địa chỉ và số điện thoại bên dưới." : "Xem thông tin hồ sơ hiện tại và cập nhật khi có thay đổi."}</p>
         </div>
         {changingPassword ? <ChangePasswordForm account={account} onCancel={() => { account.clearErrors(); returnToProfile(); }} onSuccess={afterPasswordChange} onDirtyChange={onDirtyChange} />
           : <form noValidate onSubmit={save} aria-busy={account.saving}>

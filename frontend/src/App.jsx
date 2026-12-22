@@ -66,9 +66,11 @@ export default function App() {
       break;
   }
 
+  const isAuthRoute = ["#login", "#register", "#forgot-password", "#otp", "#verify-otp", "#reset-password"].includes(baseRoute);
+
   return (
     <AuthProvider>
-      <SiteLayout currentRoute={route} onNavigate={navigate}>
+      <SiteLayout currentRoute={route} onNavigate={navigate} isAuthPage={isAuthRoute} showHeader={!isAuthRoute} showFooter={!isAuthRoute}>
         {content}
       </SiteLayout>
     </AuthProvider>

@@ -10,8 +10,8 @@ const PHONE_PATTERN = /^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/;
 const integerFormatter = new Intl.NumberFormat("vi-VN");
 
 export const ROLE_LABELS = {
-  ADMIN: "Quản lý (ADMIN)",
-  STAFF: "Nhân viên (STAFF)",
+  ADMIN: "Quản trị viên",
+  STAFF: "Nhân viên",
 };
 
 export const GENDER_LABELS = {
@@ -154,10 +154,10 @@ export function validateStaffForm(form, { editing = false, currentRole = null, t
   if (editing && currentRole === "ADMIN") {
     role = "ADMIN";
     if (rawRole !== "ADMIN") {
-      errors.role = "Không được phép hạ quyền tài khoản Quản trị viên (ADMIN) theo quy định hệ thống.";
+      errors.role = "Không được phép hạ quyền tài khoản Quản trị viên theo quy định hệ thống.";
     }
   } else if (role !== "STAFF" && role !== "ADMIN") {
-    errors.role = "Vai trò phải là Nhân viên (STAFF) hoặc Quản lý (ADMIN).";
+    errors.role = "Vai trò phải là Nhân viên hoặc Quản trị viên.";
   }
 
   const rawSalary = String(form.salary ?? "").trim();

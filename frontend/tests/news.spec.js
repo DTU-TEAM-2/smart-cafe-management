@@ -496,7 +496,7 @@ test("footer scroll keeps a dirty or saving news draft and preserves the home na
   }
 });
 
-for (const [name, destination] of [["Menu", /#customer$/], ["Tin tức", /#news$/]]) {
+for (const [name, destination] of [["Thực đơn", /#customer$/], ["Tin tức", /#news$/]]) {
   test(`footer ${name} asks before leaving an unsaved news draft`, async ({ page }) => {
     await setup(page);
     await page.route("**/api/v1/customer/menu/categories", route => route.fulfill({ json: [] }));

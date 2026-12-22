@@ -189,15 +189,15 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await setToken(page, "admin-token");
 
     // Search by ID with empty input
-    const searchIdBtn = page.getByRole("button", { name: "Search by ID" });
+    const searchIdBtn = page.getByRole("button", { name: "Tìm kiếm" });
     await searchIdBtn.click();
-    await expect(page.getByText("Please enter a keyword!")).toBeVisible();
+    await expect(page.getByText("Vui lòng nhập từ khóa tìm kiếm!")).toBeVisible();
 
     // Switch to Search by Date
-    await page.getByRole("radio", { name: "Search by Date" }).check();
-    const searchDateBtn = page.getByRole("button", { name: "Search by Date" });
+    await page.getByRole("radio", { name: "Tìm theo ngày" }).check();
+    const searchDateBtn = page.getByRole("button", { name: "Tìm kiếm" });
     await searchDateBtn.click();
-    await expect(page.getByText("Please enter a keyword!")).toBeVisible();
+    await expect(page.getByText("Vui lòng nhập từ khóa tìm kiếm!")).toBeVisible();
   });
 
   test("Search returns 'Not found!' when no bills match, Show List Bill resets", async ({ page }) => {
@@ -223,15 +223,15 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
 
     const input = page.getByLabel("Từ khóa tìm kiếm hóa đơn");
     await input.fill("NON-EXISTENT");
-    await page.getByRole("button", { name: "Search by ID" }).click();
+    await page.getByRole("button", { name: "Tìm kiếm" }).click();
 
-    await expect(page.getByText("Not found!")).toBeVisible();
+    await expect(page.getByText("Không tìm thấy hóa đơn phù hợp.")).toBeVisible();
     await expect(page.getByText("Không có hóa đơn nào.")).toBeVisible();
 
     // Click Show List Bill
-    await page.getByRole("button", { name: "Show List Bill" }).click();
+    await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
     await expect(page.getByText("BILL-2026-001")).toBeVisible();
-    await expect(page.getByText("Not found!")).toHaveCount(0);
+    await expect(page.getByText("Không tìm thấy hóa đơn phù hợp.")).toHaveCount(0);
   });
 
   test("Detail button without row selection warns user, selection opens detail modal", async ({ page }) => {
@@ -299,7 +299,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await setToken(page, "admin-token");
     const keyword = page.getByRole("textbox", { name: "Từ khóa tìm kiếm hóa đơn" });
     await keyword.fill("BILL");
-    await page.getByRole("button", { name: "Search by ID" }).click();
+    await page.getByRole("button", { name: "Tìm kiếm" }).click();
     await expect(page.getByText("BILL-2026-001")).toBeVisible();
     await keyword.fill("NOT-SUBMITTED");
     const next = page.waitForRequest(request => {
@@ -438,7 +438,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
 
     await page.goto("/#statistics");
     await setToken(page, "admin-token");
-    await page.getByRole("radio", { name: "Năm nay (In Year)" }).check();
+    await page.getByRole("radio", { name: "Năm nay" }).check();
     const chart = page.getByRole("img", { name: "Biểu đồ cột: Doanh thu theo tháng" });
     await expect(chart.locator(".billing-column-bar")).toHaveCount(12);
     await expect(chart.locator(".billing-column-bar-group").first()).toHaveAttribute("title", /2026-01: 3\.000.*2 hóa đơn/);
@@ -492,8 +492,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
       await expect(page.getByText(target === "#statistics" ? "275.000 ₫" : "BILL-2026-001", { exact: true })).toBeVisible();
       denied = true;
       const initial = authChecks;
-      if (target === "#statistics") await page.getByRole("radio", { name: "Năm nay (In Year)" }).check();
-      else await page.getByRole("button", { name: "Show List Bill" }).click();
+      if (target === "#statistics") await page.getByRole("radio", { name: "Năm nay" }).check();
+      else await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
       await expect(page.getByRole("alert")).toContainText("Bạn không có quyền");
       await expect.poll(() => authChecks).toBeGreaterThan(initial);
       expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBe(token);
@@ -525,7 +525,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await initial;
     await expect(page.getByText("BILL-2026-001", { exact: true })).toBeVisible();
     deny = true;
-    await page.getByRole("button", { name: "Show List Bill" }).click();
+    await page.getByRole("button", { name: "Hiển thị tất cả" }).click();
     await expect.poll(() => Boolean(oldCheck)).toBe(true);
     await setToken(page, "replacement-token");
     await expect(page.getByText("BILL-2026-001", { exact: true })).toBeVisible();

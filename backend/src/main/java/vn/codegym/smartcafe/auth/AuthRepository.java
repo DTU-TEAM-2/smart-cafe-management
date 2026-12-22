@@ -114,6 +114,15 @@ public class AuthRepository {
         }
     }
 
+    public int incrementAuthVersion(Long userId, long expectedAuthVersion) {
+        String sql = """
+            UPDATE users
+            SET auth_version = auth_version + 1, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND auth_version = ?
+            """;
+        return jdbcTemplate.update(sql, userId, expectedAuthVersion);
+    }
+
     public int updateUserPassword(Long userId, String newPasswordHash, long expectedAuthVersion) {
         String sql = """
             UPDATE users

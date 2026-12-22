@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 async function addTable(page, id, state = "Nội dung State thử") {
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-  await page.getByLabel("ID *", { exact: true }).fill(id);
-  await page.getByLabel("State *", { exact: true }).fill(state);
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  await page.getByLabel("Mã bàn *", { exact: true }).fill(id);
+  await page.getByLabel("Tình trạng *", { exact: true }).fill(state);
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
 }
 
@@ -13,26 +13,26 @@ test("adds, rejects missing/duplicate fields, edits only selected table and rese
   page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url()); });
   await page.goto("/preview/tables");
   await expect(page.getByRole("heading", { name: "Chưa có bàn trong bản thử" })).toBeVisible();
-  await page.getByRole("button", { name: "Sửa bàn (Edit)", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("No table is chosen");
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Sửa bàn", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Vui lòng chọn một bàn");
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toBeFocused();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveAttribute("aria-invalid", "true");
-  await page.getByLabel("ID *", { exact: true }).fill("  T-01  ");
-  await page.getByLabel("State *", { exact: true }).fill("Trạng thái thử A");
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("  T-01  ");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Trạng thái thử A");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveAttribute("aria-pressed", "true");
   await addTable(page, "t-01");
   await expect(page.getByRole("alert")).toContainText("ID đã tồn tại");
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveCount(1);
-  await page.getByLabel("ID *", { exact: true }).fill("T-02");
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("T-02");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveAttribute("readonly", "");
-  await page.getByLabel("State *", { exact: true }).fill("State đã sửa");
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveAttribute("readonly", "");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("State đã sửa");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(page.getByRole("row", { name: /T-01 State đã sửa/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /T-02 Nội dung State thử/ })).toBeVisible();
@@ -52,7 +52,7 @@ test("searches ID/State, handles no result/empty keyword and Show List Table", a
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chọn bàn T-02", exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Tìm theo", exact: true }).selectOption("state");
   await page.getByRole("searchbox").fill("KHU b");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
@@ -60,7 +60,7 @@ test("searches ID/State, handles no result/empty keyword and Show List Table", a
   await page.getByRole("searchbox").fill("không có");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Không tìm thấy bàn" })).toBeVisible();
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await expect(page.getByRole("button", { name: /^Chọn bàn/ })).toHaveCount(2);
   await expect(page.getByRole("searchbox")).toHaveValue("");
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
@@ -70,7 +70,7 @@ test("searches ID/State, handles no result/empty keyword and Show List Table", a
 test("cancel, Escape and keyboard focus protect selection during removal", async ({ page }) => {
   await page.goto("/preview/tables");
   await addTable(page, "T-01");
-  const remove = page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true });
+  const remove = page.getByRole("button", { name: "Xóa bàn", exact: true });
   await remove.click();
   const dialog = page.getByRole("dialog");
   const cancel = dialog.getByRole("button", { name: "Hủy xóa", exact: true });
@@ -90,8 +90,8 @@ test("cancel, Escape and keyboard focus protect selection during removal", async
   await dialog.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Chưa có bàn trong bản thử" })).toBeVisible();
   await expect(remove).toBeFocused();
-  await page.getByRole("button", { name: "Sửa bàn (Edit)", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText("No table is chosen");
+  await page.getByRole("button", { name: "Sửa bàn", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Vui lòng chọn một bàn");
 });
 
 test("pagination keeps new and edited rows visible and clamps after deletion", async ({ page }) => {
@@ -100,11 +100,11 @@ test("pagination keeps new and edited rows visible and clamps after deletion", a
   await expect(page.getByText("Trang 2 / 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chọn bàn T-11", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Chọn bàn T-11", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Edited on page two");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Edited on page two");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(page.getByText("Trang 2 / 2", { exact: true })).toBeVisible();
   await expect(page.getByRole("row", { name: /T-11 Edited on page two/ })).toBeVisible();
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await expect(page.getByText("Trang 1 / 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Chọn bàn/ })).toHaveCount(10);
@@ -115,7 +115,7 @@ test("accessible responsive layout supports long content and modal", async ({ pa
   await addTable(page, "Bàn-" + "A".repeat(65), "Nội dung State thử ".repeat(8));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await page.screenshot({ path: test.info().outputPath("tables.png"), fullPage: true });
@@ -134,7 +134,7 @@ test("restricted permission design has inert actions without an identity or pers
   page.on("request", request => { if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls.push(request.url()); });
   await page.goto("/preview/tables");
   await addTable(page, "T-01", "State thử");
-  await page.getByLabel("State *", { exact: true }).fill("Draft giữ khi xem quyền");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Draft giữ khi xem quyền");
   const disclosure = page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true });
   await disclosure.focus();
   await page.keyboard.press("Enter");
@@ -152,7 +152,7 @@ test("restricted permission design has inert actions without an identity or pers
   }
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({ local: 0, session: 0 });
@@ -161,8 +161,8 @@ test("restricted permission design has inert actions without an identity or pers
   await disclosure.focus();
   await page.keyboard.press("Enter");
   await expect(restricted).not.toBeVisible();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
-  await expect(page.getByRole("button", { name: "Thêm bàn (Add)", exact: true })).toBeEnabled();
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Draft giữ khi xem quyền");
+  await expect(page.getByRole("button", { name: "Thêm bàn", exact: true })).toBeEnabled();
 });
 
 test("dirty edit survives cancelled selection and discards only after confirmation", async ({ page }) => {
@@ -170,7 +170,7 @@ test("dirty edit survives cancelled selection and discards only after confirmati
   await addTable(page, "T-01", "Saved one");
   await addTable(page, "T-02", "Saved two");
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Unsaved state");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Unsaved state");
   await page.getByRole("button", { name: "Chọn bàn T-02", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
   await expect(dialog.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true })).toBeFocused();
@@ -181,26 +181,26 @@ test("dirty edit survives cancelled selection and discards only after confirmati
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Unsaved state");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Unsaved state");
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Chọn bàn T-02", exact: true }).click();
   await dialog.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Saved two");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Saved two");
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveValue("Saved one");
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveValue("Saved one");
 });
 
 test("dirty add and edit guard every action that replaces the editor", async ({ page }) => {
   await page.goto("/preview/tables");
   for (let i = 1; i <= 11; i++) await addTable(page, `T-${i}`);
   const confirm = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
-  const state = page.getByLabel("State *", { exact: true });
+  const state = page.getByLabel("Tình trạng *", { exact: true });
   await state.fill("Draft on page two");
   const actions = [
     () => page.getByRole("button", { name: "Trang trước", exact: true }).click(),
-    () => page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click(),
-    () => page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click(),
-    () => page.getByRole("button", { name: "Show List Table", exact: true }).click(),
+    () => page.getByRole("button", { name: "Thêm bàn", exact: true }).click(),
+    () => page.getByRole("button", { name: "Xóa bàn", exact: true }).click(),
+    () => page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click(),
     async () => { await page.getByRole("searchbox").fill("T-1"); await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click(); },
     () => page.getByRole("button", { name: "Hủy", exact: true }).click(),
     () => page.getByRole("link", { name: "Về trang chủ", exact: true }).click(),
@@ -212,26 +212,26 @@ test("dirty add and edit guard every action that replaces the editor", async ({ 
     await expect(state).toHaveValue("Draft on page two");
     await expect(page.getByText("Trang 2 / 2", { exact: true })).toBeVisible();
   }
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
   await confirm.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
-  await page.getByLabel("ID *", { exact: true }).fill("NEW-DRAFT");
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("NEW-DRAFT");
   await state.fill("New draft");
   // Re-entering Add does not replace an already-open new form.
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
   await expect(confirm).toHaveCount(0);
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await confirm.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveValue("NEW-DRAFT");
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveValue("NEW-DRAFT");
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await confirm.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Trang 1 / 2", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveValue("");
-  await page.getByLabel("ID *", { exact: true }).fill("Draft before next page");
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveValue("");
+  await page.getByLabel("Mã bàn *", { exact: true }).fill("Draft before next page");
   await page.getByRole("button", { name: "Trang sau", exact: true }).click();
   await confirm.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
-  await expect(page.getByLabel("ID *", { exact: true })).toHaveValue("Draft before next page");
+  await expect(page.getByLabel("Mã bàn *", { exact: true })).toHaveValue("Draft before next page");
   await page.getByRole("button", { name: "Trang sau", exact: true }).click();
   await confirm.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
   await expect(page.getByText("Trang 2 / 2", { exact: true })).toBeVisible();
@@ -241,17 +241,17 @@ test("saved edits remain visible from filtered results and restoring draft is no
   await page.goto("/preview/tables");
   await addTable(page, "T-01", "Saved one");
   await addTable(page, "T-02", "Saved two");
-  await page.getByLabel("State *", { exact: true }).fill("Temporary");
-  await page.getByLabel("State *", { exact: true }).fill("Saved two");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Temporary");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Saved two");
   await page.getByRole("searchbox").fill("t-01");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
-  await page.getByLabel("State *", { exact: true }).fill("Edited filtered");
+  await page.getByLabel("Tình trạng *", { exact: true }).fill("Edited filtered");
   await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(page.getByRole("row", { name: /T-01 Edited filtered/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Chọn bàn T-02", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
@@ -262,14 +262,14 @@ test("failed saves keep dirty add drafts and check duplicates outside filtered r
   await page.getByRole("searchbox").fill("t-02");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn bàn T-01", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Thêm bàn (Add)", exact: true }).click();
-  const id = page.getByLabel("ID *", { exact: true });
-  const state = page.getByLabel("State *", { exact: true });
+  await page.getByRole("button", { name: "Thêm bàn", exact: true }).click();
+  const id = page.getByLabel("Mã bàn *", { exact: true });
+  const state = page.getByLabel("Tình trạng *", { exact: true });
   await id.fill("  t-01  ");
   await state.fill("Duplicate draft");
   await page.getByRole("button", { name: "Lưu bàn mới", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("ID đã tồn tại");
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   const guard = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
   await guard.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
   await expect(id).toHaveValue("  t-01  ");
@@ -287,15 +287,15 @@ test("failed saves keep dirty add drafts and check duplicates outside filtered r
   await expect(page.getByRole("button", { name: /^Chọn bàn/ })).toHaveCount(3);
   await expect(page.getByRole("row", { name: /T-01 First saved/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /T-03 Recovered draft/ })).toBeVisible();
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("discarding edit before removal then cancelling removal restores a clean original editor", async ({ page }) => {
   await page.goto("/preview/tables");
   await addTable(page, "T-01", "Original");
-  const state = page.getByLabel("State *", { exact: true });
-  const remove = page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true });
+  const state = page.getByLabel("Tình trạng *", { exact: true });
+  const remove = page.getByRole("button", { name: "Xóa bàn", exact: true });
   const guard = page.getByRole("dialog", { name: "Bỏ thay đổi chưa lưu?" });
   await state.fill("Draft before remove");
   await remove.click();
@@ -325,14 +325,14 @@ test("discarding edit before removal then cancelling removal restores a clean or
 test("empty search and non-destructive controls keep dirty edit and saved rows intact", async ({ page }) => {
   await page.goto("/preview/tables");
   await addTable(page, "T-01", "Original");
-  const state = page.getByLabel("State *", { exact: true });
+  const state = page.getByLabel("Tình trạng *", { exact: true });
   await state.fill("Still a draft");
   await page.getByRole("searchbox").fill("   ");
   await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("nhập từ khóa");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Chọn bàn T-01", exact: true }).click();
-  await page.getByRole("button", { name: "Sửa bàn (Edit)", exact: true }).click();
+  await page.getByRole("button", { name: "Sửa bàn", exact: true }).click();
   await expect(state).toBeFocused();
   await page.getByRole("combobox", { name: "Tìm theo", exact: true }).selectOption("state");
   const disclosure = page.getByText("Xem trạng thái bị giới hạn theo quyền", { exact: true });
@@ -343,7 +343,7 @@ test("empty search and non-destructive controls keep dirty edit and saved rows i
   await page.getByRole("button", { name: "Hủy", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
   await expect(page.getByRole("row", { name: /T-01 Original/ })).toBeVisible();
-  await expect(page.getByLabel("State *", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Tình trạng *", { exact: true })).toHaveCount(0);
 });
 
 test("removing the last filtered page row clamps the page and preserves hidden tables", async ({ page }) => {
@@ -356,11 +356,11 @@ test("removing the last filtered page row clamps the page and preserves hidden t
   await page.getByRole("button", { name: "Trang sau", exact: true }).click();
   await expect(page.getByText("Trang 2 / 2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Chọn bàn Group-11", exact: true }).click();
-  await page.getByRole("button", { name: "Xóa bàn (Remove)", exact: true }).click();
+  await page.getByRole("button", { name: "Xóa bàn", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
   await expect(page.getByText("Trang 1 / 1", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Chọn bàn/ })).toHaveCount(10);
-  await page.getByRole("button", { name: "Show List Table", exact: true }).click();
+  await page.getByRole("button", { name: "Hiển thị tất cả", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chọn bàn Hidden", exact: true })).toBeVisible();
   await expect(page.getByText("Trang 1 / 2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Trang sau", exact: true }).click();
