@@ -18,16 +18,17 @@ for (const role of ["ADMIN", "STAFF"]) {
     await page.getByLabel("Tên đăng nhập", { exact: true }).fill("fixture-user");
     await page.getByLabel("Mật khẩu", { exact: true }).fill("Fixture@123");
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-    const heading = role === "STAFF" ? "Bảng Phục Vụ Nhân Viên" : "Bảng Điều Khiển Quản Lý";
+    const heading = role === "STAFF" ? "Bảng Phục Vụ Ca Làm Việc" : "Bảng Điều Khiển Quản Lý";
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-    const card = page.getByRole("heading", { name: role === "STAFF" ? /Tiếp nhận Gọi món/ : /Quản lý Nhân viên/ }).locator("..");
-    expect(await card.evaluate(node => node.getBoundingClientRect().right - node.parentElement.getBoundingClientRect().right)).toBeLessThanOrEqual(1);
+    const overview = page.locator(".lecker-dash-hero");
+    await expect(overview).toBeVisible();
+    expect(await overview.evaluate(node => node.getBoundingClientRect().right)).toBeLessThanOrEqual(321);
     if (role === "STAFF") {
-      await card.getByRole("link", { name: "Mở bán hàng theo bàn" }).click();
+      await overview.getByRole("link", { name: "Mở bán hàng theo bàn" }).click();
       await expect(page).toHaveURL(/#sale$/);
-      await expect(page.getByRole("heading", { name: "Trạng thái bàn", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Bán hàng & Sơ đồ bàn", exact: true })).toBeVisible();
     }
   });
 }

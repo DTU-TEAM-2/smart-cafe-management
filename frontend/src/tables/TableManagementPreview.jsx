@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./tables.css";
-import { tableRequest, tableWriteBody } from "./tableApi.js";
+import { listTables, tableRequest, tableWriteBody } from "./tableApi.js";
 import TableGuestSession from "./TableGuestSession.jsx";
 import AdminShell, { AdminIcon } from "../layout/AdminChrome.jsx";
 import {
@@ -166,8 +166,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     if (!live) return;
     const controller = new AbortController();
     setFetchFailed(false);
-    const params = new URLSearchParams({ page: "0", size: "100" });
-    tableRequest(authorization, `?${params}`, { signal: controller.signal })
+    listTables(authorization, controller.signal)
       .then(result => {
         if (controller.signal.aborted) return;
         setTables(result.items.map(table => ({ ...table, key: table.id, displayId: table.code })));
@@ -199,6 +198,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
         const deletedId = path.split("?")[0].replace(/^\//, "");
         setTables(current => current.filter(t => String(t.id) !== String(deletedId)));
       }
+      operation.current = false;
       resetSelection(); setRemoving(null); setAttempt(value => value + 1);
       if (options.method === "POST") {
         setPage(0); setQuery(""); setStateFilter("ALL");
@@ -257,30 +257,39 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
   function openDetail(table) {
     leaveDraft(() => {
       clearFeedback();
+      if (live) {
+        navigateHash(`#admin-tables/detail/${table.key}`);
+        return;
+      }
       setAdding(false);
       setEditingKey(null);
       setViewingKey(table.key);
-      if (live) navigateHash(`#admin-tables/detail/${encodeURIComponent(String(table.key))}`);
     });
   }
 
   function openEdit(table) {
     leaveDraft(() => {
       clearFeedback();
+      if (live) {
+        navigateHash(`#admin-tables/edit/${table.key}`);
+        return;
+      }
       setViewingKey(null);
       setAdding(false);
       setEditingKey(table.key);
-      if (live) navigateHash(`#admin-tables/edit/${encodeURIComponent(String(table.key))}`);
     });
   }
 
   function startAdd() {
     leaveDraft(() => {
       clearFeedback();
+      if (live) {
+        navigateHash("#admin-tables/new");
+        return;
+      }
       setViewingKey(null);
       setEditingKey(null);
       setAdding(true);
-      if (live) navigateHash("#admin-tables/new");
     });
   }
 
@@ -337,6 +346,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
         onSubmit={(val) => {
           setQuery(val);
           setPage(0);
+          if (live) { clearFeedback(); setAttempt(value => value + 1); }
         }}
         onClear={() => {
           setQuery("");
@@ -423,7 +433,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       {live && error && <button type="button" className="lecker-btn-outline" style={{ marginBottom: 14 }} disabled={busy} onClick={reloadList}>Tải lại danh sách</button>}
       {busy && <p role="status">Đang lưu thay đổi…</p>}
 
-      <fieldset disabled={busy || (loading && tables.length === 0) || mustReload} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <fieldset disabled={busy || loading || mustReload} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {notice ? <p className="table-feedback" role="status">{notice}</p> : null}
         {error && !adding && !editingTable && !removing ? <p className="table-error" role="alert">{error}</p> : null}
 
