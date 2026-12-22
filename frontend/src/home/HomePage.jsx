@@ -368,6 +368,9 @@ export default function HomePage({ tableMenuHref } = {}) {
         <a className="hero-cta" href={menuHref}>
           Đặt món ngay <span aria-hidden="true">→</span>
         </a>
+        <a className="hero-cta-secondary" href="#games">
+          Chơi 5 game giải trí
+        </a>
         <a className="hero-cta-secondary" href="#news">
           Xem tất cả ưu đãi
         </a>

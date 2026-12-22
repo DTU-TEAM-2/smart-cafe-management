@@ -5,6 +5,7 @@ import CustomerCartView from "./CustomerCartView.jsx";
 import ActiveOrdersView from "./ActiveOrdersView.jsx";
 import ServiceRequestsView from "./ServiceRequestsView.jsx";
 import FeedbackView from "./FeedbackView.jsx";
+import GamesHubPage from "../games/GamesHubPage.jsx";
 import OrderResultModal from "./OrderResultModal.jsx";
 import "./customer.css";
 
@@ -13,6 +14,7 @@ const WEB_TABS = [
   { key: "cart", label: "Giỏ hàng" },
   { key: "orders", label: "Đơn món" },
   { key: "service", label: "Gọi phục vụ" },
+  { key: "games", label: "Giải trí" },
   { key: "feedback", label: "Đánh giá" },
 ];
 
@@ -125,6 +127,7 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
         {currentTab === "service" && (
           <ServiceRequestsView onNavigateFeedback={() => setCurrentTab("feedback")} />
         )}
+        {currentTab === "games" && <GamesHubPage embedded />}
         {currentTab === "feedback" && (
           <FeedbackView onNavigateMenu={() => setCurrentTab("menu")} />
         )}

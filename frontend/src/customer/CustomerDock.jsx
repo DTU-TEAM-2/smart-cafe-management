@@ -76,6 +76,23 @@ export default function CustomerDock() {
         <span>Phục vụ</span>
       </button>
 
+      {/* Games Tab (SRS 6.2.1 Games) */}
+      <button
+        type="button"
+        className={`c-dock-item ${currentTab === "games" ? "active" : ""}`}
+        onClick={() => setCurrentTab("games")}
+        aria-label="Giải trí"
+        aria-current={currentTab === "games" ? "page" : undefined}
+      >
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="6" width="20" height="12" rx="4" />
+          <path d="M6 12h4M8 10v4" />
+          <circle cx="15.5" cy="11" r="1" fill="currentColor" />
+          <circle cx="18" cy="13.5" r="1" fill="currentColor" />
+        </svg>
+        <span>Giải trí</span>
+      </button>
+
       {/* Feedback Tab */}
       <button
         type="button"

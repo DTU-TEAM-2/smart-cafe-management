@@ -13,6 +13,7 @@ const customerMenuHref = "#customer";
 const navigation = [
   { label: "Trang chủ", key: "home", href: "#top" },
   { label: "Thực đơn", key: "menu", href: customerMenuHref },
+  { label: "Giải trí", key: "games", href: "#games" },
   { label: "Tin tức", key: "news" },
   { label: "Về chúng tôi", key: "about", href: "#about" },
 ];
@@ -47,6 +48,7 @@ function Icon({ name }) {
     {name === "phone" && <path d="m8 3 3 5-3 2a10 10 0 0 0 6 6l2-3 5 3v2a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3Z" />}
     {name === "mail" && <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>}
     {name === "up" && <path d="M12 19V5m-5 5 5-5 5 5" />}
+    {name === "bean" && <><path d="M12 3c-4.4 0-8 4-8 9s3.6 9 8 9 8-4 8-9-3.6-9-8-9Z" /><path d="M12 3c-2 3.5-2 7 0 9s2 5.5 0 9" /></>}
   </svg>;
 }
 
@@ -80,6 +82,7 @@ function SiteFooter({ links, currentPage }) {
           <h2 className="footer-explore" id="footer-explore">Khám phá</h2>
           <nav aria-labelledby="footer-explore">
             <SiteLink href={links.menu ?? customerMenuHref}>Thực đơn</SiteLink>
+            <a href="#games">Góc giải trí</a>
             <SiteLink href={links.news}>Tin tức</SiteLink>
             <a href="#about">Về chúng tôi</a>
           </nav>
@@ -185,7 +188,11 @@ export default function SiteLayout({ children, account = null, notifications = n
           </strong>
         </div> : <>
         <a className="brand" href="#top" aria-label="LECKER Coffee Cafe Trang chủ">
-          <strong>LECKER</strong>{" "}<span>Coffee Cafe</span>
+          <span className="brand-crest" aria-hidden="true"><Icon name="bean" /></span>
+          <span className="brand-text">
+            <strong>LECKER</strong>
+            <span>Coffee Cafe</span>
+          </span>
         </a>
         {isAuthPage && (
           <a href="#top" className="auth-mobile-back" aria-label="Quay lại trang chủ" title="Trang chủ">
@@ -231,15 +238,18 @@ export default function SiteLayout({ children, account = null, notifications = n
                   </li>)}</ul>}
             </section>
           </div>}
-          {!account && localLink(links.login) ? (homepage
-            ? <a href={links.login} className="icon-button home-login" aria-label="Đăng nhập"><Icon name="account" /></a>
-            : currentPage === "login"
+          {!account && localLink(links.login) ? (
+            currentPage === "login"
               ? null
-              : <a href={links.login} className="header-login">Đăng nhập</a>
+              : <a href={links.login} className="header-login-pill" aria-label="Đăng nhập">
+                  <Icon name="account" />
+                  <span className="header-login-label">Đăng nhập</span>
+                </a>
           ) : <div className="header-control">
-            <button type="button" ref={accountButton} className="icon-button" aria-label={account ? `Tài khoản ${account.name}` : "Tài khoản"}
+            <button type="button" ref={accountButton} className={`icon-button${!management && account ? " header-account-pill" : ""}`} aria-label={account ? `Tài khoản ${account.name}` : "Tài khoản"}
               aria-expanded={panel === "account"} aria-controls={`${regionId}-account`} onClick={() => toggle("account")}>
               <AccountAvatar name={account?.name} url={account?.avatarUrl} />
+              {!management && account?.name && <span className="header-account-name">{account.name}</span>}
               {management && <span className="billing-header-action-label">Tài khoản</span>}
             </button>
             <section className="header-panel account-panel" id={`${regionId}-account`} hidden={panel !== "account"} aria-label="Thông tin tài khoản">

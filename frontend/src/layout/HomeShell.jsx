@@ -12,6 +12,7 @@ import SalesWorkspace from "../sales/SalesWorkspace.jsx";
 import BillsWorkspace from "../billing/BillsWorkspace.jsx";
 import CustomerApp from "../customer/CustomerApp.jsx";
 import CustomerJoinPage from "../customer/CustomerJoinPage.jsx";
+import GamesHubPage from "../games/GamesHubPage.jsx";
 import MenuAdmin from "../menu/MenuAdmin.jsx";
 import TableManagement from "../tables/TableManagementPage.jsx";
 import NewsPage from "../news/NewsPage.jsx";
@@ -340,11 +341,12 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const onSalesPage = hash === "#sale" || hash === "#sale-income";
   const onCustomerPage = hash.startsWith("#customer");
   const onCustomerJoinPage = isCustomerJoinRoute(hash);
+  const onGamesPage = hash.startsWith("#games");
   const onStatistics = hash === "#statistics";
   const onBillsPage = onStatistics || ["#bills", "#manage/bills", "#manage-bills"].includes(hash);
 
   const isAuthPage = onLoginPage || onRegisterPage || onForgotPasswordPage || onOtpPage || onResetPasswordPage;
-  const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onCustomerJoinPage || onNewsPage || onBillsPage;
+  const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onCustomerJoinPage || onGamesPage || onNewsPage || onBillsPage;
 
   useEffect(() => {
     if (!isSpecialPage && hash) {
@@ -554,14 +556,16 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   if (onSalesPage) return <SalesWorkspace account={account} identityStatus={identityStatus}
     authorization={authorization} credentials={credentials} income={hash === "#sale-income"}
     retryIdentity={retryIdentity} layout={layout} expiryNotice={expiryNotice} />;
-  return <SiteLayout {...layout} homepage={!isSpecialPage || onNewsPage || onCustomerPage}
-    currentPage={onCustomerPage ? "menu" : onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
+  return <SiteLayout {...layout} homepage={!isSpecialPage || onNewsPage || onCustomerPage || onGamesPage}
+    currentPage={onCustomerPage ? "menu" : onGamesPage ? "games" : onAccountPage ? "account" : onLoginPage ? "login" : onNewsPage ? "news" : isSpecialPage ? null : hash === "#about" ? "about" : "home"}
     isAuthPage={isAuthPage} showHeader={!isAuthPage} showFooter={!isAuthPage && !onAccountPage}>
     {expiryNotice}
     {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
       <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
     {onCustomerPage ? (
       <CustomerApp embeddedInSite onNavigateHome={() => handleNavigate("#top")} />
+    ) : onGamesPage ? (
+      <GamesHubPage />
     ) : onNewsPage ? (
       <NewsPage authorization={authorization} account={account} identityStatus={identityStatus}
         suspendedAccount={suspendedAccount} getVerifiedAccount={getProfileScope}
