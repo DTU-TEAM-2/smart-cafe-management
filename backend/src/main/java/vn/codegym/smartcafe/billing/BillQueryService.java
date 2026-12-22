@@ -61,7 +61,7 @@ public class BillQueryService {
     public record PaymentRevenue(String method, String revenue, long billCount) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Page list(String code, LocalDate from, LocalDate to, String status, int page, int size, String sort) {
+    public Page list(String code, String query, LocalDate from, LocalDate to, String status, int page, int size, String sort) {
         if (page < 0 || size < 1 || size > 100) {
             throw bad("page >= 0 và size từ 1 đến 100.");
         }
@@ -90,8 +90,21 @@ public class BillQueryService {
 
         if (code != null) {
             where.append(" AND bill_code LIKE :code ESCAPE '!'");
-            String literalCode = code.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
-            params.put("code", "%" + literalCode + "%");
+            params.put("code", likeContains(code.trim()));
+        }
+        if (query != null && !query.isBlank()) {
+            String search = query.strip();
+            if (search.codePointCount(0, search.length()) > 160) {
+                throw bad("Từ khóa tìm kiếm hóa đơn không được vượt quá 160 ký tự.");
+            }
+            // The code columns use ASCII, and the snapshot names can contain Vietnamese.
+            where.append("""
+                     AND (CONVERT(bill_code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci LIKE :query ESCAPE '!'
+                       OR CONVERT(table_code_snapshot USING utf8mb4) COLLATE utf8mb4_0900_ai_ci LIKE :query ESCAPE '!'
+                       OR table_name_snapshot COLLATE utf8mb4_0900_ai_ci LIKE :query ESCAPE '!'
+                       OR creator_name_snapshot COLLATE utf8mb4_0900_ai_ci LIKE :query ESCAPE '!')
+                    """);
+            params.put("query", likeContains(search));
         }
         if (status != null) {
             where.append(" AND status = :status");
@@ -120,6 +133,10 @@ public class BillQueryService {
                 .list();
 
         return new Page(rows, page, size, count, totalPages);
+    }
+
+    private static String likeContains(String value) {
+        return "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

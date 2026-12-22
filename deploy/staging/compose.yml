@@ -38,6 +38,12 @@ services:
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME-}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY-}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET-}
+      SMARTCAFE_NEWS_LOCAL_STORAGE_ENABLED: "true"
+      SMARTCAFE_NEWS_LOCAL_STORAGE_DIR: /app/media/news
+      FEEDBACK_LOCAL_STORAGE_ENABLED: "true"
+      FEEDBACK_LOCAL_STORAGE_DIR: /app/media/feedback
+    volumes:
+      - media:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -59,3 +65,4 @@ networks:
 
 volumes:
   mysql:
+  media:

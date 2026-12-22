@@ -903,3 +903,19 @@
   }
   .billing-modal-content[open][data-receipt-print]::backdrop { background: transparent; }
 }
+
+.billing-workspace-host .billing-date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+
+.billing-date-filter input {
+  min-width: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color-scheme: dark;
+}

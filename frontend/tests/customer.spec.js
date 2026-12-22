@@ -678,7 +678,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.goto("/#customer");
 
     // Navigate to Service tab
-    await page.getByRole("button", { name: "Phục vụ" }).click();
+    await page.getByRole("button", { name: /^(Gọi phục vụ|Dịch vụ và gọi phục vụ)$/ }).click();
     await expect(page.getByRole("heading", { name: "Dịch vụ tại bàn" })).toBeVisible();
 
     // Call waiter
@@ -693,6 +693,37 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     await page.getByRole("button", { name: "YÊU CẦU HÓA ĐƠN" }).click();
     await expect(page.locator(".c-result-title")).toHaveText("Đã yêu cầu thanh toán!");
     expect(billRequested).toBe(true);
+  });
+
+  test("WAITER cooldown allows a new deliberate call, with visible 429 feedback", async ({ page }) => {
+    const keys = [];
+    await page.route("**/api/v1/home/account", route => route.fulfill({ status: 401, json: {} }));
+    await page.route("**/api/v1/customer/sessions/10/waiter-requests", route => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length === 2) return route.fulfill({
+        status: 429, json: { detail: "Vui lòng đợi 5 giây trước khi gửi lại." },
+      });
+      return route.fulfill({ json: { id: String(keys.length), type: "WAITER", status: "PENDING" } });
+    });
+    await page.clock.install();
+    await page.goto("/#customer");
+    await page.getByRole("button", { name: /^(Gọi phục vụ|Dịch vụ và gọi phục vụ)$/ }).click();
+    const call = page.getByRole("button", { name: "GỌI PHỤC VỤ NGAY", exact: true });
+    const close = page.getByRole("button", { name: "ĐÓNG", exact: true });
+    await call.click();
+    await expect(page.locator(".c-result-title")).toHaveText("Đã gọi nhân viên!");
+    await close.click();
+    await expect(page.getByRole("button", { name: /^ĐÃ GỌI NHÂN VIÊN/ })).toBeDisabled();
+    await page.clock.fastForward(60_000);
+    await call.click();
+    await expect(page.locator(".c-result-title")).toHaveText("Chưa đến lúc gọi lại");
+    await close.click();
+    await page.clock.fastForward(5_000);
+    await call.click();
+    await expect(page.locator(".c-result-title")).toHaveText("Đã gọi nhân viên!");
+    expect(keys).toHaveLength(3);
+    expect(keys.every(Boolean)).toBe(true);
+    expect(new Set(keys).size).toBe(3);
   });
 
   test("8. Multi-client session: displays server 400 error when table session truly has no orders", async ({ page }) => {
@@ -716,7 +747,7 @@ test.describe("Customer Frontend Workflows (DT2-4)", () => {
     });
 
     await page.goto("/#customer");
-    await page.getByRole("button", { name: "Phục vụ" }).click();
+    await page.getByRole("button", { name: /^(Gọi phục vụ|Dịch vụ và gọi phục vụ)$/ }).click();
     await page.getByRole("button", { name: "YÊU CẦU HÓA ĐƠN" }).click();
     await expect(page.locator(".c-result-title")).toHaveText("Yêu cầu thanh toán thất bại");
     await expect(page.locator(".c-result-detail")).toContainText("Bàn chưa có món nào được đặt để yêu cầu thanh toán.");

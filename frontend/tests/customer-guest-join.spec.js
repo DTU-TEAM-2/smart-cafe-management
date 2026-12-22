@@ -79,14 +79,14 @@ test("a guest cannot turn credentials in the URL into a session", async ({ page 
   expect(await page.evaluate(key => sessionStorage.getItem(key), sessionKey)).toBeNull();
 });
 
-test("Admin opens the selected table and sees a locally generated QR and an invite-only link", async ({ page }) => {
+async function mockAdminGuestTable(page) {
   await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "fixture-table-token"));
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "1", username: "fixture", fullName: "Fixture", role: "ADMIN" } }));
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: { id: "1", username: "fixture", name: "Fixture", role: "ADMIN" } }));
   await page.route("**/api/v1/home/notifications", route => route.fulfill({ json: { recipientId: "1", items: [] } }));
   await page.route("**/api/v1/admin/tables?*", route => route.fulfill({
     json: { items: [{ id: "101", code: "TB001", name: "Bàn TB001", state: "Tốt", status: "ACTIVE", empty: true, version: 0 }],
-      total: 1, page: 0, size: 10 },
+      total: 1, page: 0, size: Number(new URL(route.request().url()).searchParams.get("size")) },
   }));
   await page.route("**/api/v1/admin/tables/101/guest-session", route => {
     expect(route.request().method()).toBe("POST");
@@ -94,18 +94,45 @@ test("Admin opens the selected table and sees a locally generated QR and an invi
     return route.fulfill({ json: { tableId: "101", sessionId: "123", qrPublicId: qr, joinProof: proof,
       joinExpiresAt: new Date(Date.now() + 300000).toISOString(), tableCode: "TB001", tableName: "Bàn TB001" } });
   });
+}
 
-  await page.goto("/#admin-tables");
-  await page.getByRole("button", { name: "Chọn bàn TB001" }).click();
+test("Admin generates a shareable QR at the customer origin", async ({ page, baseURL }) => {
+  const customerOrigin = "http://cafe.example.invalid";
+  const previewOrigin = new URL(baseURL);
+  previewOrigin.port = "15174";
+  await page.route(customerOrigin + "/**", async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    const response = await route.fetch({ url: new URL(pathname + search, previewOrigin).href });
+    await route.fulfill({ response });
+  });
+  await mockAdminGuestTable(page);
+  await page.goto(customerOrigin + "/#admin-tables");
+  await page.getByRole("button", { name: "Xem chi tiết và mã QR bàn TB001" }).click();
   await page.getByRole("button", { name: "Mở phiên / lấy mã mời" }).click();
   await expect(page.getByRole("img", { name: "Mã QR tham gia bàn TB001" })).toHaveAttribute("src", /^data:image\/png;base64,/);
   const field = page.getByRole("textbox", { name: "Liên kết mời vào bàn" });
+  await expect(field).toBeVisible();
   const link = new URL(await field.inputValue());
+  expect(link.origin).toBe(customerOrigin);
+  expect(link.hash).toBe(joinHash);
+});
+
+test("Admin opens a table on loopback without exposing an unusable phone QR", async ({ page }) => {
+  await mockAdminGuestTable(page);
+  await page.goto("/#admin-tables");
+  await page.getByRole("button", { name: "Xem chi tiết và mã QR bàn TB001" }).click();
+  await page.getByRole("button", { name: "Mở phiên / lấy mã mời" }).click();
+  const invitation = page.getByRole("link", { name: "Mở trang tham gia trên máy này" });
+  await expect(invitation).toBeVisible();
+  await expect(page.getByText(/Địa chỉ hiện tại chỉ mở được trên máy này/)).toBeVisible();
+  await expect(page.getByRole("img", { name: "Mã QR tham gia bàn TB001" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sao chép liên kết" })).toHaveCount(0);
+  const link = new URL(await invitation.getAttribute("href"));
   expect(link.search).toBe("");
   expect(link.hash).toBe(joinHash);
   expect(link.origin).toBe(new URL(page.url()).origin);
   await expect(page.getByRole("link", { name: "Mở trang tham gia" })).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(page.getByText("Đang phục vụ", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("Đang phục vụ", { exact: true })).toBeVisible();
 });
 
 test("joining the same table again never reuses the previous device's order namespace", async ({ page }) => {

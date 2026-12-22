@@ -22,8 +22,34 @@ export function parseGuestInvitation(hash) {
   return { qrPublicId, joinProof };
 }
 
-export function guestInvitationUrl({ qrPublicId, joinProof }, current = window.location.href) {
+export function guestInvitationBase(current = window.location.href, publicOrigin = import.meta.env?.VITE_GUEST_PUBLIC_ORIGIN) {
   const url = new URL(current);
+  if (!publicOrigin?.trim()) return url;
+  let configured;
+  try {
+    configured = new URL(publicOrigin.trim());
+  } catch {
+    throw invalidGuestOrigin();
+  }
+  if (!configured || !["http:", "https:"].includes(configured.protocol) || configured.username || configured.password ||
+      configured.pathname !== "/" || configured.search || configured.hash || !canShareGuestInvitation(configured)) {
+    throw invalidGuestOrigin();
+  }
+  return new URL(url.pathname, configured.origin);
+}
+
+function invalidGuestOrigin() {
+  return new Error("Địa chỉ web dành cho khách chưa hợp lệ. Hãy đặt VITE_GUEST_PUBLIC_ORIGIN thành địa chỉ truy cập được từ điện thoại.");
+}
+
+export function canShareGuestInvitation(url) {
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  return host !== "localhost" && !host.endsWith(".localhost") && !/^127(?:\.\d{1,3}){3}$/.test(host) &&
+    host !== "0.0.0.0" && host !== "[::]" && host !== "[::1]" && !host.startsWith("[::ffff:7f");
+}
+
+export function guestInvitationUrl({ qrPublicId, joinProof }, base = guestInvitationBase()) {
+  const url = new URL(base);
   url.search = "";
   url.hash = customerJoinHash + "?" + new URLSearchParams({ qr: qrPublicId, proof: joinProof });
   return url.href;

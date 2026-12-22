@@ -69,7 +69,9 @@ zero-downtime deploy. If startup/smoke fails, it attempts to restore the
 previous pair and rechecks health; ROLLBACK_OK is still a failed GitHub job.
 If it fails to restore, ROLLBACK_FAILED calls for manual incident recovery.
 For a first deploy with no previous release, it stops frontend/backend and
-keeps MySQL and its volume. If a runner was killed, confirm no deploy is
+keeps MySQL and its volume. The named `media` volume keeps filesystem-backed news
+and feedback uploads under `/app/media` across backend replacement and app rollback.
+Back up this volume together with the staging database. If a runner was killed, confirm no deploy is
 still active before removing a stale .deploy-lock directory.
 
 Once a release is running, a changed migration tree or Compose database

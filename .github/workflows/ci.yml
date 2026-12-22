@@ -188,17 +188,59 @@ jobs:
       - run: npm run lint
       - run: npm run test:unit
       - run: npm run build
+  frontend-browser:
+    name: Frontend UI (${{ matrix.project }} ${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    # Match frontend/package-lock.json. The image supplies Chromium and its OS dependencies.
+    container: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:ee15712262f017b8157421b212b12099146645f44b1bc5c0514cbbe6a229b1d0
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.19.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Verify browser image matches the Playwright lockfile
+        run: |
+          test "$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" = 1.64.1
+      - run: npm run build
+      - run: npx playwright test --project "$PLAYWRIGHT_PROJECT" --fully-parallel --shard "$PLAYWRIGHT_SHARD" --workers=2
+        env:
+          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/4
+          PLAYWRIGHT_USE_EXISTING_BUILD: '1'
+      - name: Upload Playwright failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-ui-${{ matrix.project }}-${{ matrix.shard }}-failure-${{ github.run_attempt }}
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
   frontend:
     name: Frontend UI
-    needs: [frontend-checks]
+    needs: [frontend-checks, frontend-browser]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Require frontend lint, unit tests and build to pass
+      - name: Require all browser shards and frontend checks to pass
         env:
           CHECKS_RESULT: ${{ needs.frontend-checks.result }}
+          BROWSER_RESULT: ${{ needs.frontend-browser.result }}
         run: |
           test "$CHECKS_RESULT" = success
+          test "$BROWSER_RESULT" = success
   launcher-scope:
     name: Detect Windows launcher changes
     runs-on: ubuntu-latest

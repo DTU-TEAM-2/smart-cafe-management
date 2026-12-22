@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { fetchBills, fetchBillDetail, formatDateTime, vnd, billStatusLabels } from "./billingApi.js";
 import BillDetailModal from "./BillDetailModal.jsx";
 import StatisticsView from "./StatisticsView.jsx";
 import AdminShell, { AdminIcon } from "../layout/AdminChrome.jsx";
-import { AdminPagination, AdminSearchBar, matchesAnyViField } from "../layout/AdminTableKit.jsx";
+import { AdminPagination, AdminSearchBar } from "../layout/AdminTableKit.jsx";
 import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import "./billing.css";
 
@@ -49,15 +49,16 @@ export default function BillsWorkspace({ layout, authorization, credentials, sta
 }
 
 const emptyPage = { content: [], totalElements: 0, totalPages: 0, page: 0 };
+const defaultQuery = { status: "ALL", sort: "createdAt,desc", page: 0 };
 const BILLS_PAGE_SIZE = 10;
 
 function BillList({ authorization, credentials, isAdmin, onDenied }) {
   const hash = useHashRoute();
   const routeBillId = parseBillHashId(hash);
   const [keyword, setKeyword] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [localPage, setLocalPage] = useState(0);
-  const [query, setQuery] = useState({ status: "ALL", sort: "createdAt,desc" });
+  const [dates, setDates] = useState({ from: "", to: "" });
+  const [dateError, setDateError] = useState("");
+  const [query, setQuery] = useState(defaultQuery);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [searchNotice, setSearchNotice] = useState("");
@@ -72,16 +73,25 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
     const controller = new AbortController();
     async function loadBills() {
       try {
-        let result = await fetchBills({
+        const fetchPage = (page) => fetchBills({
           ...query,
-          page: 0,
-          size: 100,
+          page,
+          size: BILLS_PAGE_SIZE,
           authorization,
           credentials,
           onDenied,
           signal: controller.signal,
         });
+        let result = await fetchPage(query.page);
         if (controller.signal.aborted) return;
+        if (result.totalElements > 0 && result.page >= result.totalPages) {
+          // A payment can remove the last entry from a filtered page.
+          result = await fetchPage(result.totalPages - 1);
+          if (controller.signal.aborted) return;
+          if (result.totalElements > 0 && result.page >= result.totalPages) {
+            throw new Error("Danh sách hóa đơn vừa thay đổi. Vui lòng thử lại.");
+          }
+        }
         if (result.totalElements === 0) result = emptyPage;
         setData(result);
       } catch (error) {
@@ -134,7 +144,7 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
     return () => controller.abort();
   }, [routeBillId, authorization, credentials, onDenied, detailModalBill]);
 
-  function load(nextQuery) {
+  function load(nextQuery, page = 0) {
     detailRequest.current?.abort();
     setDetailLoading(false);
     setDetailError("");
@@ -143,40 +153,39 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
     setSearchNotice("");
     setErrorMsg("");
     setLoading(true);
-    setLocalPage(0);
-    setQuery({ ...nextQuery });
+    setData(emptyPage);
+    setQuery({ ...nextQuery, page });
   }
 
   function handleShowListBill() {
     setKeyword("");
-    setDateFilter("");
-    setLocalPage(0);
-    load({ status: "ALL", sort: "createdAt,desc" });
+    setDates({ from: "", to: "" });
+    setDateError("");
+    load(defaultQuery);
   }
 
-  const filteredBills = useMemo(() => {
-    return (data.content || []).filter((bill) =>
-      matchesAnyViField(
-        [
-          bill.billCode || `#${bill.id}`,
-          bill.creatorName,
-          bill.tableName,
-          bill.tableCode,
-          billStatusLabels[bill.status] ?? bill.status,
-          formatDateTime(bill.createdAt),
-        ],
-        keyword,
-      ),
-    );
-  }, [data.content, keyword]);
+  function submitSearch(value) {
+    const q = value.trim();
+    if (!q && !query.q) {
+      setSearchNotice("Vui lòng nhập từ khóa tìm kiếm.");
+      return;
+    }
+    load({ ...query, q });
+  }
 
-  const totalElements = filteredBills.length;
-  const totalPages = Math.max(1, Math.ceil(totalElements / BILLS_PAGE_SIZE));
-  const safePage = Math.min(localPage, totalPages - 1);
-  const visibleBills = useMemo(
-    () => filteredBills.slice(safePage * BILLS_PAGE_SIZE, (safePage + 1) * BILLS_PAGE_SIZE),
-    [filteredBills, safePage],
-  );
+  function changeDate(field, value) {
+    const next = { ...dates, [field]: value };
+    setDates(next);
+    if (next.from && next.to && next.from > next.to) {
+      setDateError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+      return;
+    }
+    setDateError("");
+    const { from, to } = next.from && next.to ? next : {};
+    if (from !== query.from || to !== query.to) load({ ...query, from, to });
+  }
+
+  const { content: visibleBills, totalElements, totalPages, page } = data;
 
   async function handleOpenDetail(id) {
     if (!id) {
@@ -230,17 +239,11 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
         placeholder="Tìm nhanh theo mã hóa đơn, người lập, bàn…"
         value={keyword}
         disabled={loading && data.content.length === 0}
-        onChange={(val) => {
-          setKeyword(val);
-          setLocalPage(0);
-        }}
-        onSubmit={(val) => {
-          setKeyword(val);
-          setLocalPage(0);
-        }}
+        onChange={setKeyword}
+        onSubmit={submitSearch}
         onClear={() => {
-          setKeyword("");
-          setLocalPage(0);
+          if (query.q) load({ ...query, q: "" });
+          else setSearchNotice("");
         }}
         filterSummary={
           <span className="mfilm-count-pill">
@@ -250,21 +253,16 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
         }
         extraControls={
           <>
-            <input
-              type="date"
-              className="mfilm-filter-select"
-              aria-label="Lọc theo ngày lập hóa đơn"
-              value={dateFilter}
-              onChange={(e) => {
-                const next = e.target.value;
-                setDateFilter(next);
-                if (next) {
-                  load({ from: next, to: next, status: query.status, sort: query.sort });
-                } else {
-                  load({ status: query.status, sort: query.sort });
-                }
-              }}
-            />
+            <label className="mfilm-filter-select billing-date-filter">
+              <span>Từ</span>
+              <input type="date" aria-label="Từ ngày lập hóa đơn" value={dates.from}
+                onChange={(event) => changeDate("from", event.target.value)} />
+            </label>
+            <label className="mfilm-filter-select billing-date-filter">
+              <span>Đến</span>
+              <input type="date" aria-label="Đến ngày lập hóa đơn" value={dates.to}
+                onChange={(event) => changeDate("to", event.target.value)} />
+            </label>
             <select
               className="mfilm-filter-select"
               value={query.status}
@@ -287,7 +285,7 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
               <option value="totalAmount,desc">Tổng tiền cao → thấp</option>
               <option value="totalAmount,asc">Tổng tiền thấp → cao</option>
             </select>
-            {(dateFilter || query.status !== "ALL" || keyword) ? (
+            {(dates.from || dates.to || query.status !== "ALL" || query.sort !== defaultQuery.sort || keyword || query.q) ? (
               <button type="button" className="mfilm-filter-pill" onClick={handleShowListBill}>
                 Đặt lại
               </button>
@@ -295,6 +293,8 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
           </>
         }
       />
+
+      {dateError && <p className="billing-message-banner error" role="alert">{dateError}</p>}
 
       {searchNotice && (
         <div
@@ -318,7 +318,7 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
       {errorMsg && (
         <div className="billing-message-banner error" role="alert" style={{ marginBottom: "16px" }}>
           <span>{errorMsg}</span>
-          <button type="button" className="billing-button secondary" onClick={() => load(query)}>
+          <button type="button" className="billing-button secondary" onClick={() => load(query, query.page)}>
             Thử lại
           </button>
         </div>
@@ -415,13 +415,13 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
           </div>
 
           <AdminPagination
-            page={safePage}
+            page={page}
             totalPages={totalPages}
             totalElements={totalElements}
             pageSize={BILLS_PAGE_SIZE}
             noun="hóa đơn"
             disabled={loading}
-            onPageChange={(nextPage) => setLocalPage(nextPage)}
+            onPageChange={(nextPage) => load(query, nextPage)}
           />
         </div>
       </div>

@@ -279,9 +279,33 @@ class CustomerActionsMySqlTest {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM service_requests WHERE session_id=?", Integer.class, ID))
                 .isEqualTo(1);
+        assertThatThrownBy(() -> requests.submit(ID, AUTH, "new-key", "WAITER"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429");
+        jdbc.update("UPDATE service_requests SET created_at=? WHERE id=?",
+                Timestamp.from(NOW.minusSeconds(60)), Long.parseLong(original.id()));
         var next = requests.submit(ID, AUTH, "new-key", "WAITER");
         assertThat(next.id()).isNotEqualTo(original.id());
         assertThat(next.status()).isEqualTo("PENDING");
+    }
+
+    @Test void acceptedWaiterCallCanBeRepeatedAtCooldownBoundary() {
+        var original = requests.submit(ID, AUTH, "first-call", "WAITER");
+        long requestId = Long.parseLong(original.id());
+        sales.acknowledge(ID, requestId, "GUEST-SESSION-1", "guest-fixture-staff");
+        jdbc.update("UPDATE service_requests SET created_at=? WHERE id=?",
+                Timestamp.from(NOW.minusSeconds(59)), requestId);
+        assertThatThrownBy(() -> requests.submit(ID, AUTH, "second-call", "WAITER"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("429");
+        jdbc.update("UPDATE service_requests SET created_at=? WHERE id=?",
+                Timestamp.from(NOW.minusSeconds(60)), requestId);
+        var second = requests.submit(ID, AUTH, "second-call", "WAITER");
+        assertThat(second.status()).isEqualTo("PENDING");
+        assertThat(second.id()).isNotEqualTo(original.id());
+        assertThat(requests.submit(ID, AUTH, "first-call", "WAITER").status()).isEqualTo("RESOLVED");
+        assertThat(jdbc.queryForObject("SELECT resolved_by_user_id FROM service_requests WHERE id=?", Long.class, requestId))
+                .isEqualTo(ID);
+        assertThatThrownBy(() -> requests.submit(ID, AUTH, "third-call", "WAITER"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
     }
 
     @Test void creatingBillLocksOutFurtherNewOrdersAndEdits() {

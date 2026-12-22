@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { guestInvitationUrl, openGuestSession } from "../customer/guestSessionApi.js";
+import { canShareGuestInvitation, guestInvitationBase, guestInvitationUrl, openGuestSession } from "../customer/guestSessionApi.js";
 
 const formatExpiry = new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh", timeZoneName: "short" });
 
@@ -31,6 +31,13 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
   async function open() {
     if (operation.current || status !== "ACTIVE") return;
     if (!canOpen()) { setError("Hãy lưu hoặc hủy thay đổi thông tin bàn trước."); return; }
+    let base;
+    try {
+      base = guestInvitationBase();
+    } catch (failure) {
+      setError(failure.message);
+      return;
+    }
     const controller = new AbortController();
     operation.current = controller;
     setBusy(true);
@@ -41,9 +48,11 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
     try {
       const data = await openGuestSession(authorization, { id, code, name }, controller.signal);
       if (controller.signal.aborted) return;
-      const invitationUrl = guestInvitationUrl(data);
-      setInvitation({ url: invitationUrl, joinExpiresAt: data.joinExpiresAt });
+      const invitationUrl = guestInvitationUrl(data, base);
+      const canShare = canShareGuestInvitation(base);
+      setInvitation({ url: invitationUrl, joinExpiresAt: data.joinExpiresAt, canShare });
       onOpened?.();
+      if (!canShare) return;
       try {
         const { toDataURL } = await import("qrcode");
         const image = await toDataURL(invitationUrl, { errorCorrectionLevel: "M", width: 360, margin: 4 });
@@ -84,11 +93,23 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
     {invitation && <div className="table-guest-invite">
       {qr && <img className="table-guest-qr" src={qr} alt={"Mã QR tham gia bàn " + code} />}
       <p>Hạn dùng mã: {formatExpiry.format(new Date(invitation.joinExpiresAt))}.</p>
-      <label htmlFor="table-guest-link">Liên kết mời vào bàn</label>
-      <input id="table-guest-link" ref={copiedLink} value={url} readOnly />
+      {invitation.canShare ? (
+        <>
+          <label htmlFor="table-guest-link">Liên kết mời vào bàn</label>
+          <input id="table-guest-link" ref={copiedLink} value={url} readOnly />
+        </>
+      ) : (
+        <p className="table-guest-local-note" role="status">
+          Địa chỉ hiện tại chỉ mở được trên máy này. Để tạo QR cho điện thoại, mở LECKER bằng địa chỉ mạng của quán rồi lấy mã mới.
+        </p>
+      )}
       <div className="table-preview-actions">
-        <button type="button" className="lecker-btn-outline" onClick={copy}>Sao chép liên kết</button>
-        <a href={url} target="_blank" rel="noopener noreferrer">Mở trang tham gia</a>
+        {invitation.canShare && (
+          <button type="button" className="lecker-btn-outline" onClick={copy}>Sao chép liên kết</button>
+        )}
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          {invitation.canShare ? "Mở trang tham gia" : "Mở trang tham gia trên máy này"}
+        </a>
       </div>
     </div>}
     {notice && <p role="status">{notice}</p>}

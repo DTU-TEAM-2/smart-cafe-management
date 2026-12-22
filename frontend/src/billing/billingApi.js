@@ -68,9 +68,10 @@ function validStatistics(data) {
     && data.revenueByPaymentMethod.every(entry => validRevenue(entry) && typeof entry.method === "string");
 }
 
-export function fetchBills({ code, from, to, status, page = 0, size = 10, sort = "createdAt,desc", ...options }) {
+export function fetchBills({ code, q, from, to, status, page = 0, size = 10, sort = "createdAt,desc", ...options }) {
   const params = new URLSearchParams({ page: String(page), size: String(size), sort });
   if (code?.trim()) params.set("code", code.trim());
+  if (q?.trim()) params.set("q", q.trim());
   if (from) params.set("from", from);
   if (to) params.set("to", to);
   if (status && status !== "ALL") params.set("status", status);

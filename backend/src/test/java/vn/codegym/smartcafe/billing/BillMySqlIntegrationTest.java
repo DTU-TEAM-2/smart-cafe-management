@@ -319,6 +319,25 @@ class BillMySqlIntegrationTest {
     }
 
     @Test
+    void sharedSearchMatchesSnapshotNamesAndCodesBeforePaging() throws Exception {
+        String staffAuth = bearer(2, "staff_u", "STAFF");
+        for (String keyword : new String[] {"20261111-002", "t002", "ban 2", "Nhan vien Nam"}) {
+            mvc.perform(get("/api/v1/bills").header("Authorization", staffAuth)
+                            .param("q", keyword).param("size", "1").param("status", "PENDING"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(1))
+                    .andExpect(jsonPath("$.content[0].billCode").value("BILL-20261111-002"));
+        }
+        for (String keyword : new String[] {"%", "_"}) {
+            mvc.perform(get("/api/v1/bills").header("Authorization", staffAuth).param("q", keyword))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(0));
+        }
+        mvc.perform(get("/api/v1/bills").header("Authorization", staffAuth).param("q", "x".repeat(161)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void wildcardCharactersInBillSearchAreLiteral() throws Exception {
         for (String keyword : new String[] {"%", "_", "!"}) {
             mvc.perform(get("/api/v1/bills").header("Authorization", bearer(1, "admin_u", "ADMIN"))

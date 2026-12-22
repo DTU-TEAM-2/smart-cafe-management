@@ -106,7 +106,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "success",
         title: "Đã gọi nhân viên!",
-        detail: "Nhân viên đã nhận tín hiệu và sẽ tới ngay (gửi lại sau 60s).",
+        detail: "Đã gửi tín hiệu. Bạn có thể gọi lại sau 60 giây nếu yêu cầu trước đã được tiếp nhận.",
       });
     } catch (err) {
       if (err.guestSessionEnded) {
@@ -120,12 +120,13 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       }
       if (err.status === 409 || err.status === 429) {
         clearAttempt(session, "waiter");
-        const sec = parseWaitSeconds(err.message, 30);
-        startCooldown("waiter", sec * 1000);
+        if (err.status === 429) {
+          startCooldown("waiter", parseWaitSeconds(err.message, 60) * 1000);
+        }
         setResultModal({
-          status: "success",
-          title: "Đang xử lý yêu cầu",
-          detail: err.message || "Nhân viên đã nhận tín hiệu và đang tới.",
+          status: "failure",
+          title: err.status === 429 ? "Chưa đến lúc gọi lại" : "Chưa gửi được yêu cầu mới",
+          detail: err.message || "Vui lòng thử lại hoặc liên hệ trực tiếp nhân viên.",
         });
         return;
       }
@@ -195,7 +196,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       }
       setResultModal({
         status: "failure",
-        title: "Yêu cầu thất bại",
+        title: "Yêu cầu thanh toán thất bại",
         detail: err.message || "Chưa gửi được yêu cầu. Vui lòng báo nhân viên.",
       });
     } finally {

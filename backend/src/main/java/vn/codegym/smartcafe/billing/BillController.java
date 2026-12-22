@@ -31,6 +31,7 @@ public class BillController {
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     ResponseEntity<BillQueryService.Page> list(
             @RequestParam(required = false) String code,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
@@ -38,7 +39,7 @@ public class BillController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "createdAt,desc") String sort) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(queryService.list(code, from, to, status, page, size, sort));
+                .body(queryService.list(code, q, from, to, status, page, size, sort));
     }
 
     @GetMapping("/api/v1/statistics/revenue")
