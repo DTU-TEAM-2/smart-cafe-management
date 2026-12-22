@@ -281,6 +281,14 @@ function RevenueBarChart({ daily }) {
   );
 }
 
+const DISH_CHART_COLORS = [
+  "#d5a953",
+  "#74a8e0",
+  "#68c492",
+  "#e08a7c",
+  "#a78bfa",
+];
+
 const TABLE_CHART_COLORS = [
   "#74a8e0",
   "#d5a953",
@@ -289,216 +297,35 @@ const TABLE_CHART_COLORS = [
   "#a78bfa",
 ];
 
-function splitTwoLines(text, maxLine = 11) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [""];
-  const full = words.join(" ");
-  if (full.length <= maxLine) return [full];
-  let line1 = "";
-  let idx = 0;
-  while (idx < words.length) {
-    const candidate = line1 ? `${line1} ${words[idx]}` : words[idx];
-    if (candidate.length > maxLine && line1) break;
-    line1 = candidate;
-    idx += 1;
-  }
-  const rest = words.slice(idx).join(" ");
-  if (!rest) return [line1];
-  const line2 = rest.length > maxLine + 2 ? `${rest.slice(0, maxLine + 1)}…` : rest;
-  return [line1, line2];
-}
-
-function TopDishesCard({ items }) {
-  const [hoveredIdx, setHoveredIdx] = useState(null);
-  const list = Array.isArray(items) ? items.slice(0, 5) : [];
-  const totalOrders = list.reduce((sum, it) => sum + Number(it.orderedQuantity || 0), 0);
-
-  if (list.length === 0) {
-    return (
-      <article className="lecker-chart-card">
-        <div className="lecker-chart-card-head">
-          <h3>Món gọi nhiều nhất</h3>
-          <span>Biểu đồ cột · Lượt gọi</span>
-        </div>
-        <p className="lecker-chart-empty">Chưa có dữ liệu gọi món.</p>
-      </article>
-    );
-  }
-
-  const maxQty = Math.max(...list.map((it) => Number(it.orderedQuantity || 0)), 1);
-  const yMax = Math.max(4, Math.ceil(maxQty / 4) * 4);
-  const width = 460;
-  const height = 256;
-  const padLeft = 34;
-  const padRight = 12;
-  const padTop = 26;
-  const padBottom = 48;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-  const slotW = plotW / list.length;
-  const barW = Math.min(34, Math.max(20, slotW * 0.44));
-  const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const hovered = hoveredIdx !== null ? list[hoveredIdx] : null;
-
-  return (
-    <article className="lecker-chart-card">
-      <div className="lecker-chart-card-head">
-        <h3>Món gọi nhiều nhất</h3>
-        <span>Biểu đồ cột · Top {list.length}</span>
-      </div>
-      <div className="lecker-svg-chart-wrap is-compact">
-        {hovered ? (
-          <div className="lecker-chart-hover-strip" role="status">
-            <span className="lecker-chart-hover-date">{hovered.name}</span>
-            <strong className="lecker-chart-hover-money">{hovered.orderedQuantity} lượt</strong>
-            <span className="lecker-chart-hover-bills">
-              {totalOrders > 0 ? `${((Number(hovered.orderedQuantity || 0) / totalOrders) * 100).toFixed(1)}%` : "0%"}
-            </span>
-          </div>
-        ) : null}
-        <svg
-          className="lecker-svg-bar is-compact"
-          viewBox={`0 0 ${width} ${height}`}
-          role="img"
-          aria-label="Biểu đồ cột món gọi nhiều nhất"
-        >
-          <defs>
-            <linearGradient id="leckerDishBarGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#f5d58b" />
-              <stop offset="55%" stopColor="#cfa049" />
-              <stop offset="100%" stopColor="#8b6120" />
-            </linearGradient>
-            <linearGradient id="leckerDishBarActive" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fff0be" />
-              <stop offset="55%" stopColor="#e8bd61" />
-              <stop offset="100%" stopColor="#ad7c2b" />
-            </linearGradient>
-          </defs>
-
-          {yTicks.map((ratio) => {
-            const y = padTop + plotH * (1 - ratio);
-            const tickVal = Math.round(yMax * ratio);
-            return (
-              <g key={ratio}>
-                <line
-                  x1={padLeft}
-                  y1={y}
-                  x2={width - padRight}
-                  y2={y}
-                  stroke={ratio === 0 ? "rgba(213, 169, 83, 0.36)" : "rgba(213, 169, 83, 0.12)"}
-                  strokeDasharray={ratio === 0 ? undefined : "4 4"}
-                />
-                <text
-                  x={padLeft - 8}
-                  y={y + 4}
-                  textAnchor="end"
-                  fill="#a69580"
-                  fontSize="10.5"
-                  fontFamily="Inter, sans-serif"
-                >
-                  {tickVal}
-                </text>
-              </g>
-            );
-          })}
-
-          {list.map((item, idx) => {
-            const qty = Number(item.orderedQuantity || 0);
-            const xCenter = padLeft + slotW * idx + slotW / 2;
-            const barH = qty > 0 ? Math.max(8, (qty / yMax) * plotH) : 0;
-            const y = padTop + plotH - barH;
-            const baselineY = padTop + plotH;
-            const isHovered = hoveredIdx === idx;
-            const lines = splitTwoLines(item.name, 11);
-
-            return (
-              <g
-                key={item.id ?? item.name ?? idx}
-                className="lecker-bar-group"
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-              >
-                <title>{`${item.name}: ${qty} lượt gọi`}</title>
-                <rect
-                  x={padLeft + slotW * idx}
-                  y={padTop}
-                  width={slotW}
-                  height={plotH + padBottom}
-                  fill={isHovered ? "rgba(213, 169, 83, 0.06)" : "transparent"}
-                />
-                <rect
-                  x={xCenter - barW / 2}
-                  y={y}
-                  width={barW}
-                  height={barH}
-                  rx="6"
-                  fill={isHovered ? "url(#leckerDishBarActive)" : "url(#leckerDishBarGrad)"}
-                />
-                <text
-                  x={xCenter}
-                  y={Math.max(14, y - 7)}
-                  textAnchor="middle"
-                  fill={isHovered ? "#fff4cf" : "#fae2a3"}
-                  fontSize="11.5"
-                  fontWeight="700"
-                  fontFamily="Inter, sans-serif"
-                >
-                  {qty}
-                </text>
-                {lines.map((line, lineIdx) => (
-                  <text
-                    key={lineIdx}
-                    x={xCenter}
-                    y={baselineY + 17 + lineIdx * 13}
-                    textAnchor="middle"
-                    fill={isHovered ? "#fff4cf" : "#d9cbb7"}
-                    fontSize="10.5"
-                    fontWeight={isHovered ? "700" : "500"}
-                    fontFamily="Inter, sans-serif"
-                  >
-                    {line}
-                  </text>
-                ))}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </article>
-  );
-}
-
-function TopTablesCard({ tables }) {
+function InteractiveDonutCard({ title, badge, emptyText, ariaLabel, centerUnit, segments }) {
   const [hoveredKey, setHoveredKey] = useState(null);
-  const list = Array.isArray(tables) ? tables.slice(0, 5) : [];
-  const totalCount = list.reduce((sum, t) => sum + Number(t.count || 0), 0);
+  const totalCount = segments.reduce((sum, s) => sum + Number(s.value || 0), 0);
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
 
-  const segments = list.map((tbl, idx) => {
-    const color = TABLE_CHART_COLORS[idx % TABLE_CHART_COLORS.length];
-    const pct = totalCount > 0 ? (Number(tbl.count || 0) / totalCount) * 100 : 0;
-    return { ...tbl, color, pct };
-  });
+  const enriched = segments.map((seg) => ({
+    ...seg,
+    pct: totalCount > 0 ? (Number(seg.value || 0) / totalCount) * 100 : 0,
+  }));
 
-  const activeSeg = hoveredKey ? segments.find((s) => s.key === hoveredKey) : null;
+  const activeSeg = hoveredKey ? enriched.find((s) => s.key === hoveredKey) : null;
   let cumulativeOffset = 0;
 
   return (
     <article className="lecker-chart-card">
       <div className="lecker-chart-card-head">
-        <h3>Bàn đặt nhiều nhất</h3>
-        <span>Biểu đồ tròn · Lượt đặt</span>
+        <h3>{title}</h3>
+        <span>{badge}</span>
       </div>
-      {segments.length === 0 ? (
-        <p className="lecker-chart-empty">Chưa có dữ liệu lượt đặt bàn.</p>
+      {enriched.length === 0 ? (
+        <p className="lecker-chart-empty">{emptyText}</p>
       ) : (
         <div className="lecker-table-donut-wrap">
           <div className="lecker-donut-ring">
-            <svg viewBox="0 0 180 180" role="img" aria-label="Biểu đồ tròn bàn đặt nhiều nhất">
+            <svg viewBox="0 0 180 180" role="img" aria-label={ariaLabel}>
               <circle cx="90" cy="90" r={radius} fill="none" stroke="rgba(213, 169, 83, 0.12)" strokeWidth="22" />
               {totalCount > 0 &&
-                segments.map((seg) => {
+                enriched.map((seg) => {
                   const dash = (seg.pct / 100) * circumference;
                   const offset = -cumulativeOffset;
                   cumulativeOffset += dash;
@@ -520,19 +347,19 @@ function TopTablesCard({ tables }) {
                       onMouseEnter={() => setHoveredKey(seg.key)}
                       onMouseLeave={() => setHoveredKey(null)}
                     >
-                      <title>{`${seg.name}: ${seg.count} lượt (${seg.pct.toFixed(1)}%) · ${vnd(String(seg.revenue))}`}</title>
+                      <title>{seg.tooltip(seg.pct)}</title>
                     </circle>
                   );
                 })}
             </svg>
             <div className="lecker-donut-center">
-              <strong>{activeSeg ? activeSeg.count : totalCount}</strong>
-              <span>{activeSeg ? activeSeg.name : "tổng lượt"}</span>
+              <strong>{activeSeg ? activeSeg.value : totalCount}</strong>
+              <span>{activeSeg ? activeSeg.shortCenter || activeSeg.name : centerUnit}</span>
             </div>
           </div>
 
           <div className="lecker-donut-legend">
-            {segments.map((seg) => {
+            {enriched.map((seg) => {
               const isHovered = hoveredKey === seg.key;
               return (
                 <div
@@ -544,11 +371,11 @@ function TopTablesCard({ tables }) {
                   <span className="lecker-legend-name">
                     <i style={{ background: seg.color }} aria-hidden="true" />
                     <strong>{seg.name}</strong>
-                    {seg.code ? <small>{seg.code}</small> : null}
+                    {seg.subLabel ? <small>{seg.subLabel}</small> : null}
                   </span>
                   <span className="lecker-legend-val">
-                    <strong>{seg.count} lượt</strong>
-                    <small>{seg.pct.toFixed(0)}% · {vnd(String(seg.revenue))}</small>
+                    <strong>{seg.valueLabel}</strong>
+                    <small>{seg.metaLabel(seg.pct)}</small>
                   </span>
                 </div>
               );
@@ -557,6 +384,60 @@ function TopTablesCard({ tables }) {
         </div>
       )}
     </article>
+  );
+}
+
+function TopDishesCard({ items }) {
+  const list = Array.isArray(items) ? items.slice(0, 5) : [];
+  const segments = list.map((item, idx) => {
+    const qty = Number(item.orderedQuantity || 0);
+    return {
+      key: String(item.id ?? item.name ?? idx),
+      name: item.name,
+      shortCenter: "lượt gọi",
+      value: qty,
+      valueLabel: `${qty} lượt`,
+      color: DISH_CHART_COLORS[idx % DISH_CHART_COLORS.length],
+      metaLabel: (pct) => `${pct.toFixed(0)}%${item.price ? ` · ${vnd(String(item.price))}` : ""}`,
+      tooltip: (pct) => `${item.name}: ${qty} lượt gọi (${pct.toFixed(1)}%)`,
+    };
+  });
+
+  return (
+    <InteractiveDonutCard
+      title="Món gọi nhiều nhất"
+      badge="Biểu đồ tròn · Top 5"
+      emptyText="Chưa có dữ liệu gọi món."
+      ariaLabel="Biểu đồ tròn món gọi nhiều nhất"
+      centerUnit="tổng lượt"
+      segments={segments}
+    />
+  );
+}
+
+function TopTablesCard({ tables }) {
+  const list = Array.isArray(tables) ? tables.slice(0, 5) : [];
+  const segments = list.map((tbl, idx) => ({
+    key: tbl.key,
+    name: tbl.name,
+    subLabel: tbl.code || "",
+    shortCenter: tbl.name,
+    value: Number(tbl.count || 0),
+    valueLabel: `${tbl.count} lượt`,
+    color: TABLE_CHART_COLORS[idx % TABLE_CHART_COLORS.length],
+    metaLabel: (pct) => `${pct.toFixed(0)}% · ${vnd(String(tbl.revenue))}`,
+    tooltip: (pct) => `${tbl.name}: ${tbl.count} lượt (${pct.toFixed(1)}%) · ${vnd(String(tbl.revenue))}`,
+  }));
+
+  return (
+    <InteractiveDonutCard
+      title="Bàn đặt nhiều nhất"
+      badge="Biểu đồ tròn · Top 5"
+      emptyText="Chưa có dữ liệu lượt đặt bàn."
+      ariaLabel="Biểu đồ tròn bàn đặt nhiều nhất"
+      centerUnit="tổng lượt"
+      segments={segments}
+    />
   );
 }
 
