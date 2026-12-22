@@ -3,12 +3,12 @@ import { AdminIcon } from "../layout/AdminChrome.jsx";
 const STATE_META = {
   occupied: {
     label: "Đang phục vụ",
-    idleHint: "Khách đang dùng bữa · Chưa có yêu cầu chờ",
+    idleHint: "Đang dùng bữa",
     cta: "Xem đơn bàn",
   },
   empty: {
     label: "Bàn trống",
-    idleHint: "Sẵn sàng đón khách mới",
+    idleHint: "Sẵn sàng đón khách",
     cta: "Mở bàn & tạo QR",
   },
   maintenance: {
@@ -82,6 +82,8 @@ export default function TableFloorGrid({ tables = [], onSelectTable, emptyMessag
         const billCount = item.pendingBillRequests || 0;
         const hasAlert = waiterCount + orderCount + billCount > 0;
 
+        const visualTone = hasAlert ? "alert" : state;
+
         return (
           <button
             key={item.id}
@@ -91,7 +93,7 @@ export default function TableFloorGrid({ tables = [], onSelectTable, emptyMessag
           >
             <div className="sale-table-card-top">
               <div className="sale-table-identity">
-                <span className={`sale-table-icon ${state}`} aria-hidden="true">
+                <span className={`sale-table-icon ${visualTone}`} aria-hidden="true">
                   <AdminIcon name="table" size={18} />
                 </span>
                 <div className="sale-table-heading">
@@ -99,9 +101,9 @@ export default function TableFloorGrid({ tables = [], onSelectTable, emptyMessag
                   <span className="sale-table-code">{item.code}</span>
                 </div>
               </div>
-              <span className={`sale-table-status-pill ${state}`}>
-                <span className={`sale-status-dot ${state}`} aria-hidden="true" />
-                <span>{meta.label}</span>
+              <span className={`sale-table-status-pill ${visualTone}`}>
+                <span className={`sale-status-dot ${visualTone}`} aria-hidden="true" />
+                <span>{hasAlert ? "Cần xử lý" : meta.label}</span>
               </span>
             </div>
 

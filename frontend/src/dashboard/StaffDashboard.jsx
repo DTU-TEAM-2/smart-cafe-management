@@ -215,7 +215,6 @@ export default function StaffDashboard({ onNavigate, layout, expiryNotice }) {
           <div className="lecker-chart-card-head">
             <div className="lecker-chart-title-group">
               <h3 id="staff-floor-title">Sơ đồ bàn trực tiếp</h3>
-              <span className="lecker-chart-period-badge">Bấm vào bàn để xử lý đơn ngay</span>
             </div>
             <span>Tự làm mới mỗi 10 giây</span>
           </div>

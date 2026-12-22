@@ -146,7 +146,6 @@ export default function SalesWorkspace({ account, identityStatus, authorization,
               <div className="lecker-chart-card-head" style={{ marginBottom: 14 }}>
                 <div className="lecker-chart-title-group">
                   <h2 id="table-map-title" style={{ margin: 0 }}>Sơ đồ bàn</h2>
-                  <span className="lecker-chart-period-badge">Chọn bàn để mở đơn & thanh toán</span>
                 </div>
                 <span>Tự đồng bộ mỗi 8 giây</span>
               </div>
