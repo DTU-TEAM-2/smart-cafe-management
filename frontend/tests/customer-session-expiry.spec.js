@@ -74,7 +74,7 @@ test("confirmed ended session removes retry while preserving unresolved order an
   await page.getByRole("button", { name: "GỬI LẠI ĐƠN CHỜ" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Phiên phục vụ đã kết thúc", { exact: true })).toBeVisible();
-  await expect(dialog.getByText(/Đơn trước có thể đã được ghi nhận/)).toBeVisible();
+  await expect(dialog.getByText(/Nhờ nhân viên kiểm tra đơn trước khi đặt lại/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "THỬ LẠI", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "ĐÓNG" }).click();
   const persisted = await page.evaluate(({ session, checkout }) => {

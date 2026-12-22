@@ -18,7 +18,7 @@ test("a guest without a table session can browse but cannot send orders or servi
   await page.getByRole("button", { name: /Giỏ hàng/ }).click();
   await page.getByRole("button", { name: /GỬI ĐƠN ĐẶT MÓN/ }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText(/Giỏ hàng vẫn còn/)).toBeVisible();
+  await expect(dialog.getByText(/Giỏ hàng vẫn được giữ/)).toBeVisible();
   await expect(dialog.getByRole("button", { name: "THỬ LẠI", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "ĐÓNG" }).click();
   await expect(page.getByRole("button", { name: "Giỏ hàng, 1 món" })).toBeVisible();
@@ -26,7 +26,7 @@ test("a guest without a table session can browse but cannot send orders or servi
   await page.getByRole("button", { name: "Dịch vụ và gọi phục vụ" }).click();
   for (const action of ["GỌI PHỤC VỤ NGAY", "YÊU CẦU HÓA ĐƠN"]) {
     await page.getByRole("button", { name: action }).click();
-    await expect(dialog.getByText(/chưa có phiên phục vụ tại bàn/)).toBeVisible();
+    await expect(dialog.getByText(/Chưa mở phiên bàn/)).toBeVisible();
     await dialog.getByRole("button", { name: "ĐÓNG" }).click();
   }
   expect(writes).toEqual([]);
@@ -44,7 +44,7 @@ test("a customer can use Esc and Tab in a service result without losing their pl
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Chưa xác thực bàn" });
   const close = dialog.getByRole("button", { name: "ĐÓNG", exact: true });
-  await expect(dialog).toHaveAccessibleDescription(/chưa có phiên phục vụ tại bàn/);
+  await expect(dialog).toHaveAccessibleDescription(/Chưa mở phiên bàn/);
   await expect(close).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();

@@ -50,8 +50,8 @@ test("account route shares one layout; polling deduplicates notices and logout c
   await page.getByRole("button", { name: "Tài khoản Nhân viên kiểm thử" }).click();
   await page.getByRole("button", { name: "Thông tin tài khoản", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Thông tin cá nhân" })).toBeVisible();
-  await expect(page.getByText("Đà Nẵng", { exact: true })).toBeVisible();
-  await expect(page.getByText("8.000.000", { exact: false })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Tài khoản hiện tại" }).getByText("Đà Nẵng", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Tài khoản hiện tại" }).getByText("8.000.000", { exact: false })).toBeVisible();
   await expect(page.getByRole("banner")).toHaveCount(1);
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await page.getByRole("button", { name: /Thông báo/ }).click();
@@ -98,7 +98,7 @@ test("notification errors can be retried and a wrong recipient snapshot is never
   await expect(page.getByText("Chưa có thông báo.", { exact: true })).toBeVisible();
 });
 
-test("notice read IDs survive leaving the site layout and reset for a new session", async ({ page }) => {
+test("notice read IDs survive portal navigation and reset for a new session", async ({ page }) => {
   await page.clock.install();
   const first = { id: "waiter:1", message: "Thông báo đã xem" };
   const second = { id: "waiter:2", message: "Thông báo mới" };
@@ -114,9 +114,10 @@ test("notice read IDs survive leaving the site layout and reset for a new sessio
   await bell.click();
   await expect(page.getByText(first.message, { exact: true })).toBeVisible();
   await expect(bell).toHaveAccessibleName("Thông báo");
-  await page.evaluate(() => { location.hash = "#customer"; });
-  await expect(bell).toHaveCount(0);
-  await page.evaluate(() => { location.hash = "#top"; });
+  await page.evaluate(() => { location.hash = "#account"; });
+  await expect(page).toHaveURL(/#account$/);
+  await page.evaluate(() => { location.hash = "#staff"; });
+  await expect(page).toHaveURL(/#staff$/);
   await expect(bell).toHaveAccessibleName("Thông báo");
   items = [first, second];
   const refreshed = page.waitForResponse(response => response.url().endsWith("/home/notifications") && response.ok());
@@ -187,6 +188,7 @@ test("a malformed Auth identity and a transient Auth error are never replaced by
 });
 
 test("a denied notification request stops automatic polling until retry", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("smart_cafe_token", "fixture-admin-token"));
   await page.clock.install();
   let calls = 0;
   await page.route("**/api/v1/home/highlights", route => route.fulfill({ json: { newest: [], mostOrdered: [] } }));
@@ -200,10 +202,10 @@ test("a denied notification request stops automatic polling until retry", async 
   const bell = page.getByRole("button", { name: /^Thông báo/ });
   await expect(bell).toBeVisible();
   if (await bell.getAttribute("aria-expanded") === "false") await bell.click();
-  await expect(page.getByRole("alert")).toContainText("Chưa tải được thông báo");
+  await expect(page.getByRole("region", { name: "Thông báo phục vụ" }).getByRole("alert")).toContainText("Chưa tải được thông báo");
   await page.clock.fastForward(15000);
   expect(calls).toBe(1);
-  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await page.getByRole("region", { name: "Thông báo phục vụ" }).getByRole("button", { name: "Thử lại", exact: true }).click();
   await expect(page.getByText("Chưa có thông báo.", { exact: true })).toBeVisible();
   expect(calls).toBe(2);
 });

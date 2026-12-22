@@ -195,7 +195,7 @@ for (const role of ["STAFF", "CUSTOMER"]) test(`${role} cannot open Admin Feedba
   await page.route(`${API}?*`, route => { reads++; return route.fulfill({ json: pageData() }); });
   await page.goto("/#admin-feedback");
   if (role === "STAFF") await expect(page).toHaveURL(/#staff$/);
-  else await expect(page).toHaveURL(/#login(?:\?|$)/);
+  else await expect(page.getByRole("alert")).toContainText("Vui lòng dùng tài khoản có quyền truy cập khu vực quản trị.");
   await expect(page.getByRole("heading", { name: "Quản lý phản hồi" })).toHaveCount(0);
   expect(reads).toBe(0);
 });
