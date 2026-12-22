@@ -212,21 +212,13 @@ export default function HomePage({ tableMenuHref } = {}) {
         <img src="/images/home-coffee-hero.jpg" alt="Không gian và cà phê thủ công LECKER" width="1942" height="809" fetchPriority="high" />
       </div>
       <div className="hero-copy">
-        <p className="eyebrow">Bản sắc cà phê thủ công · Đà Nẵng</p>
+        <p className="eyebrow">Cà phê thủ công · Đà Nẵng</p>
         <h1 id="hero-title"><span>Hương vị nguyên bản</span> CÀ PHÊ LECKER</h1>
-        <p className="hero-subtitle">Mỗi tách cà phê là một câu chuyện — rang mộc mẻ nhỏ, pha chế chuẩn vị và đặt món thông minh ngay tại bàn qua mã QR.</p>
+        <p className="hero-subtitle">Rang mộc mẻ nhỏ, pha chế chuẩn vị mỗi ngày.</p>
         <div className="hero-actions">
           <a className="hero-cta" href={menuHref}>
             {tableMenuHref ? "Về thực đơn tại bàn" : "Khám phá thực đơn"} <span aria-hidden="true">→</span>
           </a>
-          <a className="hero-cta-secondary" href="#news">Tin tức & ưu đãi</a>
-        </div>
-        <div className="hero-meta-strip" aria-label="Thông tin nhanh về quán">
-          <span>08:00 – 22:00 hằng ngày</span>
-          <span aria-hidden="true">·</span>
-          <span>295 Nguyễn Tất Thành</span>
-          <span aria-hidden="true">·</span>
-          <span>Đặt món QR tại bàn</span>
         </div>
       </div>
     </section>

@@ -48,7 +48,6 @@ function Icon({ name }) {
     {name === "phone" && <path d="m8 3 3 5-3 2a10 10 0 0 0 6 6l2-3 5 3v2a3 3 0 0 1-3 3C10 21 3 14 3 6a3 3 0 0 1 3-3Z" />}
     {name === "mail" && <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>}
     {name === "up" && <path d="M12 19V5m-5 5 5-5 5 5" />}
-    {name === "bean" && <><path d="M12 3c-4.4 0-8 4-8 9s3.6 9 8 9 8-4 8-9-3.6-9-8-9Z" /><path d="M12 3c-2 3.5-2 7 0 9s2 5.5 0 9" /></>}
   </svg>;
 }
 
@@ -188,7 +187,6 @@ export default function SiteLayout({ children, account = null, notifications = n
           </strong>
         </div> : <>
         <a className="brand" href="#top" aria-label="LECKER Coffee Cafe Trang chủ">
-          <span className="brand-crest" aria-hidden="true"><Icon name="bean" /></span>
           <span className="brand-text">
             <strong>LECKER</strong>
             <span>Coffee Cafe</span>
