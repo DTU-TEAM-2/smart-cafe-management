@@ -505,18 +505,23 @@
   display: flex;
   flex-direction: column;
   box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.7);
-  animation: slideUp 0.25s ease-out;
+  animation: fadeModal 0.16s ease-out;
 }
 
 @media (min-width: 769px) {
+  .c-modal-overlay {
+    align-items: center;
+    padding: 24px;
+  }
   .c-modal-dialog {
     border-radius: var(--c-modal-radius, 20px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
   }
 }
 
-@keyframes slideUp {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+@keyframes fadeModal {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .c-modal-image {
@@ -901,8 +906,10 @@
 }
 
 .c-textarea {
-  resize: vertical;
-  min-height: 100px;
+  resize: none;
+  min-height: 64px;
+  line-height: 1.55;
+  overflow-y: hidden;
 }
 
 .c-image-upload-preview {

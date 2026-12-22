@@ -6,6 +6,7 @@ export default function CustomerDialog({
   const id = useId();
   const dialogRef = useRef(null);
   const dismissRef = useRef(null);
+  const backdropPointerDownRef = useRef(false);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -39,9 +40,19 @@ export default function CustomerDialog({
       aria-describedby={id + "-detail"} aria-busy={busy || undefined}
       onCancel={event => { event.preventDefault(); if (!busy) onDismiss?.(); }}
       onKeyDown={handleKeyDown}>
-      <div className="c-modal-overlay" onClick={event => {
-        if (dismissOnBackdrop && !busy && event.target === event.currentTarget) onDismiss?.();
-      }}>
+      <div
+        className="c-modal-overlay"
+        onPointerDown={(event) => {
+          backdropPointerDownRef.current = event.target === event.currentTarget;
+        }}
+        onClick={(event) => {
+          const startedOnBackdrop = backdropPointerDownRef.current;
+          backdropPointerDownRef.current = false;
+          if (dismissOnBackdrop && !busy && startedOnBackdrop && event.target === event.currentTarget) {
+            onDismiss?.();
+          }
+        }}
+      >
         <div className="c-modal-dialog" style={{ "--c-modal-radius": `${radius}px` }}>
           {children({ id, dismissRef })}
         </div>

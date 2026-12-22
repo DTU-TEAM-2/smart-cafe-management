@@ -102,7 +102,7 @@ export default function StaffList({
     <section aria-labelledby="staff-list-heading">
       <AdminSearchBar
         title="Quản lý nhân viên"
-        subtitle="Gõ để lọc tức thì theo tên, tài khoản, SĐT hoặc email (hỗ trợ tiếng Việt có/không dấu)"
+        subtitle="Hồ sơ, vai trò và thông tin liên hệ nhân sự"
         headingRef={headingRef}
         placeholder="Tìm nhanh nhân viên theo tên, tài khoản, SĐT…"
         value={draftKeyword}

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { submitFeedback, fetchCsrfToken } from "./customerApi.js";
 import OrderResultModal from "./OrderResultModal.jsx";
+import AutoGrowTextarea from "../components/AutoGrowTextarea.jsx";
 import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 
 export default function FeedbackView({ onNavigateMenu }) {
@@ -51,7 +52,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       setModalResult({
         status: "failure",
         title: "Thiếu thông tin",
-        detail: "Vui lòng nhập họ tên, email và nội dung đánh giá của bạn.",
+        detail: "Vui lòng nhập đủ họ tên, email và nhận xét.",
       });
       return;
     }
@@ -71,7 +72,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       setModalResult({
         status: "success",
         title: "Cảm ơn bạn!",
-        detail: "Phản hồi của bạn đã được gửi thành công tới ban quản lý LECKER Coffee Cafe.",
+        detail: "Đã gửi phản hồi tới LECKER.",
       });
 
       // Clear form
@@ -155,14 +156,15 @@ export default function FeedbackView({ onNavigateMenu }) {
           <label className="c-label" htmlFor="feedback-content">
             Nội dung nhận xét <span style={{ color: "#d5a953" }}>*</span>
           </label>
-          <textarea
+          <AutoGrowTextarea
             id="feedback-content"
             className="c-textarea"
-            placeholder="Chia sẻ về hương vị đồ uống, không gian, thái độ phục vụ..."
+            placeholder="Chia sẻ trải nghiệm của bạn..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
             required
-            rows={4}
+            minRows={2}
+            maxHeight={300}
           />
         </div>
 
@@ -197,9 +199,8 @@ export default function FeedbackView({ onNavigateMenu }) {
               <circle cx="8.5" cy="8.5" r="1.5" />
               <polyline points="21 15 16 10 5 21" />
             </svg>
-            {validatingImages ? "Đang kiểm tra ảnh…" : images.length >= 3 ? "Đã chọn tối đa 3 ảnh" : "Chọn ảnh từ thiết bị (JPEG/PNG ≤ 5MB)"}
+            {validatingImages ? "Đang kiểm tra ảnh…" : images.length >= 3 ? "Đã chọn tối đa 3 ảnh" : "Chọn ảnh (tối đa 3)"}
           </button>
-          <p style={{ color: "#b9aa98", fontSize: "12px" }}>Mỗi ảnh tối đa 4096 × 4096 và 4 triệu điểm ảnh. Ảnh lớn cần giảm kích thước trước khi chọn.</p>
 
           {images.length > 0 && (
             <div className="c-image-upload-preview">

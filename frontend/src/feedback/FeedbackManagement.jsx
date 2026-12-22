@@ -29,7 +29,7 @@ export default function FeedbackManagement({ onForbidden }) {
   return <section className="feedback-management" aria-labelledby="feedback-title">
     <AdminSearchBar
       title="Quản lý phản hồi"
-      subtitle="Gõ để lọc tức thì theo tên khách hàng, email hoặc nội dung — bấm biểu tượng mắt để xem đầy đủ & ảnh đính kèm"
+      subtitle="Đánh giá và góp ý từ khách hàng"
       placeholder="Tìm nhanh phản hồi theo tên khách, email, nội dung…"
       value={keyword}
       onChange={setKeyword}

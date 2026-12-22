@@ -200,7 +200,7 @@ function fallbackErrorMessage(status, operation) {
       : "Dịch vụ nhân sự tạm thời chưa khả dụng (HTTP 503).";
   }
   if (status === 409) {
-    if (operation === "create") return "Username hoặc email đã tồn tại trong hệ thống.";
+    if (operation === "create") return "Tên tài khoản hoặc email đã tồn tại trong hệ thống.";
     if (operation === "update") return "Hồ sơ nhân viên đã thay đổi bởi người khác hoặc email đã được sử dụng. Vui lòng tải lại dữ liệu mới nhất.";
     if (operation === "delete") return "Không thể tự xóa tài khoản đang đăng nhập.";
     return "Xung đột dữ liệu trên máy chủ. Vui lòng tải lại và kiểm tra.";

@@ -28,8 +28,8 @@ afterEach(() => {
 });
 
 test("validateUsername enforces length, leading letter, allowed chars, and reserved names", () => {
-  assert.equal(validateUsername(""), "Username không được để trống.");
-  assert.equal(validateUsername("   "), "Username không được để trống.");
+  assert.equal(validateUsername(""), "Tên tài khoản không được để trống.");
+  assert.equal(validateUsername("   "), "Tên tài khoản không được để trống.");
   assert.match(validateUsername("user1"), /dài hơn 6 ký tự/);
   assert.match(validateUsername("123456"), /dài hơn 6 ký tự/);
   assert.match(validateUsername("9staff01"), /bắt đầu bằng chữ số/);

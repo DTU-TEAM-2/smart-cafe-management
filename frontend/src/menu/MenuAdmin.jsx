@@ -345,7 +345,7 @@ export default function MenuAdmin({ authorization: header, layout, expiryNotice,
             <section aria-label={`Danh sách ${noun}`}>
               <AdminSearchBar
                 title="Quản lý thực đơn"
-                subtitle="Gõ để lọc tức thì theo tên món, mã, danh mục hoặc giá (hỗ trợ tiếng Việt có/không dấu)"
+                subtitle="Danh mục món, đơn giá và trạng thái phục vụ"
                 headingRef={heading}
                 placeholder={`Tìm nhanh ${noun}…`}
                 value={keyword}

@@ -212,7 +212,7 @@ export function CustomerProvider({ children }) {
         status: "failure",
         action: "requiresSession",
         title: "Chưa xác thực bàn",
-        detail: "Bàn chưa có phiên phục vụ trên thiết bị này. Giỏ hàng vẫn còn; vui lòng liên hệ trực tiếp với nhân viên để được hỗ trợ đặt món.",
+        detail: "Chưa quét mã QR bàn. Giỏ hàng vẫn được giữ, hãy gọi nhân viên hỗ trợ.",
       });
       return;
     }
@@ -234,13 +234,13 @@ export function CustomerProvider({ children }) {
           freshItems.forEach((item) => updateCartItemPrice(item.id, item.price));
           if (changes.length) {
             setOrderModalResult({ status: "failure", action: "reviewPrices", title: "Giá món đã thay đổi",
-              detail: "Đã cập nhật giá thực đơn. Vui lòng kiểm tra tổng tiền rồi bấm gửi lại để xác nhận." });
+              detail: "Giá thực đơn vừa cập nhật. Vui lòng kiểm tra lại giỏ hàng." });
             return;
           }
         } catch {
           if (signal.aborted) return;
           setOrderModalResult({ status: "failure", title: "Chưa xác minh được giá",
-            detail: "Không thể tải giá thực đơn hiện tại. Vui lòng kiểm tra kết nối và thử lại." });
+            detail: "Không tải được giá món. Vui lòng thử lại." });
           return;
         }
         orderPayload = cart
@@ -304,7 +304,7 @@ export function CustomerProvider({ children }) {
       setOrderModalResult({
         status: "success",
         title: "Đặt món thành công!",
-        detail: `Đơn #${batchResult.id} đã được gửi tới quầy pha chế. Bạn có thể chỉnh sửa hoặc hủy món trong vòng 3 phút tại mục Đơn món.`,
+        detail: `Đã gửi đơn #${batchResult.id} tới quầy (sửa/hủy trong 3 phút).`,
       });
     } catch (err) {
       if (signal.aborted) return;
@@ -315,8 +315,8 @@ export function CustomerProvider({ children }) {
           action: "requiresSession",
           title: guestSessionStatusCopy(sessionClosedReason ?? guestSessionClosedReason(session)),
           detail: attempt && replay
-            ? "Vui lòng xin mã mới. Đơn trước có thể đã được ghi nhận; hãy nhờ nhân viên kiểm tra trước khi đặt lại."
-            : "Giỏ hàng vẫn còn trên thiết bị. Vui lòng liên hệ nhân viên để đặt món hoặc xin mã mới.",
+            ? "Phiên bàn đã kết thúc. Nhờ nhân viên kiểm tra đơn trước khi đặt lại."
+            : "Phiên bàn đã kết thúc. Liên hệ nhân viên để lấy mã mới.",
         });
         return;
       }

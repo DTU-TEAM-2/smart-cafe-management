@@ -16,6 +16,19 @@ import {
 const normalize = value => value.trim().toLocaleLowerCase("vi");
 const PAGE_SIZE = 10;
 
+function localizeTableError(rawMessage, status) {
+  const msg = String(rawMessage || "").trim();
+  if (/the id has existed/i.test(msg) || status === 409) {
+    if (/existed/i.test(msg)) {
+      return "Mã bàn đã tồn tại. Vui lòng chọn mã khác (VD: TB010).";
+    }
+  }
+  if (/some of fields are invalid/i.test(msg)) {
+    return "Mã bàn chưa hợp lệ. Dùng định dạng TB + 3 chữ số (VD: TB007).";
+  }
+  return msg || "Không thể lưu thông tin bàn.";
+}
+
 // Full-width mFilm table with luxury Eye Detail + QR modal, Add/Edit modal, and Delete modal.
 export default function TableManagementPreview({ authorization, onGuardChange, onAccessDenied, layout, expiryNotice }) {
   const live = Boolean(authorization);
@@ -87,9 +100,9 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     }
     try {
       for (const table of targets) {
-        const ok = await mutate(`/${table.id}?expectedVersion=${table.version}`, { method: "DELETE" });
-        if (!ok) {
-          setBulkError(`Không thể xóa bàn ${table.displayId || table.code}. Bàn có thể đang có phiên phục vụ mở hoặc chờ thanh toán.`);
+        const res = await mutate(`/${table.id}?expectedVersion=${table.version}`, { method: "DELETE" });
+        if (!res.ok) {
+          setBulkError(res.message || `Không thể xóa bàn ${table.displayId || table.code}. Bàn có thể đang có phiên phục vụ mở hoặc chờ thanh toán.`);
           return;
         }
       }
@@ -137,12 +150,12 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
   const loading = live && !fetchFailed && serverPage?.attempt !== attempt;
 
   async function mutate(path, options) {
-    if (operation.current || mustReload) return false;
+    if (operation.current || mustReload) return { ok: false, message: "Hệ thống đang xử lý, vui lòng thử lại." };
     const signal = lifetime.current.signal;
     operation.current = true; setBusy(true);
     try {
       const saved = await tableRequest(authorization, path, { ...options, signal });
-      if (signal.aborted) return false;
+      if (signal.aborted) return { ok: false, message: "" };
       if (options.method === "POST" && saved) {
         const added = { ...saved, key: saved.id, displayId: saved.code };
         setTables(current => [...current.filter(t => t.id !== added.id), added]);
@@ -157,15 +170,19 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
       if (options.method === "POST") {
         setPage(0); setQuery(""); setStateFilter("ALL");
       }
-      setNotice("Đã lưu thay đổi."); return true;
+      setNotice("Đã lưu thay đổi."); return { ok: true };
     } catch (failure) {
       if (!signal.aborted) {
-        if (accessFailure(failure)) return false;
+        if (accessFailure(failure)) return { ok: false, message: "" };
         const uncertain = !failure.status || failure.status >= 500;
+        const localized = uncertain
+          ? "Chưa xác định kết quả lưu. Vui lòng tải lại danh sách trước khi thao tác tiếp."
+          : localizeTableError(failure.message, failure.status);
         setMustReload(uncertain);
-        setError(uncertain ? "Chưa xác định kết quả lưu. Vui lòng tải lại danh sách trước khi thao tác tiếp." : failure.message);
+        setError(localized);
+        return { ok: false, message: localized };
       }
-      return false;
+      return { ok: false, message: "" };
     } finally { operation.current = false; setBusy(false); }
   }
 
@@ -225,13 +242,13 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     clearFeedback();
     if (!adding && !editingTable) return "Vui lòng chọn một bàn trước khi lưu.";
     if (live) {
-      await mutate(adding ? "" : `/${editingTable.id}`, {
+      const res = await mutate(adding ? "" : `/${editingTable.id}`, {
         method: adding ? "POST" : "PATCH",
         expectedTable: editingTable,
         body: tableWriteBody(adding ? { code: values.displayId, state: values.state }
           : { state: values.state, expectedVersion: editingTable.version }),
       });
-      return null;
+      return res.ok ? null : (res.message || "Không thể lưu thông tin bàn.");
     }
     if (tables.some(table => table.key !== editingKey && normalize(table.displayId) === normalize(values.displayId))) {
       return "ID đã tồn tại trong danh sách thử. Vui lòng nhập lại.";
@@ -263,7 +280,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
     <div className={`table-preview${live && layout ? " table-preview-integrated" : ""}`} id="table-main">
       <AdminSearchBar
         title="Quản lý bàn & Mã QR"
-        subtitle="Gõ để lọc tức thì theo mã bàn, tên bàn hoặc trạng thái — bấm biểu tượng mắt để xem chi tiết & tạo mã QR"
+        subtitle="Danh sách bàn, tình trạng thiết bị và mã QR"
         placeholder="Tìm mã bàn, tên bàn, trạng thái…"
         value={query}
         disabled={busy || mustReload}
@@ -364,7 +381,7 @@ export default function TableManagementPreview({ authorization, onGuardChange, o
 
       <fieldset disabled={busy || (loading && tables.length === 0) || mustReload} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         {notice ? <p className="table-feedback" role="status">{notice}</p> : null}
-        {error ? <p className="table-error" role="alert">{error}</p> : null}
+        {error && !adding && !editingTable && !removing ? <p className="table-error" role="alert">{error}</p> : null}
 
         <DeleteBar
           count={selectedIds.length}
@@ -804,14 +821,19 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
   async function submit(event) {
     event.preventDefault();
     const nextErrors = {};
-    if (!displayId.trim()) nextErrors.displayId = "Vui lòng nhập mã bàn.";
+    const trimmedId = displayId.trim();
+    const normalizedId = live && !isEditing ? trimmedId.toUpperCase() : trimmedId;
+    if (!normalizedId) nextErrors.displayId = "Vui lòng nhập mã bàn.";
+    else if (live && !isEditing && !/^TB\d{3}$/.test(normalizedId)) {
+      nextErrors.displayId = "Mã bàn phải đúng định dạng TB + 3 chữ số (VD: TB007, TB012).";
+    }
     if (!state.trim()) nextErrors.state = "Vui lòng nhập tình trạng bàn (Tốt hoặc Lỗi).";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       form.current.elements.namedItem(Object.keys(nextErrors)[0])?.focus();
       return;
     }
-    const message = await onSave({ displayId: displayId.trim(), state: state.trim() });
+    const message = await onSave({ displayId: normalizedId, state: state.trim() });
     if (message) { setErrors({ displayId: message }); form.current.elements.namedItem("displayId")?.focus(); }
   }
 
@@ -826,12 +848,9 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
         required
         placeholder="VD: TB007"
         aria-invalid={Boolean(errors.displayId)}
-        aria-describedby={`table-id-help${errors.displayId ? " table-id-error" : ""}`}
+        aria-describedby={errors.displayId ? "table-id-error" : undefined}
         onChange={event => changeDraft(event.target.value, state)}
       />
-      <small id="table-id-help">
-        {live ? "Mã dạng TB001 hoặc T001; giữ nguyên khi sửa." : table ? "Mã bàn giữ nguyên khi sửa." : "Nhập mã bàn thử nghiệm."}
-      </small>
       {errors.displayId && <p id="table-id-error" className="table-error" role="alert">{errors.displayId}</p>}
 
       <label htmlFor="table-state">Tình trạng *</label>
@@ -842,7 +861,7 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
           value={state}
           required
           aria-invalid={Boolean(errors.state)}
-          aria-describedby={`table-state-help${errors.state ? " table-state-error" : ""}`}
+          aria-describedby={errors.state ? "table-state-error" : undefined}
           onChange={event => changeDraft(displayId, event.target.value)}
         >
           <option value="Tốt">Tốt — Đang hoạt động</option>
@@ -856,13 +875,10 @@ function TableEditor({ table, onSave, onCancel, live, busy, onDirtyChange }) {
           required
           aria-invalid={Boolean(errors.state)}
           placeholder="Tốt hoặc Lỗi"
-          aria-describedby={`table-state-help${errors.state ? " table-state-error" : ""}`}
+          aria-describedby={errors.state ? "table-state-error" : undefined}
           onChange={event => changeDraft(displayId, event.target.value)}
         />
       )}
-      <small id="table-state-help">
-        {live ? "Chọn Tốt hoặc Lỗi. Trạng thái trống/đang phục vụ tự cập nhật theo phiên bàn." : "Nhập tình trạng bàn (Tốt hoặc Lỗi)."}
-      </small>
       {errors.state && <p id="table-state-error" className="table-error" role="alert">{errors.state}</p>}
 
       <div className="lecker-detail-footer" style={{ marginTop: 18 }}>

@@ -57,9 +57,7 @@ export default function SalesWorkspace({ account, identityStatus, authorization,
           {!showOrders ? (
             <AdminSearchBar
               title="Bán hàng & Sơ đồ bàn"
-              subtitle={isAdmin
-                ? "Chọn một bàn để xem đơn gọi món, tạo mã QR mời khách hoặc xác nhận thanh toán"
-                : "Chọn một bàn để theo dõi món khách gọi, tiếp nhận yêu cầu phục vụ và lập hóa đơn"}
+              subtitle="Sơ đồ bàn, đơn món và thanh toán trực tiếp"
               placeholder="Tìm nhanh theo mã bàn, tên bàn, trạng thái…"
               value={tableQuery}
               onChange={setTableQuery}
@@ -364,25 +362,27 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
           try {
             const createdBill = checkedBillSnapshot(result, result?.id, data.sessionCode);
             setSnapshot(createdBill);
-            if (createdBill.status === "PENDING") setNotice("Đã tạo hóa đơn chờ xác nhận thanh toán.");
+            if (createdBill.status === "PENDING") setNotice("Đã tạo hóa đơn.");
           } finally {
             refresh();
           }
         })}>Tạo hóa đơn</button>
-      {isAdmin && bill && <button type="button" disabled={busy} onClick={() => void execute(options =>
+      {bill && <button type="button" disabled={busy} onClick={() => void execute(options =>
         readApi(`/api/v1/bills/${encodeURIComponent(bill.id)}`, options), result => {
           checkedBillSnapshot(result, bill.id, data.sessionCode, currentSnapshot, paymentAttempt?.expectedAmount);
           setSnapshot(previous => previous?.id === result.id && previous.sessionCode === result.sessionCode
             && previous.status === "PAID" && result.status === "PENDING" ? previous : result);
         })}>Xem hóa đơn hiện tại</button>}
-      {isAdmin && paid && <button type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
+      {isAdmin && paid && <button className="sale-primary" type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
     </div>
-    {bill && <p className="sale-muted">{paymentConfirmed ? "Hóa đơn đã thanh toán." : "Phiên đã có hóa đơn chờ xử lý."}</p>}
+    {bill && <p className="sale-muted">{paymentConfirmed
+      ? "Đã thanh toán"
+      : (isAdmin ? "Chờ xác nhận thu tiền" : "Chờ Quản trị viên thu tiền")}</p>}
     {busy && <p role="status">Đang xử lý…</p>}
     {error && !visibleDialog && <p role="alert" className="sale-error">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {storageError && !visibleDialog && <p role="alert" className="sale-error">{storageError}</p>}
-    {isAdmin && currentSnapshot && <section className={`sale-invoice${currentSnapshot.status === "PAID" ? " sale-receipt" : ""}`} aria-label="Nội dung hóa đơn">
+    {currentSnapshot && <section className={`sale-invoice${currentSnapshot.status === "PAID" ? " sale-receipt" : ""}`} aria-label="Nội dung hóa đơn">
       <div className="receipt-print-only receipt-print-brand" aria-hidden="true">
         <div className="receipt-brand-name">LECKER</div>
         <div className="receipt-brand-sub">COFFEE CAFE · SPECIALTY ROASTERY</div>
@@ -400,12 +400,22 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
         <p><strong>Cảm ơn quý khách đã ghé LECKER!</strong></p>
         <p>Hẹn gặp lại quý khách · Wi-Fi: LECKER_CAFE</p>
       </div>
-      {currentSnapshot.status === "PAID" ? <button className="sale-print-button" type="button" onClick={() => window.print()}>In hóa đơn (K80)</button>
-        : payable && <button className="sale-primary" type="button" disabled={writesDisabled || Boolean(storageError)} onClick={() => openDialog({
+      {isAdmin ? (
+        currentSnapshot.status === "PAID" ? (
+          <div className="sale-actions" style={{ marginTop: 12 }}>
+            <button className="sale-print-button" type="button" onClick={() => window.print()}>In hóa đơn (K80)</button>
+            {paid && <button className="sale-primary" type="button" disabled={writesDisabled} onClick={() => openDialog({ type: "reset", code: data.sessionCode })}>Đặt lại bàn</button>}
+          </div>
+        ) : payable && <button className="sale-primary" type="button" disabled={writesDisabled || Boolean(storageError)} onClick={() => openDialog({
           type: "pay", code: data.sessionCode, billId: currentSnapshot.id,
           expectedAmount: paymentAttempt?.expectedAmount ?? currentSnapshot.totalAmount,
           method: paymentAttempt?.method ?? "CASH", reference: paymentAttempt?.referenceCode ?? "",
-        })}>{paymentAttempt ? "Đối soát thu tiền" : "Xác nhận thu tiền"}</button>}
+        })}>{paymentAttempt ? "Đối soát thu tiền" : "Xác nhận thu tiền"}</button>
+      ) : (
+        <p className="sale-muted" style={{ marginTop: 8 }}>
+          {currentSnapshot.status === "PAID" ? "Hóa đơn đã hoàn tất thanh toán." : "Chờ Quản trị viên xác nhận thu tiền để hoàn tất hóa đơn."}
+        </p>
+      )}
     </section>}
     {visibleDialog && <ConfirmDialog title={dialog.type === "reset" ? "Đặt lại bàn" : "Xác nhận thu tiền"} busy={busy} stale={stale} onDismiss={dismissDialog}
       onConfirm={() => {
@@ -437,7 +447,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
             });
             return verifiedPaymentBill(receipt, dialog.billId, dialog.code, command, expectedAmount, currentSnapshot);
           }, confirmedBill => {
-            setSnapshot(confirmedBill); setDialog(null); setNotice("Đã xác nhận thu tiền. Có thể in hóa đơn."); refresh();
+            setSnapshot(confirmedBill); setDialog(null); setNotice("Đã xác nhận thu tiền."); refresh();
           }, failure => {
             // Checkout validates a new command before any write. A 400 on
             // replay cannot settle an earlier request that may have committed.
@@ -455,8 +465,7 @@ function OrderActions({ path, data, table, isAdmin, authorization, credentials, 
           <span>Số tiền cần thu</span>
           <strong>{vnd(dialog.expectedAmount)}</strong>
         </div>
-        {!paymentAttempt && <p className="sale-muted">Chỉ xác nhận khi đã nhận đủ số tiền trên.</p>}
-        {paymentAttempt && !busy && <p role="status">Chưa xác nhận kết quả thu tiền. Chỉ gửi lại giao dịch đã nhập để đối soát.</p>}
+        {paymentAttempt && !busy && <p role="status">Đang đối soát giao dịch trước đó.</p>}
         <label>Phương thức<select value={dialog.method} disabled={busy || Boolean(paymentAttempt)} onChange={event => {
           const method = event.target.value;
           setDialog(previous => ({ ...previous, method, reference: method === "CASH" ? "" : previous.reference }));

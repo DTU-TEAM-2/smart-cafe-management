@@ -103,10 +103,10 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
             {sessionClosedReason ? (
               <>
                 <strong>{guestSessionStatusCopy(sessionClosedReason)}.</strong>{" "}
-                Bạn vẫn có thể xem thực đơn và thông tin đã lưu. Hãy xin mã mới từ nhân viên; nếu chưa rõ đơn trước đã gửi chưa, nhờ nhân viên kiểm tra trước khi đặt lại.
+                Vẫn xem được thực đơn · Liên hệ nhân viên để lấy mã mới.
               </>
             ) : (
-              "Chưa có phiên phục vụ tại bàn. Bạn vẫn có thể xem đầy đủ thực đơn; hãy quét mã QR tại bàn hoặc liên hệ nhân viên để đặt món trực tiếp."
+              "Chế độ xem thực đơn · Quét mã QR tại bàn để đặt món."
             )}
           </span>
         </div>
@@ -147,13 +147,13 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
           onPrimaryAction={
             orderModalResult.status === "success"
               ? () => {
-                  setOrderModalResult(null);
                   setCurrentTab("orders");
+                  setOrderModalResult(null);
                 }
               : orderModalResult.action === "reviewPrices"
               ? () => {
-                  setOrderModalResult(null);
                   setCurrentTab("cart");
+                  setOrderModalResult(null);
                 }
               : (orderModalResult.action === "requiresSession" || sessionClosedReason) ? undefined
               : () => {
@@ -162,8 +162,8 @@ export default function CustomerLayout({ onNavigateHome, embeddedInSite = false 
                 }
           }
           onSecondaryAction={orderModalResult.status === "success" ? () => {
-            setOrderModalResult(null);
             setCurrentTab("menu");
+            setOrderModalResult(null);
           } : undefined}
           onClose={() => setOrderModalResult(null)}
         />

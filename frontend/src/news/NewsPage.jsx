@@ -3,6 +3,7 @@ import { useAuth } from "../auth/useAuth.js";
 import { getCurrentUserApi } from "../auth/authApi.js";
 import NewsImage, { fallbackNewsCover } from "./NewsImage.jsx";
 import NewsEditor from "./NewsEditor.jsx";
+import FormattedArticleBody from "./FormattedArticleBody.jsx";
 import { AdminIcon, NavArrows } from "../layout/AdminChrome.jsx";
 import { matchesAnyViField } from "../layout/AdminTableKit.jsx";
 import { audienceNames, hasNewsVersion, isNewsDetail, isNewsPage, matchesNewsScope, newsDate, isUncertainNewsWrite, NewsApiError, newsError, newsRequest, statusNames } from "./newsApi.js";
@@ -319,7 +320,7 @@ function NewsDetail({ id, request, authorization, role, revision, inShell }) {
       </div>
     </header>
     <div className="news-article-card">
-      <div className="news-article-body">{post.body}</div>
+      <FormattedArticleBody content={post.body} />
       {extraImages.length > 0 && <div className="news-gallery">{extraImages.map((image, index) => <NewsImage request={request} key={image.mediaId} url={image.secureUrl} authorization={authorization} alt={`Ảnh ${index + 2} của bài viết ${post.title}`} fallbackSeed={`${post.id}:${index}`} />)}</div>}
     </div>
     {related.length > 0 && (

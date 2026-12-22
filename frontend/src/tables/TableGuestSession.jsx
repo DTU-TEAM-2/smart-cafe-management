@@ -13,8 +13,6 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
   const copiedLink = useRef(null);
   const { id, code, name, status } = table;
   const url = invitation?.url ?? "";
-  const host = window.location.hostname.toLowerCase();
-  const localOnly = host === "localhost" || host === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(host);
 
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => {
@@ -78,7 +76,6 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
 
   return <section className="table-guest-session" aria-labelledby="table-guest-session-title">
     <h3 id="table-guest-session-title">Phiên gọi món · {code}</h3>
-    <p>Quản lý mở bàn và đưa mã cho khách đang ngồi tại bàn. Nếu bàn đã mở, thao tác này chỉ lấy mã mới.</p>
     {status !== "ACTIVE" && <p role="status">Bàn đang ngừng phục vụ.</p>}
     <button type="button" className="lecker-btn-gold" onClick={open} disabled={busy || status !== "ACTIVE"}>
       {busy ? "Đang chuẩn bị mã…" : "Mở phiên / lấy mã mời"}
@@ -86,11 +83,7 @@ export default function TableGuestSession({ authorization, table, onAccessDenied
     {error && <p className="table-error" role="alert">{error}</p>}
     {invitation && <div className="table-guest-invite">
       {qr && <img className="table-guest-qr" src={qr} alt={"Mã QR tham gia bàn " + code} />}
-      <p>Chỉ chia sẻ với khách tại bàn này. Hạn dùng mã: {formatExpiry.format(new Date(invitation.joinExpiresAt))}.</p>
-      {localOnly && <p className="table-guest-local-note">
-        Mã từ địa chỉ cục bộ chỉ mở được trên máy này. Để khách quét bằng điện thoại,
-        hãy mở LECKER bằng địa chỉ mà điện thoại truy cập được rồi lấy mã lại.
-      </p>}
+      <p>Hạn dùng mã: {formatExpiry.format(new Date(invitation.joinExpiresAt))}.</p>
       <label htmlFor="table-guest-link">Liên kết mời vào bàn</label>
       <input id="table-guest-link" ref={copiedLink} value={url} readOnly />
       <div className="table-preview-actions">

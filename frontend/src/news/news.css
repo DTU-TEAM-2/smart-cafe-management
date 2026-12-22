@@ -362,7 +362,7 @@
 .news-form-panel h2 { font: 700 23px/1.35 var(--serif); color: var(--gold); margin: 0 0 22px; }
 .news-form-panel > label:not(.news-upload-zone) { display: block; font-size: 13px; margin-bottom: 9px; }
 .news-form-panel input:not([type="checkbox"]), .news-form-panel textarea, .news-form-panel select { width: 100%; }
-.news-form-panel textarea { resize: vertical; }
+.news-form-panel textarea { resize: none; }
 .news-form-panel textarea::placeholder, .news-form-panel input::placeholder { color: #928475; }
 .news-form-panel > label ~ label { margin-top: 24px; }
 .news-form-panel input[aria-invalid="true"], .news-form-panel textarea[aria-invalid="true"] { border-color: #e4a38a; }
@@ -376,7 +376,135 @@
 .news-error .news-actions { margin-top: 12px; align-items: center; }
 .news-error .news-actions .news-button { margin-top: 0; }
 .news-error .news-actions .news-text-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
-.news-body-input { min-height: 300px; }
+.news-rich-editor {
+  border: 1px solid rgba(213, 169, 83, 0.28);
+  border-radius: 10px;
+  background: #191512;
+  overflow: hidden;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.news-rich-editor:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(217, 181, 115, 0.18);
+}
+.news-rich-editor.is-invalid {
+  border-color: #e4a38a;
+}
+.news-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(213, 169, 83, 0.16);
+  flex-wrap: wrap;
+}
+.news-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.news-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #e6d7c3;
+  font: 600 13px/1 var(--sans);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.news-tool-btn:hover:not(:disabled) {
+  background: rgba(217, 181, 115, 0.16);
+  border-color: rgba(217, 181, 115, 0.32);
+  color: #f9edda;
+}
+.news-tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.news-tool-preview {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 181, 115, 0.28);
+  background: rgba(217, 181, 115, 0.08);
+  color: #ecc572;
+  font: 600 12px/1 var(--sans);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.news-tool-preview:hover:not(:disabled),
+.news-tool-preview.is-active {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #17120e;
+}
+.news-rich-editor .news-body-input {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 12px;
+  box-shadow: none;
+  outline: none;
+}
+.news-rich-preview {
+  min-height: 84px;
+  padding: 12px 14px;
+  color: #f4ede2;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.news-rich-preview-empty {
+  margin: 0;
+  color: #928475;
+  font-style: italic;
+}
+.news-article-body.is-rich,
+.news-rich-preview-body.is-rich {
+  display: grid;
+  gap: 12px;
+}
+.news-rich-p { margin: 0; }
+.news-rich-h2 {
+  margin: 8px 0 2px;
+  font: 700 20px/1.35 var(--serif);
+  color: #f7e6c4;
+}
+.news-rich-h3 {
+  margin: 6px 0 2px;
+  font: 700 17px/1.4 var(--serif);
+  color: #f0d7a8;
+}
+.news-rich-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.news-rich-quote {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--gold);
+  background: rgba(217, 181, 115, 0.08);
+  border-radius: 0 8px 8px 0;
+  color: #e5d5bf;
+  font-style: italic;
+}
+.news-rich-hr {
+  border: 0;
+  border-top: 1px solid rgba(217, 181, 115, 0.22);
+  margin: 6px 0;
+}
 .news-panel-title { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
 .news-panel-title h2 { margin-bottom: 12px; }
 .news-panel-title span { font-size: 12px; color: var(--muted); }

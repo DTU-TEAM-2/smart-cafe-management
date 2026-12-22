@@ -30,9 +30,10 @@ export default function OrderResultModal({
                 <button
                   type="button"
                   className="c-btn-primary"
-                  onClick={() => {
+                  onClick={(event) => {
+                    event.stopPropagation();
                     onPrimaryAction();
-                    onClose();
+                    onClose?.();
                   }}
                 >
                   {primaryText || "XÁC NHẬN"}
@@ -43,7 +44,10 @@ export default function OrderResultModal({
                 ref={dismissRef}
                 className="c-btn-icon"
                 style={{ width: "100%", height: "44px", color: "#b9aa98", fontSize: "13px" }}
-                onClick={onSecondaryAction ?? onClose}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  (onSecondaryAction ?? onClose)();
+                }}
               >
                 {secondaryText || "ĐÓNG"}
               </button>

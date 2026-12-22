@@ -81,7 +81,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng gọi trực tiếp nhân viên.",
+        detail: "Chưa mở phiên bàn. Vui lòng gọi trực tiếp nhân viên.",
       });
       return;
     }
@@ -106,7 +106,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "success",
         title: "Đã gọi nhân viên!",
-        detail: "Yêu cầu hỗ trợ của bạn đã được chuyển đến nhân viên phục vụ bàn. Để tránh gửi trùng lặp, bạn có thể gửi lại sau 60 giây nếu cần thêm hỗ trợ.",
+        detail: "Nhân viên đã nhận tín hiệu và sẽ tới ngay (gửi lại sau 60s).",
       });
     } catch (err) {
       if (err.guestSessionEnded) {
@@ -114,7 +114,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         setResultModal({
           status: "failure",
           title: guestSessionStatusCopy(guestSessionClosedReason(session)),
-          detail: "Vui lòng liên hệ trực tiếp với nhân viên. Nếu đã gửi yêu cầu trước đó, hãy nhờ nhân viên kiểm tra.",
+          detail: "Phiên bàn đã kết thúc. Vui lòng liên hệ trực tiếp nhân viên.",
         });
         return;
       }
@@ -124,15 +124,15 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         startCooldown("waiter", sec * 1000);
         setResultModal({
           status: "success",
-          title: "Yêu cầu đang được xử lý",
-          detail: err.message || "Nhân viên đã nhận tín hiệu từ bàn của bạn và đang tới ngay. Vui lòng đợi trong giây lát.",
+          title: "Đang xử lý yêu cầu",
+          detail: err.message || "Nhân viên đã nhận tín hiệu và đang tới.",
         });
         return;
       }
       setResultModal({
         status: "failure",
         title: "Gửi yêu cầu thất bại",
-        detail: err.message || "Hiện chưa thể gửi yêu cầu gọi nhân viên. Vui lòng gọi trực tiếp.",
+        detail: err.message || "Chưa gửi được yêu cầu. Vui lòng gọi trực tiếp.",
       });
     } finally {
       setLoadingType(null);
@@ -145,7 +145,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Thiết bị này chưa có phiên phục vụ tại bàn. Vui lòng yêu cầu thanh toán trực tiếp với nhân viên.",
+        detail: "Chưa mở phiên bàn. Vui lòng báo thanh toán trực tiếp nhân viên.",
       });
       return;
     }
@@ -170,7 +170,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
       setResultModal({
         status: "success",
         title: "Đã yêu cầu thanh toán!",
-        detail: "Nhân viên thu ngân đang chuẩn bị hóa đơn và sẽ mang tới bàn của bạn trong ít phút.",
+        detail: "Nhân viên sẽ mang hóa đơn tới bàn ngay.",
       });
     } catch (err) {
       if (err.guestSessionEnded) {
@@ -178,7 +178,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         setResultModal({
           status: "failure",
           title: guestSessionStatusCopy(guestSessionClosedReason(session)),
-          detail: "Vui lòng liên hệ trực tiếp với nhân viên. Nếu đã gửi yêu cầu trước đó, hãy nhờ nhân viên kiểm tra.",
+          detail: "Phiên bàn đã kết thúc. Vui lòng liên hệ trực tiếp nhân viên.",
         });
         return;
       }
@@ -189,14 +189,14 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         setResultModal({
           status: "success",
           title: "Đang chuẩn bị hóa đơn",
-          detail: err.message || "Yêu cầu thanh toán của bàn đã được ghi nhận. Nhân viên sẽ mang hóa đơn tới ngay.",
+          detail: err.message || "Đã ghi nhận yêu cầu hóa đơn.",
         });
         return;
       }
       setResultModal({
         status: "failure",
-        title: "Yêu cầu thanh toán thất bại",
-        detail: err.message || "Không thể gửi yêu cầu thanh toán lúc này. Vui lòng liên hệ nhân viên.",
+        title: "Yêu cầu thất bại",
+        detail: err.message || "Chưa gửi được yêu cầu. Vui lòng báo nhân viên.",
       });
     } finally {
       setLoadingType(null);
@@ -226,7 +226,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
 
         {waiterRemaining > 0 && (
           <p className="c-cooldown-pill" role="status">
-            Đã gửi tín hiệu tới nhân viên · Có thể gọi lại sau {waiterRemaining}s
+            Đã gọi nhân viên · Chờ {waiterRemaining}s
           </p>
         )}
 
@@ -261,7 +261,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
 
         {billRemaining > 0 && (
           <p className="c-cooldown-pill" role="status">
-            Đang chuẩn bị hóa đơn · Có thể gửi lại sau {billRemaining}s
+            Đã yêu cầu hóa đơn · Chờ {billRemaining}s
           </p>
         )}
 

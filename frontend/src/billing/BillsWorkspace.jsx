@@ -176,7 +176,7 @@ function BillList({ authorization, credentials, isAdmin, onDenied }) {
     <section className="billing-list" aria-label="Danh sách hóa đơn">
       <AdminSearchBar
         title="Quản lý hóa đơn"
-        subtitle="Gõ để lọc tức thì theo mã hóa đơn, bàn, người lập hoặc trạng thái (hỗ trợ tiếng Việt có/không dấu)"
+        subtitle="Lịch sử hóa đơn và trạng thái thanh toán"
         placeholder="Tìm nhanh theo mã hóa đơn, người lập, bàn…"
         value={keyword}
         disabled={loading && data.content.length === 0}

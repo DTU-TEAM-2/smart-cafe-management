@@ -69,9 +69,9 @@ export default function LoginPage({ onNavigate, returnHref = "#top" }) {
         <AuthSidebar
           title={"Một tách cà phê.\nMột ngày thật đẹp."}
           description="Chào mừng bạn trở lại với LECKER."
-          backHref={returnHref}
-          backLabel={returnHref === "#customer" ? "Về thực đơn" : "Về trang chủ"}
-          onBack={() => handleNavigate(returnHref)}
+          backHref="#top"
+          backLabel="Về trang chủ"
+          onBack={() => handleNavigate("#top")}
         />
 
         {/* Right Column: Clean Login Form Panel */}

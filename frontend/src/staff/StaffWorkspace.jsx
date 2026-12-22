@@ -221,7 +221,7 @@ export default function StaffWorkspace({
           };
         });
         setDeleteTarget(null);
-        reloadList(`Đã chuyển nhân viên ${deletedName} sang trạng thái Ngừng hoạt động.`);
+        reloadList(`Đã ngừng hoạt động: ${deletedName}.`);
       });
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -253,7 +253,7 @@ export default function StaffWorkspace({
             data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - removedIds.size) },
           };
         });
-        reloadList(`Đã chuyển ${targets.length} nhân viên sang trạng thái Ngừng hoạt động.`);
+        reloadList(`Đã ngừng hoạt động ${targets.length} nhân viên.`);
       }
     });
   }
@@ -304,8 +304,8 @@ export default function StaffWorkspace({
       closeEditor(false);
       reloadList(
         editing
-          ? `Đã cập nhật thông tin nhân viên ${saved.fullName} (@${saved.username}).`
-          : `Đã thêm nhân viên ${saved.fullName} (@${saved.username}). Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
+          ? `Đã cập nhật nhân viên ${saved.fullName}.`
+          : `Đã thêm nhân viên ${saved.fullName} (@${saved.username}).`,
       );
     });
   }
@@ -319,8 +319,8 @@ export default function StaffWorkspace({
     closeEditor(false);
     reloadList(
       pendingSave.editing
-        ? `Đã kiểm tra: thông tin nhân viên ${verified.fullName} (@${verified.username}) đã được cập nhật trên máy chủ.`
-        : `Đã kiểm tra: nhân viên ${verified.fullName} (@${verified.username}) đã được tạo trên máy chủ. Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
+        ? `Đã xác nhận cập nhật ${verified.fullName}.`
+        : `Đã xác nhận thêm mới ${verified.fullName}.`,
     );
   }
 

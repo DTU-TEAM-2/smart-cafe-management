@@ -99,7 +99,6 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
 
   return <form className="panel editor" noValidate onSubmit={submit}>
     <h2>{value ? 'Chỉnh sửa' : 'Thêm'} {isItem ? 'món' : 'nhóm món'}</h2>
-    <p className="panel-description">{isItem ? 'Ảnh sản phẩm / Xem trước ảnh' : 'Thông tin nhóm món trong thực đơn'}</p>
     {isItem && !value && categoriesLoading ? <p role="status">Đang tải nhóm món…</p> : null}
     {isItem && !value && categoryError ? <p role="alert">{categoryError} <button type="button" disabled={saving} onClick={onReloadCategories}>Tải lại nhóm món</button></p> : null}
     <fieldset className="form-grid" disabled={saving || Boolean(pendingSave) || pendingUpload}>
@@ -117,7 +116,6 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
             <option value="">Chọn nhóm món</option>
             {editorCategories.map(category => <option key={category.code} value={category.code}>{category.name}</option>)}
           </select>
-          {value ? <small>Nhóm món đã gán không thay đổi khi sửa.</small> : null}
           {fieldError('categoryCode')}
         </label>
         <label>Đơn giá (đ) *<input name="price" required inputMode="numeric" {...errorProps('price')} value={form.price} onChange={e => update('price', e.target.value)} placeholder="48000" />{fieldError('price')}</label>
@@ -125,7 +123,6 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
           <label htmlFor="product-image">Ảnh sản phẩm</label>
           <div className="upload" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); readImage(e.dataTransfer.files[0]); }}>
             <span aria-hidden="true">↑</span> Kéo thả ảnh hoặc chọn tệp
-            <small>Hỗ trợ JPG, PNG, WebP… (tự động tối ưu kích thước & định dạng)</small>
             <input id="product-image" type="file" accept="image/*" aria-describedby="image-error" aria-invalid={Boolean(imageError)} onChange={e => { readImage(e.target.files[0]); e.target.value = ''; }} />
           </div>
           <p id="image-error" className="error" role="alert">{imageError}</p>

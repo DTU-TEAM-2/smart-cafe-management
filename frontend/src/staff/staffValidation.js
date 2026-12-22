@@ -65,14 +65,14 @@ export function isValidIsoDate(value) {
 
 export function validateUsername(value) {
   const trimmed = String(value ?? "").trim();
-  if (!trimmed) return "Username không được để trống.";
+  if (!trimmed) return "Tên tài khoản không được để trống.";
   const lower = trimmed.toLowerCase();
-  if (lower === "admin" || lower === "root") return "Username không được là admin hoặc root.";
-  if (trimmed.length <= 6) return "Username phải dài hơn 6 ký tự (tối thiểu 7 ký tự).";
-  if (trimmed.length > 64) return "Username không được vượt quá 64 ký tự.";
-  if (/^\d/.test(trimmed)) return "Username không được bắt đầu bằng chữ số.";
+  if (lower === "admin" || lower === "root") return "Tên tài khoản không được là admin hoặc root.";
+  if (trimmed.length <= 6) return "Tên tài khoản phải dài hơn 6 ký tự (tối thiểu 7 ký tự).";
+  if (trimmed.length > 64) return "Tên tài khoản không được vượt quá 64 ký tự.";
+  if (/^\d/.test(trimmed)) return "Tên tài khoản không được bắt đầu bằng chữ số.";
   if (!USERNAME_PATTERN.test(trimmed)) {
-    return "Username chỉ gồm chữ cái Latin, chữ số hoặc gạch dưới (_).";
+    return "Tên tài khoản chỉ gồm chữ cái Latin, chữ số hoặc gạch dưới (_).";
   }
   return "";
 }

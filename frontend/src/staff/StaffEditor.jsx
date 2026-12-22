@@ -335,11 +335,6 @@ export default function StaffEditor({
       <div className="staff-editor-topbar">
         <div>
           <h2 id="staff-editor-title">{editing ? "Cập nhật thông tin nhân viên" : "Thêm nhân viên mới"}</h2>
-          <p className="staff-panel-description">
-            {editing
-              ? "Chỉnh sửa hồ sơ nhân sự. Tên tài khoản là cố định và không thể thay đổi."
-              : "Nhập thông tin nhân viên mới. Vai trò mặc định là Nhân viên; nhân viên mới dùng Quên mật khẩu để đặt mật khẩu lần đầu."}
-          </p>
         </div>
         <button type="button" className="staff-back-button" disabled={saving} onClick={() => onBack(uncertain)}>
           ← Quay lại danh sách
@@ -503,13 +498,8 @@ export default function StaffEditor({
                 placeholder="VD: nhanvien_01"
                 value={form.username}
                 onChange={event => updateField("username", event.target.value)}
-                {...a11yProps("username", "staff-hint-username")}
+                {...a11yProps("username")}
               />
-              <span id="staff-hint-username" className="staff-field-hint">
-                {editing
-                  ? "Tên tài khoản không thể thay đổi sau khi tạo."
-                  : "7–64 ký tự, bắt đầu bằng chữ cái Latin, chỉ gồm chữ cái, số hoặc dấu gạch dưới (_); không dùng admin/root."}
-              </span>
               {fieldError("username")}
             </div>
 
@@ -567,11 +557,8 @@ export default function StaffEditor({
                 placeholder="VD: 0901234567"
                 value={form.phone}
                 onChange={event => updateField("phone", event.target.value)}
-                {...a11yProps("phone", "staff-hint-phone")}
+                {...a11yProps("phone")}
               />
-              <span id="staff-hint-phone" className="staff-field-hint">
-                Số di động Việt Nam hợp lệ (10 số bắt đầu 03, 05, 07, 08, 09 hoặc +84).
-              </span>
               {fieldError("phone")}
             </div>
 
@@ -639,18 +626,11 @@ export default function StaffEditor({
                 disabled={isLockedAdmin}
                 value={form.role}
                 onChange={event => updateField("role", event.target.value)}
-                {...a11yProps("role", "staff-hint-role")}
+                {...a11yProps("role")}
               >
                 <option value="STAFF">Nhân viên</option>
                 <option value="ADMIN">Quản trị viên</option>
               </select>
-              <span id="staff-hint-role" className="staff-field-hint">
-                {isLockedAdmin
-                  ? "Tài khoản Quản trị viên không được phép hạ quyền theo quy định hệ thống."
-                  : form.role === "ADMIN"
-                    ? "Hệ thống chỉ cho phép tối đa 2 tài khoản Quản trị viên đang hoạt động."
-                    : "Mặc định khi thêm mới là Nhân viên."}
-              </span>
               {fieldError("role")}
             </div>
 
@@ -669,12 +649,13 @@ export default function StaffEditor({
                 placeholder="VD: 6500000"
                 value={form.salary}
                 onChange={event => updateField("salary", event.target.value)}
-                {...a11yProps("salary", "staff-hint-salary")}
+                {...a11yProps("salary", salaryPreview ? "staff-hint-salary" : undefined)}
               />
-              <span id="staff-hint-salary" className="staff-field-hint">
-                Số nguyên dương, bội số 100.000 VNĐ, tối đa 18 chữ số
-                {salaryPreview ? ` · Hiển thị: ${salaryPreview}` : ""}
-              </span>
+              {salaryPreview ? (
+                <span id="staff-hint-salary" className="staff-field-hint">
+                  {salaryPreview}
+                </span>
+              ) : null}
               {fieldError("salary")}
             </div>
 
@@ -688,10 +669,7 @@ export default function StaffEditor({
                   void handleImageFile(event.dataTransfer.files?.[0]);
                 }}
               >
-                <span className="staff-upload-title">Kéo thả ảnh hoặc bấm để chọn tệp ảnh</span>
-                <span className="staff-upload-meta">
-                  Hỗ trợ JPG, PNG, WebP… (tự động tối ưu kích thước & định dạng)
-                </span>
+                <span className="staff-upload-title">Kéo thả ảnh hoặc bấm để chọn tệp</span>
                 <input
                   id="staff-field-avatar"
                   name="avatar"
