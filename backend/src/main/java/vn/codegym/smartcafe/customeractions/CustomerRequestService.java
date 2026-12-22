@@ -35,9 +35,7 @@ public class CustomerRequestService {
         }
         var active = jdbc.queryForList("SELECT id FROM service_requests WHERE session_id=? AND request_type=? AND status IN ('PENDING','ACKNOWLEDGED')", sessionId, type);
         if (!active.isEmpty()) {
-            throw conflict(type.equals("WAITER")
-                    ? "Bạn đã gọi nhân viên và yêu cầu đang được tiếp nhận. Vui lòng đợi trong giây lát."
-                    : "Yêu cầu thanh toán của bàn đang được xử lý. Vui lòng đợi nhân viên mang hóa đơn tới.");
+            throw conflict("Đã có yêu cầu cùng loại đang mở. Mã gửi lần này chưa được chấp nhận hoặc lưu.");
         }
         var latest = jdbc.queryForList("SELECT created_at FROM service_requests WHERE session_id=? AND request_type=? ORDER BY created_at DESC LIMIT 1", sessionId, type);
         if (!latest.isEmpty() && latest.getFirst().get("created_at") instanceof Timestamp ts) {
