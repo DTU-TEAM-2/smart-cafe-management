@@ -475,7 +475,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     });
     await page.goto("/#bills");
     await setToken(page, "staff-token");
-    await expect(page.getByText("KHÔNG GIAN NHÂN VIÊN")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quản lý hóa đơn" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Bàn & Mã QR", includeHidden: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Thống kê doanh thu" })).toHaveCount(0);
     await page.getByRole("button", { name: "BILL-2026-001", exact: true }).click();
     await page.getByRole("button", { name: "Xem chi tiết hóa đơn BILL-2026-001", exact: true }).click();
@@ -483,7 +484,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await expect(detail).toContainText("BILL-2026-001");
     await expect(detail.getByRole("button", { name: "In hóa đơn" })).toHaveCount(0);
     await page.goto("/#statistics");
-    await expect(page.getByText("Chỉ Quản trị viên (ADMIN) được xem thống kê.")).toBeVisible();
+    await expect(page).toHaveURL(/#staff$/);
     expect(revenueRequests).toBe(0);
   });
 
@@ -617,7 +618,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
         expect(position, `Printed row order: ${item.orderItemId}`).toBeGreaterThan(previousPosition);
         previousPosition = position;
       }
-      expect(full).toContain(compact("Tổng cộng:") + money(totalAmount));
+      expect(full.toLocaleLowerCase("vi-VN")).toContain(compact("tổng cộng:") + money(totalAmount));
       for (const hidden of ["Search by ID", "Show List Bill", "KHU VỰC QUẢN TRỊ", "In hóa đơn"]) expect(full).not.toContain(compact(hidden));
       await testInfo.attach("Actual A4 invoice", { path, contentType: "application/pdf" });
     } finally {

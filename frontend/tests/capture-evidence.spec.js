@@ -121,7 +121,7 @@ test("Capture high-fidelity screenshots for DT2-4 Frontend Evidence", async ({ p
   await page.screenshot({ path: path.join(outputDir, "05-fe-active-orders.png") });
 
   // 6. Service requests view
-  await page.getByRole("button", { name: "Phục vụ" }).click();
+  await page.getByRole("button", { name: "Dịch vụ và gọi phục vụ" }).click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: path.join(outputDir, "06-fe-service-requests.png") });
 
