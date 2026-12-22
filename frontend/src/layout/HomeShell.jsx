@@ -350,7 +350,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
   const isAuthPage = onLoginPage || onRegisterPage || onForgotPasswordPage || onOtpPage || onResetPasswordPage;
   const isSpecialPage = onAccountPage || isAuthPage || onAdminPage || onStaffPage || onSalesPage || onCustomerPage || onCustomerJoinPage || onGamesPage || onNewsPage || onBillsPage;
 
-  const isOverlaySubroute =
+  const isOverlaySubroute = hash === "#account/edit" ||
     /^#admin-tables\/(?:detail|edit|new)(?:\/|$)/.test(hash) ||
     /^#admin-staff\/detail\/[^/]+$/.test(hash) ||
     /^#bills\/[^/]+$/.test(hash) ||
@@ -365,7 +365,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView());
       return () => cancelAnimationFrame(frame);
     }
-    const prevWasOverlay =
+    const prevWasOverlay = prev === "#account/edit" ||
       /^#admin-tables\/(?:detail|edit|new)(?:\/|$)/.test(prev) ||
       /^#admin-staff\/detail\/[^/]+$/.test(prev) ||
       /^#bills\/[^/]+$/.test(prev) ||
@@ -567,7 +567,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
       >
         {identityStatus === "error" && <div className="identity-error" role="alert">Chưa tải được thông tin tài khoản.
           <button type="button" onClick={retryIdentity}>Thử lại</button></div>}
-        <PersonnelAccountPage key={`${changingPass ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={changingPass}
+        <PersonnelAccountPage key={`${changingPass ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={changingPass} editing={hash === "#account/edit"}
           access={canUseStaffTools ? "verified" : identityStatus}
           scopeKey={profileScopeKey}
           getProfileScope={getProfileScope} nextDisplaySequence={nextDisplaySequence}
@@ -666,7 +666,7 @@ function ScopedHomeShell({ authorization, credentials, loginHref }) {
     ) : onAccountPage ? (
       account?.role === "CUSTOMER" && hash !== "#account-password"
         ? <CustomerAccountPage status={identityStatus} account={displayAccount} onNavigate={handleNavigate} />
-        : <PersonnelAccountPage key={`${hash === "#account-password" ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={hash === "#account-password"}
+        : <PersonnelAccountPage key={`${hash === "#account-password" ? "password" : "profile"}:${profileScopeKey ?? ""}`} changingPassword={hash === "#account-password"} editing={hash === "#account/edit"}
           access={canUseStaffTools ? "verified" : identityStatus}
           scopeKey={profileScopeKey}
           getProfileScope={getProfileScope} nextDisplaySequence={nextDisplaySequence}

@@ -97,7 +97,7 @@ for (const scenario of [
   const success = page.getByText("Thông tin cá nhân đã được cập nhật thành công.");
   if (scenario.ok) {
     await expect(success).toBeVisible();
-    await expect(page.getByText("090 222 3333")).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Tài khoản hiện tại" }).getByText("090 222 3333", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeEnabled();
   } else {
     await expect(page.getByText("Chưa xác nhận được kết quả cập nhật.", { exact: false })).toBeVisible();
@@ -156,7 +156,7 @@ test("raw large Auth ID survives login, reload and password rotation", async ({ 
   await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeVisible();
-  await page.getByRole("link", { name: "Đổi mật khẩu" }).click();
+  await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
   await fillPasswords(page);
   await page.getByRole("button", { name: "Cập nhật mật khẩu", exact: true }).click();
   await expect(page.getByText("Đổi mật khẩu thành công.", { exact: false })).toBeVisible();
@@ -197,20 +197,20 @@ test("Cancel restores snapshot and never writes; leaving a dirty form requires a
   await page.getByRole("link", { name: "Bỏ qua điều hướng", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  await expect(page).toHaveURL(/#account$/);
+  await expect(page).toHaveURL(/#account\/edit$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ", exact: true }).click();
+  await page.evaluate(() => { location.hash = "#staff"; });
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByLabel("Họ và tên", { exact: true })).toHaveValue("Bản nháp");
   await page.getByLabel("Họ và tên", { exact: true }).fill("   ");
-  await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ", exact: true }).click();
+  await page.evaluate(() => { location.hash = "#staff"; });
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Tiếp tục chỉnh sửa", exact: true }).click();
   await page.getByRole("button", { name: "Hủy thay đổi", exact: true }).click();
   await expect(page.getByRole("button", { name: "Cập nhật thông tin" })).toBeFocused();
   expect(api.calls.filter(call => call.method === "PATCH")).toHaveLength(0);
-  await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+  await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
   await expect(page.getByLabel("Mật khẩu hiện tại", { exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Hủy", exact: true }).click();
   await expect(page).toHaveURL(/#account$/);
@@ -261,7 +261,7 @@ for (const fallback of [false, true]) test(`cancelling browser Back preserves bo
   });
   const api = await productMocks(page);
   await page.addInitScript(token => sessionStorage.setItem("smart_cafe_token", token), api.token());
-  await page.goto("/#top");
+  await page.goto("/#staff");
   if (fallback) {
     expect(await page.evaluate(() => window.navigation)).toBeUndefined();
     expect(await page.evaluate(() => history.state?.agencyState)).toBe("preserved");
@@ -273,15 +273,15 @@ for (const fallback of [false, true]) test(`cancelling browser Back preserves bo
   await page.goBack();
   const confirmation = page.getByRole("dialog", { name: "Rời trang đang chỉnh sửa?" });
   await confirmation.getByRole("button", { name: "Tiếp tục chỉnh sửa" }).click();
-  await expect(page).toHaveURL(/#account$/);
+  await expect(page).toHaveURL(/#account\/edit$/);
   await expect(name).toHaveValue("Bản nháp");
   await page.goBack();
   await confirmation.getByRole("button", { name: "Rời trang" }).click();
-  await expect(page).toHaveURL(/#top$/);
+  await expect(page).toHaveURL(/#staff$/);
   if (fallback) expect(await page.evaluate(() => history.state?.agencyState)).toBe("preserved");
   await page.goForward();
-  await expect(page).toHaveURL(/#account$/);
-  await expect(name).toHaveCount(0);
+  await expect(page).toHaveURL(/#account\/edit$/);
+  await expect(name).toHaveValue(staffProfile.name);
   if (fallback) expect(await page.evaluate(() => history.state?.__leckerHashEntry)).toBeGreaterThan(0);
 });
 
@@ -568,7 +568,7 @@ test("Header and Profile use the replacement in memory when browser storage reje
   });
   await loginFromPage(page);
   await profileFromHeader(page);
-  await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+  await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
   await fillPasswords(page);
   await page.getByRole("button", { name: "Cập nhật mật khẩu", exact: true }).click();
   await expect(page).toHaveURL(/#account$/);
@@ -580,7 +580,7 @@ test("Header and Profile use the replacement in memory when browser storage reje
 
 test("leaving the password page discards secrets after explicit confirmation", async ({ page }) => {
   const api = await open(page);
-  await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+  await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
   await fillPasswords(page);
   await page.getByRole("link", { name: "LECKER Coffee Cafe Trang chủ", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -666,7 +666,7 @@ test("editable profile and change-password fields have sufficient boundary contr
   for (const state of ["profile-edit", "change-password"]) {
     if (state === "change-password") {
       await page.getByRole("button", { name: "Hủy thay đổi" }).click();
-      await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
+      await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click();
     }
     const fields = page.locator(".personnel-card input");
     await expect(fields).toHaveCount(3);
@@ -713,7 +713,7 @@ test("responsive layouts and axe checks cover view/edit/password states", async 
   }
   for (const state of ["view", "edit", "password"]) {
     if (state === "edit") await page.getByRole("button", { name: "Cập nhật thông tin" }).click();
-    if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
+    if (state === "password") { await page.getByRole("button", { name: "Hủy thay đổi" }).click(); await page.locator(".personnel-form-actions").getByRole("link", { name: "Đổi mật khẩu", exact: true }).click(); }
     await expect(page.getByRole("contentinfo")).toHaveCount(0);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
