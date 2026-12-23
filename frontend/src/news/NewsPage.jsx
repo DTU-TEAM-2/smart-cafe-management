@@ -3,6 +3,7 @@ import { useAuth } from "../auth/useAuth.js";
 import { getCurrentUserApi } from "../auth/authApi.js";
 import NewsImage, { fallbackNewsCover } from "./NewsImage.jsx";
 import NewsEditor from "./NewsEditor.jsx";
+import NewsArchiveDialog from "./NewsArchiveDialog.jsx";
 import FormattedArticleBody from "./FormattedArticleBody.jsx";
 import { AdminIcon, NavArrows } from "../layout/AdminChrome.jsx";
 import { matchesAnyViField } from "../layout/AdminTableKit.jsx";
@@ -345,15 +346,7 @@ function NewsDetail({ id, request, authorization, role, revision, inShell }) {
         </div>
       </section>
     )}
-    <dialog className="news-dialog" ref={dialog} aria-labelledby="archive-title" onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => { if (!archiveFailed.current) archiveButton.current?.focus(); }} onKeyDown={event => {
-      if (event.key !== "Tab") return;
-      const buttons = [...event.currentTarget.querySelectorAll("button:not(:disabled)")];
-      if (!buttons.length) { event.preventDefault(); return; }
-      if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons.at(-1).focus(); }
-      else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
-    }}>
-      <h2 id="archive-title">Lưu trữ tin tức?</h2><p>“{post.title}” sẽ được ẩn với người đọc. Bạn có thể khôi phục bằng cách chỉnh sửa tin đã lưu trữ.</p>
-      <div className="news-actions"><button type="button" autoFocus className="news-button" disabled={busy} onClick={() => dialog.current.close()}>Giữ lại</button><button type="button" className="news-button danger" disabled={busy} onClick={archive}>{busy ? "Đang lưu trữ…" : "Xác nhận lưu trữ"}</button></div>
-    </dialog>
+    <NewsArchiveDialog dialogRef={dialog} title={post.title} busy={busy} onConfirm={archive}
+      onClose={() => { if (!archiveFailed.current) archiveButton.current?.focus(); }} />
   </article>;
 }

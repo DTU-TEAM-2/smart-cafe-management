@@ -41,6 +41,7 @@ test("admin creates news with explicit recipients and safe text content", async 
   });
   await page.goto("/#news");
   await page.getByRole("link", { name: "Viết tin mới" }).click();
+  await expect(page.getByRole("button", { name: "Xóa bài viết", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
   await expect(page.getByText("Chọn ít nhất một nhóm người nhận.", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: /^Tiêu đề/ })).toHaveAttribute("aria-invalid", "true");
@@ -602,6 +603,59 @@ test("stale archive requires loading the latest version before retrying", async 
   await confirm.click();
   await expect(page).toHaveURL(/#news$/);
   expect(versions).toEqual(['"0"', '"1"']);
+});
+
+test("the editor deletes the saved article after confirmation without saving unsaved edits", async ({ page }) => {
+  await setup(page);
+  const writes = [];
+  await page.route(`**/api/v1/news/${fixture.id}`, route => {
+    const request = route.request();
+    if (request.method() !== "GET") {
+      writes.push({ method: request.method(), etag: request.headers()["if-match"], body: request.postData() });
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: fixture, headers: { ETag: '"0"' } });
+  });
+  await page.goto(`/#news/${fixture.id}/edit`);
+  await page.locator("#news-title-input").fill("Tiêu đề đang sửa");
+  const remove = page.getByRole("button", { name: "Xóa bài viết", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Xóa bài viết?" });
+  await remove.click();
+  await expect(dialog).toContainText(fixture.title);
+  await expect(dialog).toContainText("Những chỉnh sửa chưa lưu sẽ bị bỏ.");
+  await expect(dialog).not.toContainText("lưu trữ");
+  await dialog.getByRole("button", { name: "Giữ lại" }).click();
+  await expect(remove).toBeFocused();
+  await expect(page.locator("#news-title-input")).toHaveValue("Tiêu đề đang sửa");
+  expect(writes).toEqual([]);
+
+  await remove.click();
+  await dialog.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
+  await expect(page).toHaveURL(/#news$/);
+  expect(writes).toEqual([{ method: "DELETE", etag: '"0"', body: null }]);
+});
+
+test("an unconfirmed editor delete is checked against the server before another attempt", async ({ page }) => {
+  await setup(page);
+  let deletions = 0;
+  await page.route(`**/api/v1/news/${fixture.id}`, route => {
+    if (route.request().method() === "DELETE") {
+      deletions++;
+      return route.fulfill({ status: 503, json: {} });
+    }
+    return route.fulfill({ json: deletions ? { ...fixture, status: "ARCHIVED", version: 1 } : fixture,
+      headers: { ETag: `"${deletions}"` } });
+  });
+  await page.goto(`/#news/${fixture.id}/edit`);
+  const remove = page.getByRole("button", { name: "Xóa bài viết", exact: true });
+  await remove.click();
+  await page.getByRole("button", { name: "Xác nhận xóa", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Chưa xác nhận được kết quả xóa");
+  await expect(remove).toBeDisabled();
+  await page.getByRole("button", { name: "Tải bản mới" }).click();
+  await expect(page.locator("#news-publish-status")).toHaveValue("ARCHIVED");
+  await expect(remove).toHaveCount(0);
+  expect(deletions).toBe(1);
 });
 
 test("admin read without an ETag offers a retry before opening the editor", async ({ page }) => {
