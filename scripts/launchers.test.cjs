@@ -8,6 +8,8 @@ const root = path.resolve(__dirname, '..');
 const keys = ['DB_URL','DB_USERNAME','DB_PASSWORD','SERVER_PORT','AUTH_TOKEN_SECRET',
   'SMTP_HOST','SMTP_PORT','SMTP_USERNAME','SMTP_PASSWORD','SMTP_FROM','SMTP_AUTH','SMTP_STARTTLS','SMTP_SSL',
   'SPRING_PROFILES_ACTIVE','CLOUDINARY_CLOUD_NAME','CLOUDINARY_API_KEY','CLOUDINARY_API_SECRET',
+  'SMARTCAFE_NEWS_LOCAL_STORAGE_ENABLED','SMARTCAFE_NEWS_LOCAL_STORAGE_DIR',
+  'FEEDBACK_LOCAL_STORAGE_ENABLED','FEEDBACK_LOCAL_STORAGE_DIR',
   'OTP_VALIDITY_SECONDS','AUTH_TOKEN_VALIDITY_SECONDS','PENDING_REGISTRATION_VALIDITY_SECONDS',
   'TEST_DB_URL','TEST_DB_USERNAME','TEST_DB_PASSWORD'];
 
@@ -38,6 +40,16 @@ test('launcher preserves OS overrides and aligns missing username with Spring de
   assert.equal(launch('start-be.ps1',{}).DB_USERNAME,'cafe_app');
   const got=launch('start-be.ps1',{DB_USERNAME:'file_fixture',OTP_VALIDITY_SECONDS:'345'},{DB_USERNAME:'os_fixture',OTP_VALIDITY_SECONDS:'789'});
   assert.equal(got.DB_USERNAME,'os_fixture'); assert.equal(got.OTP_VALIDITY_SECONDS,'789');
+});
+test('launcher passes local image storage settings to the backend', () => {
+  const values = {
+    SMARTCAFE_NEWS_LOCAL_STORAGE_ENABLED: 'true',
+    SMARTCAFE_NEWS_LOCAL_STORAGE_DIR: '../.cache/demo news',
+    FEEDBACK_LOCAL_STORAGE_ENABLED: 'true',
+    FEEDBACK_LOCAL_STORAGE_DIR: '../.cache/demo feedback',
+  };
+  const got = launch('start-be.ps1', values);
+  for (const [key, value] of Object.entries(values)) assert.equal(got[key], value, key);
 });
 test('test launcher loads only TEST_DB settings and keeps test process overrides', () => {
   const got=launch('test-be.ps1',{DB_URL:'jdbc:mysql://127.0.0.1/shared',OTP_VALIDITY_SECONDS:'1',
