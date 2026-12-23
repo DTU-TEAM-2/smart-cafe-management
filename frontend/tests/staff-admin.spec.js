@@ -196,7 +196,8 @@ function setupStaffMock(page, initialRows = makeDataset(), { expectedToken = "fi
       const pFilter = (url.searchParams.get("phone") || "").trim();
       searchQueries.push({ keyword, username: uFilter, name: nFilter, phone: pFilter, page: pageNum, size });
 
-      const active = rows.filter(r => r.status === "ACTIVE");
+      const roleFilter = url.searchParams.get("role");
+      const active = rows.filter(r => r.status === "ACTIVE" && (!roleFilter || r.role === roleFilter));
       const filtered = active.filter(r => {
         if (!kwLower && !uFilter && !nFilter && !pFilter) return true;
         const matchKeyword =
@@ -395,9 +396,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
       });
 
       await page.goto("http://127.0.0.1:15174/#admin-staff");
-      await expect(page.getByRole("heading", { name: "Quản lý nhân viên" })).toBeVisible();
-      await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên (ADMIN)");
-      await expect(page.getByRole("main").getByRole("link", { name: "Về trang chủ" })).toBeVisible();
+      if (user.role === "STAFF") await expect(page).toHaveURL(/#staff$/);
+      else await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên");
       expect(staffCalls).toEqual([]);
       await page.goto("about:blank");
       await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -412,7 +412,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
       if (new URL(req.url()).pathname.startsWith("/api/v1/staff")) anonCalls.push(req.url());
     });
     await page.goto("http://127.0.0.1:15174/#admin-staff");
-    await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên (ADMIN)");
+    await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên");
     await expect(page.getByRole("main").getByRole("link", { name: "Đăng nhập" })).toBeVisible();
     expect(anonCalls).toEqual([]);
   });
@@ -425,7 +425,10 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     mock.setListError(true);
 
     await page.goto("http://127.0.0.1:15174/#admin");
-    await page.getByRole("link", { name: "Mở quản lý nhân viên" }).click();
+    await expect(page.getByRole("heading", { name: "Bảng Điều Khiển Quản Lý" })).toBeVisible();
+    const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
+    if (await drawer.isVisible()) await drawer.click();
+    await page.getByRole("navigation", { name: "Chức năng quản trị" }).getByRole("link", { name: "Nhân viên", exact: true }).click();
 
     // Error & retry state
     await expect(page.getByRole("alert")).toContainText("Máy chủ tạm thời không khả dụng");
@@ -435,7 +438,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     // Pagination 10/page & 18-digit exact salary
     await expect(page.locator("tbody tr")).toHaveCount(10);
     await expect(page.getByText("999.999.999.999.900.000 VNĐ")).toBeVisible();
-    await expect(page.getByText("Hiển thị 10 / 14 nhân viên · Trang 1/2")).toBeVisible();
+    await expect(page.getByText("Hiển thị 1 – 10 / 14 nhân viên")).toBeVisible();
 
     // Removed bulk selection controls & single footer action
     await expect(page.getByRole("button", { name: "SỬA ĐÃ CHỌN", exact: true })).toHaveCount(0);
@@ -444,12 +447,12 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
 
     // Responsive check (no horizontal overflow on body/document)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await expectFieldContrast(page.getByLabel("Tìm kiếm nhân viên"), ".staff-search-form", { placeholder: true });
+    await expectFieldContrast(page.getByLabel("Tìm kiếm nhân viên"), ".mfilm-search-form", { placeholder: true });
 
     // Page 2
-    await page.getByRole("button", { name: "Sau", exact: true }).click();
+    await page.getByRole("button", { name: "Trang sau", exact: true }).click();
     await expect(page.locator("tbody tr")).toHaveCount(4);
-    await expect(page.getByText("Hiển thị 4 / 14 nhân viên · Trang 2/2")).toBeVisible();
+    await expect(page.getByText("Hiển thị 11 – 14 / 14 nhân viên")).toBeVisible();
 
     // Single keyword OR search across username, fullName, phone + special char '%'
     await page.getByLabel("Tìm kiếm nhân viên").fill("staff_percent_%");
@@ -475,7 +478,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.locator("tbody tr")).toHaveCount(10);
 
     // Accessibility audit on list view
-    const listAxe = await new AxeBuilder({ page }).include(".staff-sidebar").include(".staff-content").analyze();
+    const listAxe = await new AxeBuilder({ page }).analyze();
     expect(listAxe.violations).toEqual([]);
   });
 
@@ -499,7 +502,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await page.getByRole("button", { name: "THÊM NHÂN VIÊN" }).click();
     await expect(page.locator(".staff-error-summary")).toHaveCount(0);
     await expect(page.getByText("Vui lòng kiểm tra lại thông tin đã nhập:")).toHaveCount(0);
-    await expect(page.locator("#staff-error-username")).toContainText("Username không được để trống");
+    await expect(page.locator("#staff-error-username")).toContainText("Tên tài khoản không được để trống");
     await expect(page.getByLabel(/Tên tài khoản/)).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel(/Tên tài khoản/)).toBeFocused();
 
@@ -529,7 +532,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
       mimeType: "image/png",
       buffer: Buffer.from("not-a-png"),
     });
-    await expect(page.locator("#staff-avatar-error")).toContainText("Không đọc được ảnh");
+    await expect(page.locator("#staff-avatar-error")).toContainText("không giải mã được tệp ảnh");
     await page.getByRole("button", { name: "Bỏ tệp lỗi" }).click();
 
     // Valid inputs + valid PNG + upload failure retains draft
@@ -573,16 +576,19 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByAltText("Xem trước ảnh đại diện nhân viên")).toBeVisible();
 
     // Accessibility audit on editor
-    const editorAxe = await new AxeBuilder({ page }).include(".staff-sidebar").include(".staff-content").analyze();
+    const editorAxe = await new AxeBuilder({ page }).analyze();
     expect(editorAxe.violations).toEqual([]);
 
     // Dirty navigation guard & Back button
     await page.getByLabel(/Họ và tên/).fill("Bản nháp chưa lưu");
-    await page.getByRole("link", { name: "Tổng quan quản trị" }).click();
+    const navDrawer = page.getByRole("button", { name: "Mở menu quản trị" });
+    if (await navDrawer.isVisible()) await navDrawer.click();
+    await page.getByRole("link", { name: /Tổng quan quản trị/ }).click();
     await expect(page.getByRole("dialog")).toContainText("Rời trang đang chỉnh sửa?");
     await page.getByRole("button", { name: "Tiếp tục chỉnh sửa" }).click();
     await page.getByRole("button", { name: "← Quay lại danh sách" }).click();
-    await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
+    await page.getByRole("dialog", { name: "Rời trang đang chỉnh sửa?" }).getByRole("button", { name: "Rời trang", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Danh sách nhân viên", exact: true })).toBeVisible();
     expect(mock.getStats().updates).toBe(0);
   });
 
@@ -618,7 +624,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Trần Thu Hà Đã Sửa");
     await expect(page.getByLabel(/Lương \(VNĐ\)/)).toHaveValue("9000000");
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật nhân viên" })).toBeVisible();
     const updatedRow3 = mock.getStats().rows.find(r => r.id === "3");
     expect(updatedRow3.salary).toBe("9000000");
     expect(updatedRow3.version).toBe("3");
@@ -627,8 +633,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     const deleteBtn = page.getByRole("button", { name: "Xóa Trần Thu Hà Đã Sửa" });
     await deleteBtn.click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("Ngừng hoạt động (INACTIVE)");
-    const dialogAxe = await new AxeBuilder({ page }).include(".staff-dialog").analyze();
+    await expect(dialog).toContainText("Ngừng hoạt động");
+    const dialogAxe = await new AxeBuilder({ page }).include("dialog[open]").analyze();
     expect(dialogAxe.violations).toEqual([]);
 
     await dialog.getByRole("button", { name: "Hủy" }).click();
@@ -640,7 +646,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     // Confirm delete removes from active list (table body)
     await deleteBtn.click();
     await dialog.getByRole("button", { name: "Xác nhận xóa" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Ngừng hoạt động (INACTIVE)" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Ngừng hoạt động" })).toBeVisible();
     expect(mock.getStats().deletes).toBe(1);
     await expect(page.locator("tbody").getByText("Trần Thu Hà Đã Sửa")).toHaveCount(0);
 
@@ -653,13 +659,13 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
       buffer: pngBuffer,
     });
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật nhân viên" })).toBeVisible();
     await page.getByRole("button", { name: "Sửa Nhân viên Tổng hợp 4" }).click();
     await expect(page.getByAltText("Xem trước ảnh đại diện nhân viên")).toBeVisible();
     await page.getByRole("button", { name: "Bỏ ảnh" }).click();
     await expect(page.getByAltText("Xem trước ảnh đại diện nhân viên")).toHaveCount(0);
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật nhân viên" })).toBeVisible();
     await page.getByRole("button", { name: "Sửa Nhân viên Tổng hợp 4" }).click();
     await expect(page.getByAltText("Xem trước ảnh đại diện nhân viên")).toHaveCount(0);
     await page.getByRole("button", { name: "← Quay lại danh sách" }).click();
@@ -671,14 +677,14 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     setupStaffMock(page, elevenRows);
 
     await page.goto("http://127.0.0.1:15174/#admin-staff");
-    await expect(page.getByText("Hiển thị 10 / 11 nhân viên · Trang 1/2")).toBeVisible();
-    await page.getByRole("button", { name: "Sau", exact: true }).click();
+    await expect(page.getByText("Hiển thị 1 – 10 / 11 nhân viên")).toBeVisible();
+    await page.getByRole("button", { name: "Trang sau", exact: true }).click();
     await expect(page.locator("tbody tr")).toHaveCount(1);
-    await expect(page.getByText("Hiển thị 1 / 11 nhân viên · Trang 2/2")).toBeVisible();
+    await expect(page.getByText("Hiển thị 11 – 11 / 11 nhân viên")).toBeVisible();
 
     await page.getByRole("button", { name: /Xóa Nhân viên Tổng hợp/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Xác nhận xóa" }).click();
-    await expect(page.getByText("Hiển thị 10 / 10 nhân viên · Trang 1/1")).toBeVisible();
+    await expect(page.getByText("Hiển thị 1 – 10 / 10 nhân viên")).toBeVisible();
     await expect(page.locator("tbody tr")).toHaveCount(10);
 
     // Server returns 403 on next list load (e.g. role demoted on backend)
@@ -761,7 +767,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     expect(mock.getStats().creates).toBe(1);
 
     await page.getByRole("button", { name: "Kiểm tra kết quả lưu" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã kiểm tra: nhân viên Lê Mất Phản Hồi (@staff_lost_ack)" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã xác nhận thêm mới Lê Mất Phản Hồi" })).toBeVisible();
     expect(mock.getStats().creates).toBe(1);
 
     // PUT lost ACK (broken JSON after commit) -> lock retry -> reconcile verifies version+1 & fields
@@ -774,7 +780,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     expect(mock.getStats().updates).toBe(1);
 
     await page.getByRole("button", { name: "Kiểm tra kết quả lưu" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã kiểm tra: thông tin nhân viên Trần Thu Hà Mất ACK" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã xác nhận cập nhật Trần Thu Hà Mất ACK" })).toBeVisible();
     expect(mock.getStats().updates).toBe(1);
   });
 
@@ -833,7 +839,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     // 2) True role demotion ADMIN -> STAFF -> 403 triggers recheck and permanently leaves editor without PII
     activeAccount = { ...SELF_ADMIN, role: "STAFF" };
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
-    await expect(page.getByRole("alert")).toContainText("Chỉ Quản trị viên (ADMIN)");
+    await expect(page).toHaveURL(/#staff$/);
     await expect(page.locator("#staff-field-email")).toHaveCount(0);
     await expect(page.getByText("thuha@example.invalid")).toHaveCount(0);
     await expect(page.getByText("Draft Qua CSRF 403")).toHaveCount(0);
@@ -937,9 +943,14 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
 
     // 1) Click active sidebar item while dirty -> LeaveProfileDialog -> cancel keeps draft
     const sidebarLink = page.getByRole("navigation", { name: "Chức năng quản trị" }).getByRole("link", {
-      name: "Danh sách nhân viên",
+      name: "Nhân viên", exact: true,
     });
-    await sidebarLink.click();
+    const clickSidebar = async () => {
+      const drawer = page.getByRole("button", { name: "Mở menu quản trị" });
+      if (await drawer.isVisible()) await drawer.click();
+      await sidebarLink.click();
+    };
+    await clickSidebar();
     await expect(page.getByRole("dialog")).toContainText("Rời trang đang chỉnh sửa?");
     await page.getByRole("button", { name: "Tiếp tục chỉnh sửa" }).click();
     await expect(page.getByLabel(/Họ và tên/)).toHaveValue("Bản nháp sidebar");
@@ -952,22 +963,22 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     }));
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Đang lưu thông tin nhân viên" })).toBeVisible();
-    await sidebarLink.click();
+    await clickSidebar();
     await expect(page.getByRole("heading", { name: "Cập nhật thông tin nhân viên" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     mock.setSlowUpdateGate(null);
     releasePut();
-    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật nhân viên" })).toBeVisible();
     expect(mock.getStats().updates).toBe(1);
 
     // 3) Dirty edit -> click sidebar item -> confirm leave returns to list without saving
     await page.getByRole("button", { name: "Sửa Nhân viên Tổng hợp 4" }).click();
     await page.getByLabel(/Họ và tên/).fill("Nháp bỏ đi");
-    await sidebarLink.click();
+    await clickSidebar();
     await expect(page.getByRole("dialog")).toContainText("Rời trang đang chỉnh sửa?");
     await page.getByRole("button", { name: "Rời trang" }).click();
-    await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Danh sách nhân viên", exact: true })).toBeVisible();
     expect(mock.getStats().updates).toBe(1);
   });
 
@@ -1018,7 +1029,7 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await expect(page.getByLabel(/Địa chỉ/)).toHaveValue("Đà Nẵng Mới v3");
     await expect(page.getByLabel(/Lương \(VNĐ\)/)).toHaveValue("8800000");
     await page.getByRole("button", { name: "LƯU THAY ĐỔI" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật thông tin nhân viên Ten Nhap A" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã cập nhật nhân viên Ten Nhap A" })).toBeVisible();
 
     const finalRow = mock.getStats().rows.find(r => r.id === "3");
     expect(finalRow.fullName).toBe("Ten Nhap A");
@@ -1035,7 +1046,8 @@ test.describe("DT2-10 Quản lý nhân viên (HTTP Mock)", () => {
     await page.getByRole("button", { name: "Tải lại dữ liệu mới nhất" }).click();
     await expect(page.getByRole("button", { name: "LƯU THAY ĐỔI" })).toBeDisabled();
     await page.getByRole("button", { name: "Hủy" }).click();
-    await expect(page.getByRole("heading", { name: "Danh sách nhân viên", level: 2 })).toBeVisible();
+    await page.getByRole("dialog", { name: "Rời trang đang chỉnh sửa?" }).getByRole("button", { name: "Rời trang", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Danh sách nhân viên", exact: true })).toBeVisible();
     expect(mock.getStats().rows.find(r => r.id === "3").fullName).toBe("Ten Nhap A");
     expect(mock.getStats().rows.find(r => r.id === "3").phone).toBe("0905556666");
   });

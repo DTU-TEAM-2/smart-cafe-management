@@ -1,0 +1,68 @@
+services:
+  db:
+    image: mysql:8.0.44@sha256:9c3380eac945af0736031b200027f581925927c81e010056214a4bd6b6693714
+    command: ["--default-time-zone=+00:00"]
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: smart_cafe_staging_test
+      MYSQL_USER: cafe_app
+      MYSQL_PASSWORD: ${STAGING_DB_PASSWORD:?set STAGING_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${STAGING_DB_ROOT_PASSWORD:?set STAGING_DB_ROOT_PASSWORD}
+    volumes:
+      - mysql:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+      start_period: 20s
+
+  backend:
+    image: ${SMARTCAFE_BACKEND_IMAGE:?set backend image}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,verified-db
+      DB_URL: jdbc:mysql://db:3306/smart_cafe_staging_test?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      DB_USERNAME: cafe_app
+      DB_PASSWORD: ${STAGING_DB_PASSWORD:?set STAGING_DB_PASSWORD}
+      AUTH_TOKEN_SECRET: ${STAGING_AUTH_TOKEN_SECRET:?set STAGING_AUTH_TOKEN_SECRET}
+      SMTP_HOST: ${SMTP_HOST-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD-}
+      SMTP_FROM: ${SMTP_FROM-${SMTP_USERNAME-}}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_SSL: ${SMTP_SSL:-false}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET-}
+      SMARTCAFE_NEWS_LOCAL_STORAGE_ENABLED: "true"
+      SMARTCAFE_NEWS_LOCAL_STORAGE_DIR: /app/media/news
+      FEEDBACK_LOCAL_STORAGE_ENABLED: "true"
+      FEEDBACK_LOCAL_STORAGE_DIR: /app/media/feedback
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, database]
+
+  frontend:
+    image: ${SMARTCAFE_FRONTEND_IMAGE:?set frontend image}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-28191}:8080"
+    networks: [default]
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  mysql:
+  media:

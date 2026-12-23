@@ -3,6 +3,11 @@ package vn.codegym.smartcafe.menu;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -43,7 +48,11 @@ class MenuImages {
         form.add("file", new ByteArrayResource(bytes) {
             @Override public String getFilename() { return "menu." + extension; }
         });
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         form.add("allowed_formats", "jpg,png");
+        form.add("api_key", settings.apiKey());
+        form.add("timestamp", timestamp);
+        form.add("signature", signUpload(timestamp));
         try {
             // The provider endpoint is fixed; browsers cannot supply a remote upload destination.
             var response = client.post().uri("https://api.cloudinary.com/v1_1/{cloud}/image/upload", settings.cloudName())
@@ -71,6 +80,15 @@ class MenuImages {
                 if (pixels < 1 || pixels > 20_000_000 || decoder.read(0) == null) throw invalid();
                 return new ImageData(format.equalsIgnoreCase("PNG") ? "png" : "jpg", decoder.getWidth(0), decoder.getHeight(0));
             } finally { decoder.dispose(); }
+        }
+    }
+
+    private String signUpload(String timestamp) {
+        String payload = "allowed_formats=jpg,png&timestamp=" + timestamp + settings.apiSecret();
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 

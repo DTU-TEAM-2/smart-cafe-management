@@ -2,6 +2,7 @@ package vn.codegym.smartcafe.auth;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -15,10 +16,34 @@ public class AuthController {
 
     private final AuthService authService;
     private final OtpService otpService;
+    private final RegistrationService registrationService;
 
-    public AuthController(AuthService authService, OtpService otpService) {
+    public AuthController(AuthService authService, OtpService otpService, RegistrationService registrationService) {
         this.authService = authService;
         this.otpService = otpService;
+        this.registrationService = registrationService;
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<RegistrationService.StartResponse> register(@RequestBody RegistrationService.Details request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(registrationService.start(request));
+    }
+
+    record ResendRegistrationRequest(RegistrationService.Details registration, String registrationToken) {}
+
+    @PostMapping("/register/resend")
+    public ResponseEntity<RegistrationService.StartResponse> resendRegistration(@RequestBody ResendRegistrationRequest request) {
+        var response = registrationService.resend(request.registration(), request.registrationToken());
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(response);
+    }
+
+    record VerifyRegistrationRequest(RegistrationService.Details registration, String registrationToken, String otp) {}
+
+    @PostMapping("/register/verify")
+    public ResponseEntity<MessageResponse> verifyRegistration(@RequestBody VerifyRegistrationRequest request) {
+        registrationService.verify(request.registration(), request.registrationToken(), request.otp());
+        return ResponseEntity.status(HttpStatus.CREATED).header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new MessageResponse("Đăng ký tài khoản thành công."));
     }
 
     @PostMapping("/login")
@@ -37,8 +62,11 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<MessageResponse> logout() {
-        return ResponseEntity.ok(new MessageResponse("Đăng xuất thành công"));
+    public ResponseEntity<MessageResponse> logout(@AuthenticationPrincipal UserRecord principal) {
+        authService.logout(principal);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(new MessageResponse("Đăng xuất thành công"));
     }
 
     @PostMapping("/forgot-password")

@@ -1,0 +1,121 @@
+name: Smart Cafe staging CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+concurrency:
+  group: smart-cafe-staging
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      vars.STAGING_CD_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.publish.outputs.backend }}
+      frontend: ${{ steps.publish.outputs.frontend }}
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Require the tested current main revision
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$current" = "$RELEASE_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Build and publish immutable image digests
+        id: publish
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -f -- "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG" || true' EXIT
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in backend frontend; do
+            metadata="$RUNNER_TEMP/smart-cafe-$component.json"
+            repository="$registry-$component"
+            docker buildx build --platform linux/amd64 --pull --push "./$component" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$RELEASE_SHA" \
+              --metadata-file "$metadata" --tag "$repository:sha-$RELEASE_SHA"
+            digest="$(jq -er '."containerimage.digest"' "$metadata")"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s=%s@%s\n' "$component" "$repository" "$digest" >> "$GITHUB_OUTPUT"
+          done
+
+  staging:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    environment:
+      name: staging
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+      BACKEND_IMAGE: ${{ needs.publish.outputs.backend }}
+      FRONTEND_IMAGE: ${{ needs.publish.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Send release metadata and deploy to staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_DB_BOOTSTRAP: ${{ vars.STAGING_DB_BOOTSTRAP }}
+          STAGING_HOST: ${{ vars.STAGING_HOST }}
+          STAGING_USER: ${{ vars.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$current" = "$RELEASE_SHA"
+          [[ "$STAGING_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ && "$STAGING_USER" =~ ^[a-z_][a-z0-9_-]+$ ]]
+          [[ -n "$STAGING_SSH_KEY" && -n "$STAGING_KNOWN_HOSTS" ]]
+          release_id="$RELEASE_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          payload="$(mktemp -d)"
+          creds="$(mktemp -d)"
+          umask 077
+          trap 'rm -f -- "$creds/id" "$creds/known_hosts"; rmdir "$creds"' EXIT
+          printf '%s\n' "$STAGING_SSH_KEY" > "$creds/id"
+          printf '%s\n' "$STAGING_KNOWN_HOSTS" > "$creds/known_hosts"
+          ssh_command=(ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$creds/known_hosts"
+            -i "$creds/id" "$STAGING_USER@$STAGING_HOST")
+          cp deploy/staging/{compose.yml,deploy.sh} "$payload/"
+          printf 'RELEASE_ID=%s\nSMARTCAFE_BACKEND_IMAGE=%s\nSMARTCAFE_FRONTEND_IMAGE=%s\n' \
+            "$release_id" "$BACKEND_IMAGE" "$FRONTEND_IMAGE" > "$payload/release.env"
+          git ls-tree -r HEAD -- backend/src/main/resources/db/migration backend/src/main/resources/db/smart-cafe backend/src/main/resources/application-verified-db.properties backend/src/main/resources/db/contracts \
+            | sha256sum | cut -d ' ' -f1 > "$payload/migrations.sha256"
+          base=/opt/smart-cafe-staging
+          remote="$base/releases/$release_id"
+          tar -C "$payload" -cf - compose.yml deploy.sh release.env migrations.sha256 | \
+            "${ssh_command[@]}" "umask 077; mkdir -p '$base/releases' && mkdir '$remote' && tar -xf - -C '$remote'"
+          bootstrap_flag=""
+          if [[ "$STAGING_DB_BOOTSTRAP" == true ]]; then bootstrap_flag=--bootstrap-db; fi
+          "${ssh_command[@]}" "bash '$remote/deploy.sh' '$base' '$release_id' $bootstrap_flag"

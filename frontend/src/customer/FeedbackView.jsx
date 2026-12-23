@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { submitFeedback, fetchCsrfToken } from "./customerApi.js";
 import OrderResultModal from "./OrderResultModal.jsx";
+import AutoGrowTextarea from "../components/AutoGrowTextarea.jsx";
+import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 import { validateFeedbackImage } from "./feedbackImages.js";
 
 export default function FeedbackView({ onNavigateMenu }) {
@@ -24,8 +26,13 @@ export default function FeedbackView({ onNavigateMenu }) {
     setValidatingImages(true);
     try {
       if (images.length + files.length > 3) throw new Error("Vui lòng chọn tối đa 3 ảnh.");
-      for (const file of files) await validateFeedbackImage(file);
-      if (generation === imageGeneration.current) setImages(prev => [...prev, ...files]);
+      const preparedFiles = [];
+      for (const rawFile of files) {
+        await validateFeedbackImage(rawFile);
+        const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 4_000_000, maxDimension: 1800 });
+        preparedFiles.push(file);
+      }
+      if (generation === imageGeneration.current) setImages(prev => [...prev, ...preparedFiles]);
     } catch (error) {
       if (generation === imageGeneration.current) setModalResult({ status: "failure", title: "Ảnh không hợp lệ", detail: error.message });
     } finally {
@@ -47,7 +54,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       setModalResult({
         status: "failure",
         title: "Thiếu thông tin",
-        detail: "Vui lòng nhập họ tên, email và nội dung đánh giá của bạn.",
+        detail: "Vui lòng nhập đủ họ tên, email và nhận xét.",
       });
       return;
     }
@@ -67,7 +74,7 @@ export default function FeedbackView({ onNavigateMenu }) {
       setModalResult({
         status: "success",
         title: "Cảm ơn bạn!",
-        detail: "Phản hồi của bạn đã được gửi thành công tới ban quản lý Smart Cafe LECKER.",
+        detail: "Đã gửi phản hồi tới LECKER.",
       });
 
       // Clear form
@@ -88,7 +95,7 @@ export default function FeedbackView({ onNavigateMenu }) {
   }
 
   return (
-    <div className="c-content">
+    <div className="c-content c-content-narrow">
       <h1 className="c-title">Đánh giá trải nghiệm</h1>
       <p className="c-subtitle">Ý kiến của bạn giúp LECKER không ngừng hoàn thiện chất lượng phục vụ</p>
 
@@ -151,14 +158,15 @@ export default function FeedbackView({ onNavigateMenu }) {
           <label className="c-label" htmlFor="feedback-content">
             Nội dung nhận xét <span style={{ color: "#d5a953" }}>*</span>
           </label>
-          <textarea
+          <AutoGrowTextarea
             id="feedback-content"
             className="c-textarea"
-            placeholder="Chia sẻ về hương vị đồ uống, không gian, thái độ phục vụ..."
+            placeholder="Chia sẻ trải nghiệm của bạn..."
             value={content}
             onChange={(e) => setContent(e.target.value)}
             required
-            rows={4}
+            minRows={2}
+            maxHeight={300}
           />
         </div>
 
@@ -168,7 +176,7 @@ export default function FeedbackView({ onNavigateMenu }) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png"
+            accept="image/*"
             multiple
             style={{ display: "none" }}
             onChange={handleImageChange}
@@ -193,9 +201,8 @@ export default function FeedbackView({ onNavigateMenu }) {
               <circle cx="8.5" cy="8.5" r="1.5" />
               <polyline points="21 15 16 10 5 21" />
             </svg>
-            {validatingImages ? "Đang kiểm tra ảnh…" : images.length >= 3 ? "Đã chọn tối đa 3 ảnh" : "Chọn ảnh từ thiết bị (JPEG/PNG ≤ 5MB)"}
+            {validatingImages ? "Đang kiểm tra ảnh…" : images.length >= 3 ? "Đã chọn tối đa 3 ảnh" : "Chọn ảnh (tối đa 3)"}
           </button>
-          <p style={{ color: "#b9aa98", fontSize: "12px" }}>Mỗi ảnh tối đa 4096 × 4096 và 4 triệu điểm ảnh. Ảnh lớn cần giảm kích thước trước khi chọn.</p>
 
           {images.length > 0 && (
             <div className="c-image-upload-preview">
@@ -238,7 +245,7 @@ export default function FeedbackView({ onNavigateMenu }) {
           title={modalResult.title}
           detail={modalResult.detail}
           primaryText="VỀ THỰC ĐƠN"
-          onPrimaryAction={onNavigateMenu}
+          onPrimaryAction={modalResult.status === "success" ? onNavigateMenu : undefined}
           onClose={() => setModalResult(null)}
         />
       )}

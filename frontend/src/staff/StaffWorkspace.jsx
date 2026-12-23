@@ -1,24 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import LeaveProfileDialog from "../account/LeaveProfileDialog.jsx";
 import { useAuth } from "../auth/AuthContext.jsx";
-import SiteLayout from "../layout/SiteLayout.jsx";
+import AdminShell from "../layout/AdminChrome.jsx";
 import StaffDeleteDialog from "./StaffDeleteDialog.jsx";
+import StaffDetailModal from "./StaffDetailModal.jsx";
 import StaffEditor from "./StaffEditor.jsx";
 import StaffList from "./StaffList.jsx";
 import { deleteStaff, getStaffDetail, listStaff, reconcileStaffSave, saveStaff } from "./staffApi.js";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 import { STAFF_PAGE_SIZE } from "./staffValidation.js";
 import "./staff.css";
 
-const EMPTY_QUERY = { keyword: "", page: 0 };
-const ADMIN_NAV = [
-  { label: "Tổng quan quản trị", href: "#admin" },
-  { label: "Quản lý món", href: "#admin-menu" },
-  { label: "Danh sách nhân viên", href: "#admin-staff", current: true },
-  { label: "Quản lý bàn", href: "#sale" },
-  { label: "Hóa đơn", href: "#bills" },
-  { label: "Thống kê doanh thu", href: "#statistics" },
-  { label: "Quản lý tin tức", href: "#news" },
-];
+const EMPTY_QUERY = { keyword: "", role: "", page: 0 };
+
+function parseStaffHash(hash) {
+  if (hash === "#admin-staff/new") return { mode: "new", id: null };
+  const editMatch = /^#admin-staff\/edit\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (editMatch) return { mode: "edit", id: editMatch[1] };
+  const detailMatch = /^#admin-staff\/detail\/([1-9][0-9]{0,18})$/.exec(hash || "");
+  if (detailMatch) return { mode: "detail", id: detailMatch[1] };
+  return { mode: "list", id: null };
+}
 
 export default function StaffWorkspace({
   layout,
@@ -57,10 +59,13 @@ export default function StaffWorkspace({
     };
   }, [header, sessionGeneration, captureSession, isCurrentSession, expireSession, recheckIdentity]);
 
+  const hash = useHashRoute();
+  const routeState = useMemo(() => parseStaffHash(hash), [hash]);
   const [query, setQuery] = useState(EMPTY_QUERY);
   const [listState, setListState] = useState({ loading: true, data: null, error: "" });
   const [revision, setRevision] = useState(0);
-  const [editor, setEditor] = useState(null);
+  const [editor, setEditor] = useState(() => (routeState.mode === "new" ? { value: null } : null));
+  const [detailTarget, setDetailTarget] = useState(null);
   const [confirmLeaveEditor, setConfirmLeaveEditor] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState("");
@@ -82,8 +87,8 @@ export default function StaffWorkspace({
       .then(data => {
         if (controller.signal.aborted || !isCurrentSession(requestSnapshot)) return;
         const lastPage = Math.max(0, data.totalPages - 1);
-        if (data.totalElements > 0 && query.page > lastPage) {
-          setQuery(current => (current.page > lastPage ? { ...current, page: lastPage } : current));
+        if (query.page > lastPage) {
+          setQuery(current => current === query ? { ...current, page: lastPage } : current);
           return;
         }
         setListState({ loading: false, data, error: "" });
@@ -95,6 +100,52 @@ export default function StaffWorkspace({
 
     return () => controller.abort();
   }, [query, revision, authorization, isCurrentSession]);
+
+  useEffect(() => {
+    if (routeState.mode === "list") {
+      setEditor(null);
+      setDetailTarget(null);
+      return;
+    }
+    if (routeState.mode === "new") {
+      setDetailTarget(null);
+      setEditor(current => (current && !current.value ? current : { value: null }));
+      return;
+    }
+    if (routeState.mode === "detail" && routeState.id) {
+      setEditor(null);
+      if (detailTarget?.id === routeState.id) return;
+      setDetailTarget(null);
+      const controller = new AbortController();
+      getStaffDetail(routeState.id, authorization, controller.signal)
+        .then(detail => {
+          if (!controller.signal.aborted) setDetailTarget(detail);
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setActionError(error.message);
+            navigateHash("#admin-staff");
+          }
+        });
+      return () => controller.abort();
+    }
+    if (routeState.mode === "edit" && routeState.id) {
+      setDetailTarget(null);
+      if (editor?.value && String(editor.value.id) === String(routeState.id)) return;
+      const controller = new AbortController();
+      getStaffDetail(routeState.id, authorization, controller.signal)
+        .then(detail => {
+          if (!controller.signal.aborted) setEditor({ value: detail });
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setActionError(error.message);
+            navigateHash("#admin-staff");
+          }
+        });
+      return () => controller.abort();
+    }
+  }, [routeState.mode, routeState.id, authorization, detailTarget?.id, editor?.value]);
 
   useEffect(() => () => actionLockRef.current?.abort(), []);
 
@@ -139,6 +190,7 @@ export default function StaffWorkspace({
       onDirtyChange?.(false);
       setEditor(null);
       setActionError("");
+      navigateHash("#admin-staff");
       if (shouldRefresh) {
         setRevision(value => value + 1);
       }
@@ -186,7 +238,9 @@ export default function StaffWorkspace({
         assertVerifiedAdmin();
         const detail = await getStaffDetail(row.id, authorization, signal);
         if (!signal.aborted) {
+          setDetailTarget(null);
           setEditor({ value: detail });
+          navigateHash(`#admin-staff/edit/${encodeURIComponent(String(detail.id))}`);
         }
       });
     } catch (error) {
@@ -207,7 +261,7 @@ export default function StaffWorkspace({
       return;
     }
     if (row.role === "ADMIN") {
-      setActionError("Không được phép xóa tài khoản Quản trị viên (ADMIN) theo quy định hệ thống.");
+      setActionError("Không được phép xóa tài khoản Quản trị viên theo quy định hệ thống.");
       return;
     }
     setDeleteError("");
@@ -221,11 +275,20 @@ export default function StaffWorkspace({
     try {
       await runAction(async signal => {
         assertVerifiedAdmin();
+        const removedId = String(deleteTarget.id);
         await deleteStaff(deleteTarget.id, authorization, signal);
         if (signal.aborted) return;
         const deletedName = deleteTarget.fullName;
+        setListState(prev => {
+          if (!prev.data?.content) return prev;
+          const nextContent = prev.data.content.filter(row => String(row.id) !== removedId);
+          return {
+            ...prev,
+            data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - 1) },
+          };
+        });
         setDeleteTarget(null);
-        reloadList(`Đã chuyển nhân viên ${deletedName} sang trạng thái Ngừng hoạt động (INACTIVE).`);
+        reloadList(`Đã ngừng hoạt động: ${deletedName}.`);
       });
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -236,6 +299,30 @@ export default function StaffWorkspace({
         setDeleteError(error.message);
       }
     }
+  }
+
+  async function handleBulkDelete(targets) {
+    if (!targets || targets.length === 0) return;
+    await runAction(async (signal) => {
+      assertVerifiedAdmin();
+      const removedIds = new Set();
+      for (const row of targets) {
+        if (signal.aborted) return;
+        await deleteStaff(row.id, authorization, signal);
+        removedIds.add(String(row.id));
+      }
+      if (!signal.aborted) {
+        setListState(prev => {
+          if (!prev.data?.content) return prev;
+          const nextContent = prev.data.content.filter(row => !removedIds.has(String(row.id)));
+          return {
+            ...prev,
+            data: { ...prev.data, content: nextContent, totalElements: Math.max(0, prev.data.totalElements - removedIds.size) },
+          };
+        });
+        reloadList(`Đã ngừng hoạt động ${targets.length} nhân viên.`);
+      }
+    });
   }
 
   function handleCloseDelete() {
@@ -263,10 +350,28 @@ export default function StaffWorkspace({
         uploadedImagesRef.current,
       );
       if (signal.aborted) return;
+      setListState(prev => {
+        if (!prev.data?.content) return prev;
+        const list = prev.data.content;
+        const nextContent = editing
+          ? list.map(row => (String(row.id) === String(saved.id) ? { ...row, ...saved } : row))
+          : [saved, ...list.filter(row => String(row.id) !== String(saved.id))];
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            content: nextContent,
+            totalElements: editing ? prev.data.totalElements : prev.data.totalElements + 1,
+          },
+        };
+      });
+      if (isSelfAccount(saved)) {
+        recheckIdentity?.();
+      }
       closeEditor(false);
       reloadList(
         editing
-          ? `Đã cập nhật thông tin nhân viên ${saved.fullName} (@${saved.username}).`
+          ? `Đã cập nhật nhân viên ${saved.fullName}.`
           : `Đã thêm nhân viên ${saved.fullName} (@${saved.username}). Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
       );
     });
@@ -281,8 +386,8 @@ export default function StaffWorkspace({
     closeEditor(false);
     reloadList(
       pendingSave.editing
-        ? `Đã kiểm tra: thông tin nhân viên ${verified.fullName} (@${verified.username}) đã được cập nhật trên máy chủ.`
-        : `Đã kiểm tra: nhân viên ${verified.fullName} (@${verified.username}) đã được tạo trên máy chủ. Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
+        ? `Đã xác nhận cập nhật ${verified.fullName}.`
+        : `Đã xác nhận thêm mới ${verified.fullName}. Hướng dẫn nhân viên dùng chức năng Quên mật khẩu trên màn hình đăng nhập để đặt mật khẩu lần đầu.`,
     );
   }
 
@@ -299,48 +404,65 @@ export default function StaffWorkspace({
     setEditor(current => (current ? { value: nextSnapshot } : current));
   }
 
-  return (
-    <div className="staff-workspace">
-      <aside className="staff-sidebar" aria-label="Điều hướng quản trị">
-        <a className="staff-brand" href="#top">
-          <strong>LECKER</strong>{" "}
-          <span>COFFEE CAFE</span>
-          <span className="staff-sr-only"> — Trang chủ</span>
-        </a>
-        <nav aria-label="Chức năng quản trị">
-          {ADMIN_NAV.map(item => (
-            <a
-              key={item.href}
-              href={item.href}
-              aria-current={item.current ? "page" : undefined}
-              onClick={event => {
-                if (!item.current || !editor) return;
-                event.preventDefault();
-                if (busy || suspended) return;
-                if (editorDirtyRef.current) {
-                  setConfirmLeaveEditor(true);
-                  return;
-                }
-                closeEditor(false);
-              }}
-            >
-              {item.label}
-            </a>
-          ))}
-        </nav>
-        <small className="staff-sidebar-caption">SMART CAFÉ MANAGEMENT</small>
-      </aside>
+  function handleBackFromStaff() {
+    if (editor) {
+      if (busy || suspended) return;
+      if (editorDirtyRef.current) {
+        setConfirmLeaveEditor(true);
+        return;
+      }
+      closeEditor(false);
+      return;
+    }
+    if (layout?.onNavigate) layout.onNavigate("#admin");
+    else window.location.hash = "#admin";
+  }
 
-      <div className="staff-main">
-        <SiteLayout {...layout} management>
-          {expiryNotice}
+  return (
+    <>
+      <AdminShell
+        role="ADMIN"
+        activeHref="#admin-staff"
+        layout={layout}
+        expiryNotice={expiryNotice}
+        className="staff-workspace-host"
+        backHref="#admin"
+        backLabel={editor ? "Quay lại danh sách nhân viên" : "Quay lại bảng điều khiển"}
+        onBack={handleBackFromStaff}
+        onNavSelect={(event, href) => {
+          if (href !== "#admin-staff" || !editor) return false;
+          event.preventDefault();
+          if (busy || suspended) return true;
+          if (editorDirtyRef.current) {
+            setConfirmLeaveEditor(true);
+            return true;
+          }
+          closeEditor(false);
+          return true;
+        }}
+        crumbs={
+          editor
+            ? [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Nhân viên", href: "#admin-staff", onClick: handleBackFromStaff },
+                { label: editor.value ? `Chỉnh sửa @${editor.value.username}` : "Thêm nhân viên" },
+              ]
+            : [
+                { label: "Quản trị", href: "#admin" },
+                { label: "Quản lý nhân viên" },
+              ]
+        }
+      >
+        <div className="staff-workspace-inner">
           <div className="staff-content">
-            <div className="staff-page-heading">
-              <h1 id="staff-page-title" ref={headingRef} tabIndex={-1}>
-                Danh sách nhân viên
-              </h1>
-              <p>LECKER Coffee Cafe • Smart Café Management System</p>
-            </div>
+            {editor ? (
+              <div className="staff-page-heading">
+                <h1 id="staff-page-title" ref={headingRef} tabIndex={-1}>
+                  {editor.value ? "Chỉnh sửa nhân viên" : "Thêm mới nhân viên"}
+                </h1>
+                <p>LECKER Coffee Cafe • Hệ thống quản lý quán cà phê</p>
+              </div>
+            ) : null}
 
             {!suspended && notice ? (
               <div className="staff-banner success" role="status">
@@ -383,7 +505,13 @@ export default function StaffWorkspace({
                 onReconcileSave={handleReconcileSave}
                 onReloadDetail={editor.value ? handleReloadEditorDetail : undefined}
                 onRebaseEditor={handleRebaseEditor}
-                onBack={closeEditor}
+                onBack={(uncertain) => {
+                  if (uncertain) {
+                    closeEditor(true);
+                    return;
+                  }
+                  handleBackFromStaff();
+                }}
                 onDirtyChange={handleEditorDirtyChange}
                 onUncertainChange={handleEditorUncertainChange}
               />
@@ -402,6 +530,7 @@ export default function StaffWorkspace({
               </section>
             ) : (
               <StaffList
+                headingRef={headingRef}
                 query={query}
                 data={listState.data}
                 loading={listState.loading}
@@ -412,8 +541,9 @@ export default function StaffWorkspace({
                 onSearch={keyword => {
                   setActionError("");
                   setNotice("");
-                  setQuery({ keyword, page: 0 });
+                  setQuery(current => ({ ...current, keyword: keyword.trim(), page: 0 }));
                 }}
+                onRoleChange={role => setQuery(current => ({ ...current, role, page: 0 }))}
                 onShowAll={() => {
                   setActionError("");
                   setNotice("");
@@ -428,19 +558,38 @@ export default function StaffWorkspace({
                   setActionError("");
                   setNotice("");
                   setEditor({ value: null });
+                  navigateHash("#admin-staff/new");
+                }}
+                onView={row => {
+                  setDetailTarget(row);
+                  navigateHash(`#admin-staff/detail/${encodeURIComponent(String(row.id))}`);
                 }}
                 onEdit={row => void openEdit(row)}
                 onDelete={requestDelete}
+                onBulkDelete={handleBulkDelete}
               />
             )}
           </div>
-        </SiteLayout>
-      </div>
+        </div>
+      </AdminShell>
 
       {!suspended && confirmLeaveEditor ? (
         <LeaveProfileDialog
           onCancel={() => setConfirmLeaveEditor(false)}
           onLeave={() => closeEditor(editorUncertainRef.current)}
+        />
+      ) : null}
+
+      {!suspended && routeState.mode === "detail" && detailTarget?.id === routeState.id ? (
+        <StaffDetailModal
+          staff={detailTarget}
+          isSelf={isSelfAccount(detailTarget)}
+          busy={busy}
+          onClose={() => {
+            setDetailTarget(null);
+            navigateHash("#admin-staff");
+          }}
+          onEdit={row => void openEdit(row)}
         />
       ) : null}
 
@@ -454,6 +603,6 @@ export default function StaffWorkspace({
           onConfirm={() => void handleConfirmDelete()}
         />
       ) : null}
-    </div>
+    </>
   );
 }

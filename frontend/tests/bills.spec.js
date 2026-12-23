@@ -98,11 +98,12 @@ async function setToken(page, token) {
 }
 
 async function navigateToBills(page) {
-  const mobileToggle = page.getByRole("button", { name: "Điều hướng" });
+  await expect(page).toHaveURL(/#admin$/);
+  const mobileToggle = page.getByRole("button", { name: "Mở menu quản trị" });
   if (await mobileToggle.isVisible()) {
     await mobileToggle.click();
   }
-  const billsNav = page.getByRole("link", { name: "Quản lý hóa đơn" });
+  const billsNav = page.getByRole("link", { name: "Hóa đơn", exact: true });
   await expect(billsNav).toBeVisible();
   await billsNav.click();
 }
@@ -131,9 +132,9 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await setToken(page, "cust-token");
 
     // Nav bar should not show "Quản lý hóa đơn"
-    await expect(page.getByRole("link", { name: "Quản lý hóa đơn" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Hóa đơn", exact: true })).toHaveCount(0);
     // Page should display restricted access notice
-    await expect(page.getByText("Khu vực dành cho nhân viên và Quản trị viên (ADMIN).")).toBeVisible();
+    await expect(page.getByText("Khu vực dành cho nhân viên và Quản trị viên.")).toBeVisible();
   });
 
   test("Admin user can navigate to bills, view table, and see formatted amounts", async ({ page }) => {
@@ -156,7 +157,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await setToken(page, "admin-token");
     await navigateToBills(page);
 
-    await expect(page.getByRole("heading", { name: "Hóa đơn", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quản lý hóa đơn", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Bỏ qua điều hướng" }).focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("main")).toBeFocused();
@@ -175,7 +176,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     }
   });
 
-  test("Empty search input triggers 'Please enter a keyword!' notice", async ({ page }) => {
+  test("Empty bill search shows a clear prompt", async ({ page }) => {
     await page.route("**/api/v1/home/account", route =>
       route.fulfill({ json: admin })
     );
@@ -188,27 +189,20 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await page.goto("/#bills");
     await setToken(page, "admin-token");
 
-    // Search by ID with empty input
-    const searchIdBtn = page.getByRole("button", { name: "Search by ID" });
-    await searchIdBtn.click();
-    await expect(page.getByText("Please enter a keyword!")).toBeVisible();
-
-    // Switch to Search by Date
-    await page.getByRole("radio", { name: "Search by Date" }).check();
-    const searchDateBtn = page.getByRole("button", { name: "Search by Date" });
-    await searchDateBtn.click();
-    await expect(page.getByText("Please enter a keyword!")).toBeVisible();
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Vui lòng nhập từ khóa tìm kiếm.");
+    await expect(page.getByText("BILL-2026-001")).toBeVisible();
   });
 
-  test("Search returns 'Not found!' when no bills match, Show List Bill resets", async ({ page }) => {
-    let requestedCode = null;
+  test("An unmatched invoice search shows an empty result and can be reset", async ({ page }) => {
+    let requestedQuery = null;
     await page.route("**/api/v1/home/account", route =>
       route.fulfill({ json: admin })
     );
     await page.route("**/api/v1/bills**", route => {
       const url = new URL(route.request().url());
-      requestedCode = url.searchParams.get("code");
-      if (requestedCode === "NON-EXISTENT") {
+      requestedQuery = url.searchParams.get("q");
+      if (requestedQuery === "NON-EXISTENT") {
         return route.fulfill({
           json: { content: [], totalElements: 0, totalPages: 0, page: 0, size: 10 },
         });
@@ -221,20 +215,19 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await page.goto("/#bills");
     await setToken(page, "admin-token");
 
-    const input = page.getByLabel("Từ khóa tìm kiếm hóa đơn");
+    const input = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
     await input.fill("NON-EXISTENT");
-    await page.getByRole("button", { name: "Search by ID" }).click();
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
 
-    await expect(page.getByText("Not found!")).toBeVisible();
-    await expect(page.getByText("Không có hóa đơn nào.")).toBeVisible();
+    await expect(page.getByText("Không có hóa đơn nào phù hợp.")).toBeVisible();
+    expect(requestedQuery).toBe("NON-EXISTENT");
 
-    // Click Show List Bill
-    await page.getByRole("button", { name: "Show List Bill" }).click();
+    await page.getByRole("button", { name: "Đặt lại", exact: true }).click();
     await expect(page.getByText("BILL-2026-001")).toBeVisible();
-    await expect(page.getByText("Not found!")).toHaveCount(0);
+    await expect(page.getByText("Không có hóa đơn nào phù hợp.")).toHaveCount(0);
   });
 
-  test("Detail button without row selection warns user, selection opens detail modal", async ({ page }) => {
+  test("The row action opens its invoice detail and returns focus on close", async ({ page }) => {
     await page.route("**/api/v1/home/account", route =>
       route.fulfill({ json: admin })
     );
@@ -251,16 +244,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await page.goto("/#bills");
     await setToken(page, "admin-token");
 
-    // Click Detail without selecting a row
-    const detailBtn = page.getByRole("button", { name: "Xem chi tiết" });
-    await detailBtn.click();
-    await expect(page.getByText("Vui lòng chọn hóa đơn cụ thể!")).toBeVisible();
-
-    // Click row 1
-    const row1 = page.getByText("BILL-2026-001");
-    await row1.click();
-
-    // Now click Detail
+    const detailBtn = page.getByRole("button", { name: "Xem chi tiết hóa đơn BILL-2026-001", exact: true });
     await detailBtn.click();
 
     // Modal dialog opens
@@ -286,6 +270,43 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await expect(detailBtn).toBeFocused();
   });
 
+  test("Billing filters and pages all invoices beyond the first 100", async ({ page }) => {
+    const invoices = Array.from({ length: 101 }, (_, index) => ({
+      ...mockBills[0], id: index + 1, billCode: "QA-" + String(index + 1).padStart(3, "0"),
+    }));
+    const requests = [];
+    await page.route("**/api/v1/home/account", route => route.fulfill({ json: admin }));
+    await page.route("**/api/v1/bills?**", route => {
+      const params = new URL(route.request().url()).searchParams;
+      const pageIndex = Number(params.get("page"));
+      const size = Number(params.get("size"));
+      const q = params.get("q") ?? "";
+      requests.push({ page: pageIndex, size, q, from: params.get("from"), to: params.get("to") });
+      const rows = invoices.filter(bill => bill.billCode.includes(q));
+      return route.fulfill({ json: {
+        content: rows.slice(pageIndex * size, (pageIndex + 1) * size),
+        totalElements: rows.length, totalPages: Math.ceil(rows.length / size), page: pageIndex,
+      } });
+    });
+    await page.goto("/#bills");
+    await setToken(page, "admin-token");
+    await expect(page.getByText("101 hóa đơn", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Trang 11", exact: true }).click();
+    await expect(page.getByRole("button", { name: "QA-101", exact: true })).toBeVisible();
+    const keyword = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
+    await keyword.fill("QA-101");
+    await keyword.press("Enter");
+    await expect(page.getByText("1 hóa đơn", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "QA-101", exact: true })).toBeVisible();
+    await page.getByLabel("Từ ngày lập hóa đơn").fill("2026-11-10");
+    await page.getByLabel("Đến ngày lập hóa đơn").fill("2026-11-01");
+    await expect(page.getByRole("alert")).toContainText("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+    await page.getByLabel("Đến ngày lập hóa đơn").fill("2026-11-13");
+    await expect.poll(() => requests.at(-1)).toEqual({
+      page: 0, size: 10, q: "QA-101", from: "2026-11-10", to: "2026-11-13",
+    });
+  });
+
   test("Pagination uses the last submitted search rather than the edited input", async ({ page }) => {
     await page.route("**/api/v1/home/account", route => route.fulfill({ json: admin }));
     await page.route("**/api/v1/bills?**", route => {
@@ -297,17 +318,17 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     });
     await page.goto("/#bills");
     await setToken(page, "admin-token");
-    const keyword = page.getByRole("textbox", { name: "Từ khóa tìm kiếm hóa đơn" });
+    const keyword = page.getByRole("searchbox", { name: /Tìm nhanh theo mã hóa đơn/ });
     await keyword.fill("BILL");
-    await page.getByRole("button", { name: "Search by ID" }).click();
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
     await expect(page.getByText("BILL-2026-001")).toBeVisible();
     await keyword.fill("NOT-SUBMITTED");
     const next = page.waitForRequest(request => {
       const url = new URL(request.url());
       return url.pathname === "/api/v1/bills" && url.searchParams.get("page") === "1";
     });
-    await page.getByRole("button", { name: "Trang tiếp theo" }).click();
-    expect(new URL((await next).url()).searchParams.get("code")).toBe("BILL");
+    await page.getByRole("button", { name: "Trang sau" }).click();
+    expect(new URL((await next).url()).searchParams.get("q")).toBe("BILL");
     await expect(page.getByText("BILL-2026-002")).toBeVisible();
   });
 
@@ -324,8 +345,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
 
     await page.goto("/#bills");
     await setToken(page, "admin-token");
-    await page.getByRole("button", { name: "BILL-2026-001" }).click();
-    await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
+    await page.getByRole("button", { name: "BILL-2026-001", exact: true }).click();
+    await page.getByRole("button", { name: "Xem chi tiết hóa đơn BILL-2026-001", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Không kết nối được máy chủ");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Thử lại chi tiết" }).click();
@@ -358,8 +379,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await expect(page.getByRole("alert")).toContainText("Phản hồi danh sách hóa đơn không hợp lệ");
     list = { content: mockBills, totalElements: 2, totalPages: 1, page: 0 };
     await page.getByRole("button", { name: "Thử lại", exact: true }).click();
-    await page.getByRole("button", { name: "BILL-2026-001" }).click();
-    await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
+    await page.getByRole("button", { name: "BILL-2026-001", exact: true }).click();
+    await page.getByRole("button", { name: "Xem chi tiết hóa đơn BILL-2026-001", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Phản hồi chi tiết hóa đơn không hợp lệ");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     wrongDetail = false;
@@ -394,12 +415,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
       route.fulfill({ json: mockStats })
     );
 
-    await page.goto("/#bills");
+    await page.goto("/#statistics");
     await setToken(page, "admin-token");
-
-    // Switch to Statistics tab
-    const statsTab = page.getByRole("link", { name: "Thống kê doanh thu" });
-    await statsTab.click();
 
     // Verify KPI cards
     await expect(page.getByText("275.000 ₫")).toBeVisible();
@@ -438,7 +455,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
 
     await page.goto("/#statistics");
     await setToken(page, "admin-token");
-    await page.getByRole("radio", { name: "Năm nay (In Year)" }).check();
+    await page.getByRole("radio", { name: "Năm nay" }).check();
     const chart = page.getByRole("img", { name: "Biểu đồ cột: Doanh thu theo tháng" });
     await expect(chart.locator(".billing-column-bar")).toHaveCount(12);
     await expect(chart.locator(".billing-column-bar-group").first()).toHaveAttribute("title", /2026-01: 3\.000.*2 hóa đơn/);
@@ -458,15 +475,16 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     });
     await page.goto("/#bills");
     await setToken(page, "staff-token");
-    await expect(page.getByText("KHÔNG GIAN NHÂN VIÊN")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Quản lý hóa đơn" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Bàn & Mã QR", includeHidden: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Thống kê doanh thu" })).toHaveCount(0);
-    await page.getByRole("button", { name: "BILL-2026-001" }).click();
-    await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
+    await page.getByRole("button", { name: "BILL-2026-001", exact: true }).click();
+    await page.getByRole("button", { name: "Xem chi tiết hóa đơn BILL-2026-001", exact: true }).click();
     const detail = page.getByRole("dialog");
     await expect(detail).toContainText("BILL-2026-001");
     await expect(detail.getByRole("button", { name: "In hóa đơn" })).toHaveCount(0);
     await page.goto("/#statistics");
-    await expect(page.getByText("Chỉ Quản trị viên (ADMIN) được xem thống kê.")).toBeVisible();
+    await expect(page).toHaveURL(/#staff$/);
     expect(revenueRequests).toBe(0);
   });
 
@@ -492,8 +510,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
       await expect(page.getByText(target === "#statistics" ? "275.000 ₫" : "BILL-2026-001", { exact: true })).toBeVisible();
       denied = true;
       const initial = authChecks;
-      if (target === "#statistics") await page.getByRole("radio", { name: "Năm nay (In Year)" }).check();
-      else await page.getByRole("button", { name: "Show List Bill" }).click();
+      if (target === "#statistics") await page.getByRole("radio", { name: "Năm nay" }).check();
+      else await page.getByRole("combobox", { name: "Sắp xếp hóa đơn" }).selectOption("createdAt,asc");
       await expect(page.getByRole("alert")).toContainText("Bạn không có quyền");
       await expect.poll(() => authChecks).toBeGreaterThan(initial);
       expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBe(token);
@@ -525,7 +543,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await initial;
     await expect(page.getByText("BILL-2026-001", { exact: true })).toBeVisible();
     deny = true;
-    await page.getByRole("button", { name: "Show List Bill" }).click();
+    await page.getByRole("combobox", { name: "Sắp xếp hóa đơn" }).selectOption("createdAt,asc");
     await expect.poll(() => Boolean(oldCheck)).toBe(true);
     await setToken(page, "replacement-token");
     await expect(page.getByText("BILL-2026-001", { exact: true })).toBeVisible();
@@ -556,8 +574,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await page.route("**/api/v1/bills/1", route => route.fulfill({ json: detail }));
     await page.goto("/#bills");
     await setToken(page, "admin-token");
-    await page.getByRole("button", { name: summary.billCode }).click();
-    await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
+    await page.getByRole("button", { name: "Xem chi tiết hóa đơn " + summary.billCode, exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("button", { name: "In hóa đơn" })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
@@ -601,7 +618,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
         expect(position, `Printed row order: ${item.orderItemId}`).toBeGreaterThan(previousPosition);
         previousPosition = position;
       }
-      expect(full).toContain(compact("Tổng cộng:") + money(totalAmount));
+      expect(full.toLocaleLowerCase("vi-VN")).toContain(compact("tổng cộng:") + money(totalAmount));
       for (const hidden of ["Search by ID", "Show List Bill", "KHU VỰC QUẢN TRỊ", "In hóa đơn"]) expect(full).not.toContain(compact(hidden));
       await testInfo.attach("Actual A4 invoice", { path, contentType: "application/pdf" });
     } finally {
@@ -635,30 +652,30 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
       await page.getByLabel("Lọc theo trạng thái").selectOption("PENDING");
       await expect(page.getByRole("button", { name: "PENDING-1", exact: true })).toBeVisible();
       if (outcome !== "recover-first") {
-        await page.getByRole("button", { name: "Trang tiếp theo" }).click();
+        await page.getByRole("button", { name: "Trang sau" }).click();
         await expect(page.getByRole("button", { name: "PENDING-11", exact: true })).toBeVisible();
       }
       await page.getByRole("button", { name: outcome === "recover-first" ? "PENDING-1" : "PENDING-11", exact: true }).click();
       shrinking = true;
-      await page.getByRole("button", { name: "Trang tiếp theo" }).click();
-      const pagination = page.locator(".billing-pagination-controls");
+      await page.getByRole("button", { name: "Trang sau" }).click();
+      const pagination = page.getByRole("navigation", { name: "Phân trang hóa đơn" });
       if (outcome === "recover-first") {
         await expect(page.getByRole("button", { name: "PENDING-1", exact: true })).toHaveAttribute("aria-pressed", "false");
         await expect(page.getByRole("button", { name: "PENDING-10", exact: true })).toBeVisible();
-        await expect(pagination).toContainText("1 / 1");
+        await expect(pagination.getByRole("button", { name: "Trang 1", exact: true })).toHaveAttribute("aria-current", "page");
         await expect(page.getByRole("button", { name: "Trang trước" })).toBeDisabled();
-        await expect(page.getByRole("button", { name: "Trang tiếp theo" })).toBeDisabled();
+        await expect(page.getByRole("button", { name: "Trang sau" })).toBeDisabled();
       } else if (outcome === "recover") {
         await expect(page.getByRole("button", { name: "PENDING-11", exact: true })).toHaveAttribute("aria-pressed", "false");
-        await expect(pagination).toContainText("2 / 2");
-        await expect(page.getByRole("button", { name: "Trang tiếp theo" })).toBeDisabled();
+        await expect(pagination.getByRole("button", { name: "Trang 2", exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(page.getByRole("button", { name: "Trang sau" })).toBeDisabled();
       } else if (outcome === "empty") {
-        await expect(page.getByText("Không có hóa đơn nào.")).toBeVisible();
-        await expect(pagination).toContainText("0 / 0");
+        await expect(page.getByText("Không có hóa đơn nào phù hợp.")).toBeVisible();
+        await expect(page.locator(".mfilm-pagination-summary")).toContainText("0 – 0 / 0");
         await expect(page.getByRole("button", { name: "Trang trước" })).toBeDisabled();
       } else {
         await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
-        await expect(pagination).toContainText("0 / 0");
+        await expect(page.locator(".mfilm-pagination-summary")).toContainText("0 – 0 / 0");
         await expect(page.getByRole("button", { name: "PENDING-11", exact: true })).toHaveCount(0);
       }
       expect(requests).toEqual(outcome === "empty" ? [2] : outcome === "recover-first" ? [1, 0] : [2, 1]);
@@ -666,10 +683,8 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
         shrinking = false;
         await page.getByRole("button", { name: "Thử lại", exact: true }).click();
         await expect(page.getByRole("button", { name: "PENDING-21", exact: true })).toBeVisible();
-        await expect(pagination).toContainText("3 / 3");
+        await expect(pagination.getByRole("button", { name: "Trang 3", exact: true })).toHaveAttribute("aria-current", "page");
       }
-      await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
-      await expect(page.getByText("Vui lòng chọn hóa đơn cụ thể!")).toBeVisible();
       await expect(page.getByRole("dialog")).toHaveCount(0);
     });
   }
@@ -682,8 +697,7 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
       await page.route("**/api/v1/bills/1", route => route.fulfill({ json: bill }));
       await page.goto("/#bills");
       await setToken(page, role === "STAFF" ? "staff-token" : "admin-token");
-      await page.getByRole("button", { name: bill.billCode }).click();
-      await page.getByRole("button", { name: "Xem chi tiết", exact: true }).click();
+      await page.getByRole("button", { name: "Xem chi tiết hóa đơn " + bill.billCode, exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("button", { name: "In hóa đơn" })).toHaveCount(0);
@@ -720,14 +734,14 @@ test.describe("DT2-8 Quản lý, xem hóa đơn và biểu đồ thống kê", (
     await setToken(page, "admin-token");
     await page.getByLabel("Lọc theo trạng thái").selectOption("PENDING");
     await expect(page.getByText("BILL-2026-001", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Trang tiếp theo" }).click();
+    await page.getByRole("button", { name: "Trang sau" }).click();
     await expect.poll(() => Boolean(deferred)).toBe(true);
     await page.getByLabel("Lọc theo trạng thái").selectOption("PAID");
     await expect(page.getByText("BILL-2026-002", { exact: true })).toBeVisible();
     await deferred.fulfill({ json: { content: [{ ...mockBills[0], status: "PENDING" }], totalElements: 10, totalPages: 1, page: 0 } });
     await expect(page.getByText("BILL-2026-002", { exact: true })).toBeVisible();
     await expect(page.getByText("BILL-2026-001", { exact: true })).toHaveCount(0);
-    await expect(page.locator(".billing-pagination-controls")).toContainText("1 / 1");
+    await expect(page.getByRole("button", { name: "Trang 1", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
 });

@@ -63,6 +63,13 @@ class FeedbackReadMySqlTest {
         mvc.perform(get(API).param("date", "2026-11-21").header("Authorization", auth(1)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty()).andExpect(jsonPath("$.totalElements").value(0));
     }
+    @Test void keywordMatchesWithinDateAndTreatsWildcardsLiterally() throws Exception {
+        mvc.perform(get(API).param("date", "2026-11-19").param("q", "GIUA NGAY").header("Authorization", auth(1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value("95103"));
+        mvc.perform(get(API).param("q", "%_").header("Authorization", auth(1)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
     @Test void paginationSortAndTieBreakUseExactIds() throws Exception {
         insert(9007199254740993L, "2026-11-19T17:00:00Z", "ID lớn");
         mvc.perform(get(API).param("size", "1").header("Authorization", auth(1)))

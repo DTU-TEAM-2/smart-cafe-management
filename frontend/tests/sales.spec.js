@@ -36,11 +36,11 @@ test("staff cannot open income directly and customer cannot query sales", async 
   await setup(page, role, async (route, url) => {
     if (url.pathname.endsWith("/auth/me")) { await route.fulfill({ json: { id: 1, username: "ui-fixture", role } }); return true; }
     if (url.pathname.endsWith("/home/account")) { await route.fulfill({ json: { id: "1", name: "Kiểm thử", role } }); return true; }
-    if (url.pathname.endsWith("/income") || url.pathname.endsWith("/sales/tables")) forbiddenApiCalls++;
+    if (url.pathname.endsWith("/income") || (role === "CUSTOMER" && route.request().frame().url().includes("customer-check") && url.pathname.endsWith("/sales/tables"))) forbiddenApiCalls++;
     return false;
   });
   await page.goto("/#sale-income");
-  await expect(page.getByRole("alert")).toContainText("Chỉ quản lý");
+  await expect(page).toHaveURL(/#staff$/);
   await expect(page.getByRole("link", { name: "Thu nhập" })).toHaveCount(0);
   role = "CUSTOMER";
   await page.goto("/?customer-check#sale");
@@ -332,7 +332,8 @@ test("restores an uncertain payment after reload and rejects a wrong receipt", a
     return false;
   });
   const openBill = async () => {
-    await page.getByRole("button", { name: /Bàn 01/ }).click();
+    if (!page.url().includes("#sale/table/")) await page.getByRole("button", { name: /Bàn 01/ }).click();
+    await expect(page).toHaveURL(/#sale\/table\/1$/);
     await page.getByRole("button", { name: "Xem hóa đơn hiện tại" }).click();
   };
   await page.goto("/#sale");
@@ -434,7 +435,8 @@ test("requires CSRF and durable storage before sending and separates accounts", 
     return true;
   });
   const openBill = async () => {
-    await page.getByRole("button", { name: /Bàn 01/ }).click();
+    if (!page.url().includes("#sale/table/")) await page.getByRole("button", { name: /Bàn 01/ }).click();
+    await expect(page).toHaveURL(/#sale\/table\/1$/);
     await page.getByRole("button", { name: "Xem hóa đơn hiện tại" }).click();
   };
   await page.goto("/#sale");

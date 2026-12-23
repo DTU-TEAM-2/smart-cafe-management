@@ -66,7 +66,7 @@ public class StaffService {
             return;
         }
         Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM media_assets WHERE id = ? AND deleted_at IS NULL",
+                "SELECT COUNT(*) FROM media_assets WHERE id = ? AND provider = 'CLOUDINARY' AND mime_type IN ('image/png', 'image/jpeg') AND deleted_at IS NULL",
                 Integer.class,
                 avatarMediaId);
         if (count == null || count == 0) {
@@ -82,6 +82,16 @@ public class StaffService {
     @Transactional(readOnly = true)
     public StaffModels.PageResponse<StaffModels.StaffSummary> getStaffList(
             String keyword, String username, String name, String phone, int page, int size) {
+        return getStaffList(keyword, username, name, phone, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public StaffModels.PageResponse<StaffModels.StaffSummary> getStaffList(
+            String keyword, String username, String name, String phone, String role, int page, int size) {
+        if (role != null && !List.of("ADMIN", "STAFF").contains(role)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Vai trò nhân viên không hợp lệ.");
+        }
         int pageSize = (size <= 0) ? 10 : Math.min(size, 100);
         long pageNumber = Math.max(0, (long) page);
         long offset = pageNumber * (long) pageSize;
@@ -110,6 +120,11 @@ public class StaffService {
         }
 
         String searchClause = orClauses.isEmpty() ? "" : " AND (" + String.join(" OR ", orClauses) + ")";
+        if (role != null) {
+            searchClause += " AND u.role = ?";
+            filterParams.add(role);
+        }
+
 
         String countSql = """
                 SELECT COUNT(*)

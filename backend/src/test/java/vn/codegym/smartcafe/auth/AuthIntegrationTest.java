@@ -297,7 +297,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void logoutAcknowledgementDoesNotRevokeStatelessBearer() throws Exception {
+    void logoutRevokesIssuedBearerToken() throws Exception {
         MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"username\":\"test_staff\",\"password\":\"Staff@123\"}"))
@@ -306,6 +306,6 @@ class AuthIntegrationTest {
         mockMvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + bearer))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + bearer))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
     }
 }

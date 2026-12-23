@@ -1,7 +1,10 @@
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 const stories = [
   {
+    id: "drinks",
+    tag: "Đồ uống",
+    readTime: "2 phút đọc",
     title: "Đồ uống nổi bật",
     description: "Từ cà phê đen đậm vị đến latte êm dịu, chọn ly hợp gu của bạn.",
     image: "/images/story-drinks.jpg",
@@ -12,6 +15,9 @@ const stories = [
     ],
   },
   {
+    id: "space",
+    tag: "Không gian",
+    readTime: "2 phút đọc",
     title: "Không gian quán",
     description: "Một chỗ dừng để đọc vài trang sách hoặc ngồi lâu hơn với bạn bè.",
     image: "/images/story-space.jpg",
@@ -22,6 +28,9 @@ const stories = [
     ],
   },
   {
+    id: "barista",
+    tag: "Barista",
+    readTime: "3 phút đọc",
     title: "Đội ngũ Barista",
     description: "Từ xay hạt đến rót sữa, mỗi bước ảnh hưởng thế nào đến vị cà phê?",
     image: "/images/story-barista.jpg",
@@ -31,7 +40,48 @@ const stories = [
       "Nếu còn phân vân giữa các món, bạn có thể nói mình thích cà phê đậm hay nhẹ, nóng hay đá. Đó là những điều đơn giản để barista gợi ý một ly dễ hợp khẩu vị hơn.",
     ],
   },
+  {
+    id: "roast",
+    tag: "Hạt rang mộc",
+    readTime: "2 phút đọc",
+    title: "Hành trình hạt Arabica Cầu Đất",
+    description: "Những mẻ rang mộc thủ công mỗi tuần giữ trọn hương thơm tự nhiên.",
+    image: "/images/espresso.jpg",
+    paragraphs: [
+      "Hạt Arabica tuyển chọn từ cao nguyên Cầu Đất được sơ chế rửa sạch và phơi giàn để giữ vị chua thanh nhẹ cùng hương hoa trái tự nhiên.",
+      "Mỗi mẻ rang tại LECKER đều được theo dõi sát nhiệt độ và thời gian phát triển hương, tuyệt đối không tẩm ướp hương liệu hay bơ phụ gia, mang lại lớp crema vàng óng và hậu vị ngọt sạch.",
+      "Nhờ rang mới hàng tuần theo lô nhỏ, từng ly Americano hay Espresso khi phục vụ tại bàn luôn giữ được độ tươi và mùi thơm nồng ấm đặc trưng.",
+    ],
+  },
+  {
+    id: "coldbrew",
+    tag: "Cold Brew",
+    readTime: "2 phút đọc",
+    title: "Cold Brew ủ lạnh 18 giờ",
+    description: "Chiết xuất chậm bằng nước lạnh cho vị ngọt hậu dịu nhẹ và không gắt.",
+    image: "/images/iced-coffee.jpg",
+    paragraphs: [
+      "Khác với cà phê pha nóng truyền thống, Cold Brew được ủ hoàn toàn trong nước lạnh suốt 18 giờ để tách chiết trọn vẹn hương thơm mà giảm tới 60% độ đắng gắt.",
+      "Kết hợp cùng cam vàng tươi, một nhánh sả đập dập hoặc lớp kem sữa muối béo nhẹ, ly Cold Brew trở thành lựa chọn giải nhiệt tinh tế cho những buổi chiều làm việc.",
+      "Bạn có thể thưởng thức nguyên bản để cảm nhận hương sô-cô-la nhẹ, hoặc chọn phiên bản Cold Brew Cam Sả ngay trên thực đơn hôm nay.",
+    ],
+  },
+  {
+    id: "smart-qr",
+    tag: "Trải nghiệm QR",
+    readTime: "2 phút đọc",
+    title: "Đặt món thông minh qua mã QR",
+    description: "Quét mã ngay tại bàn, theo dõi tiến độ pha chế & gọi phục vụ tức thì.",
+    image: "/images/cafe-interior.jpg",
+    paragraphs: [
+      "Chỉ cần mở camera điện thoại và quét mã QR đặt tại mỗi bàn LECKER, thực đơn trực quan kèm hình ảnh và giá bán sẽ hiện ra ngay mà không cần cài ứng dụng.",
+      "Đơn món được chuyển trực tiếp tới quầy bar theo thời gian thực. Bạn còn có 5 phút linh hoạt để chỉnh sửa số lượng hoặc hủy món, và có thể bấm gọi nhân viên hoặc yêu cầu thanh toán ngay trên màn hình.",
+      "Công nghệ giúp tiết kiệm thời gian chờ đợi để bạn tận hưởng trọn vẹn từng phút trò chuyện và hương vị cà phê bên bạn bè.",
+    ],
+  },
 ];
+
+const PAGE_SIZE = 3;
 
 function isBackdropEvent({ target, currentTarget, clientX, clientY }) {
   if (target !== currentTarget) return false;
@@ -39,49 +89,185 @@ function isBackdropEvent({ target, currentTarget, clientX, clientY }) {
   return clientX < left || clientX >= right || clientY < top || clientY >= bottom;
 }
 
-function StoryCard({ story }) {
-  const titleId = useId();
-  const dialog = useRef(null);
-  const trigger = useRef(null);
-  const pressedBackdrop = useRef(false);
-
-  return <article className="special">
-    <img className="special-tile" src={story.image} alt="" width="116" height="117" loading="lazy" />
-    <div className="special-copy">
-      <h3>{story.title}</h3>
-      <p>{story.description}</p>
-      <button ref={trigger} className="special-read" type="button" aria-haspopup="dialog"
-        aria-label={`Đọc câu chuyện ${story.title}`} onClick={() => dialog.current.showModal()}>
-        Đọc câu chuyện <span aria-hidden="true">→</span>
-      </button>
-    </div>
-    <dialog ref={dialog} className="special-dialog" aria-labelledby={titleId}
-      onPointerDown={event => { pressedBackdrop.current = isBackdropEvent(event); }}
-      onPointerCancel={() => { pressedBackdrop.current = false; }}
-      onClick={event => {
-        if (pressedBackdrop.current && isBackdropEvent(event)) event.currentTarget.close();
-        pressedBackdrop.current = false;
-      }}
-      onClose={() => trigger.current.focus({ preventScroll: true })}>
-      <header className="special-dialog-header">
-        <h2 id={titleId}>{story.title}</h2>
-        <form method="dialog">
-          <button className="special-close" type="submit" aria-label="Đóng câu chuyện">×</button>
-        </form>
-      </header>
-      <div className="special-dialog-body" tabIndex={0} role="region" aria-label="Nội dung câu chuyện">
-        <img className="special-dialog-photo" src={story.image} alt="" loading="lazy" />
-        {story.paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
-      </div>
-    </dialog>
-  </article>;
-}
-
 export default function HomeStories() {
-  return <section id="about" className="specials" aria-labelledby="specials-title">
-    <h2 id="specials-title">Our Specials — Câu chuyện Lecker</h2>
-    <div className="special-grid">
-      {stories.map(story => <StoryCard key={story.title} story={story} />)}
-    </div>
-  </section>;
+  const titleId = useId();
+  const [page, setPage] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(null);
+  const dialogRef = useRef(null);
+  const pressedBackdrop = useRef(false);
+  const lastTriggerRef = useRef(null);
+
+  const totalPages = Math.ceil(stories.length / PAGE_SIZE);
+  const visibleStories = showAll
+    ? stories
+    : stories.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const activeStory = activeIndex !== null ? stories[activeIndex] : null;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (activeIndex !== null && !dialog.open) {
+      dialog.showModal();
+    } else if (activeIndex === null && dialog.open) {
+      dialog.close();
+    }
+  }, [activeIndex]);
+
+  function openStory(index, buttonEl) {
+    lastTriggerRef.current = buttonEl;
+    setActiveIndex(index);
+  }
+
+  function closeStory() {
+    setActiveIndex(null);
+    lastTriggerRef.current?.focus({ preventScroll: true });
+  }
+
+  function stepStory(delta) {
+    setActiveIndex((cur) => {
+      if (cur === null) return 0;
+      return (cur + delta + stories.length) % stories.length;
+    });
+  }
+
+  return (
+    <section id="about" className="specials" aria-labelledby="specials-title">
+      <div className="specials-head">
+        <div>
+          <h2 id="specials-title">Câu chuyện LECKER</h2>
+          <p className="specials-subtitle">
+            Khám phá những câu chuyện về hạt cà phê rang mộc, không gian và trải nghiệm tại quán.
+          </p>
+        </div>
+
+        <div className="specials-controls">
+          {!showAll && (
+            <div className="specials-pager" role="group" aria-label="Chuyển trang câu chuyện">
+              <button
+                type="button"
+                className="specials-nav-btn"
+                onClick={() => setPage((p) => (p - 1 + totalPages) % totalPages)}
+                aria-label="Xem các câu chuyện trước"
+                title="Câu chuyện trước"
+              >
+                ‹
+              </button>
+              <span className="specials-page-indicator" aria-live="polite">
+                {page + 1} / {totalPages}
+              </span>
+              <button
+                type="button"
+                className="specials-nav-btn"
+                onClick={() => setPage((p) => (p + 1) % totalPages)}
+                aria-label="Xem các câu chuyện khác"
+                title="Câu chuyện tiếp theo"
+              >
+                ›
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="specials-all-btn"
+            onClick={() => setShowAll((prev) => !prev)}
+            aria-expanded={showAll}
+          >
+            {showAll ? "Thu gọn" : `Xem tất cả (${stories.length})`}
+          </button>
+
+          <a className="specials-news-link" href="#news">
+            Bảng tin <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+
+      <div className="special-grid">
+        {visibleStories.map((story) => {
+          const fullIdx = stories.findIndex((item) => item.id === story.id);
+          return (
+            <article key={story.id} className="special">
+              <div className="special-media">
+                <img className="special-tile" src={story.image} alt="" width="116" height="117" loading="lazy" />
+              </div>
+              <div className="special-copy">
+                <span className="special-tag">{story.tag}</span>
+                <h3>{story.title}</h3>
+                <p>{story.description}</p>
+                <button
+                  className="special-read"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`Đọc câu chuyện ${story.title}`}
+                  onClick={(event) => openStory(fullIdx, event.currentTarget)}
+                >
+                  Đọc câu chuyện <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      <dialog
+        ref={dialogRef}
+        className="special-dialog"
+        aria-labelledby={titleId}
+        onPointerDown={(event) => {
+          pressedBackdrop.current = isBackdropEvent(event);
+        }}
+        onPointerCancel={() => {
+          pressedBackdrop.current = false;
+        }}
+        onClick={(event) => {
+          if (pressedBackdrop.current && isBackdropEvent(event)) closeStory();
+          pressedBackdrop.current = false;
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          closeStory();
+        }}
+      >
+        {activeStory && (
+          <>
+            <header className="special-dialog-header">
+              <div>
+                <span className="special-dialog-kicker">
+                  {activeStory.tag} · {activeStory.readTime} · Câu chuyện {activeIndex + 1}/{stories.length}
+                </span>
+                <h2 id={titleId}>{activeStory.title}</h2>
+              </div>
+              <button
+                className="special-close"
+                type="button"
+                aria-label="Đóng câu chuyện"
+                onClick={closeStory}
+              >
+                ×
+              </button>
+            </header>
+            <div className="special-dialog-body" tabIndex={0} role="region" aria-label="Nội dung câu chuyện">
+              <img className="special-dialog-photo" src={activeStory.image} alt="" loading="lazy" />
+              <p className="special-dialog-lead">{activeStory.description}</p>
+              {activeStory.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
+            <footer className="special-dialog-footer">
+              <button type="button" className="special-dialog-nav" onClick={() => stepStory(-1)}>
+                ← Câu chuyện trước
+              </button>
+              <a className="special-dialog-news" href="#news" onClick={closeStory}>
+                Xem bảng tin LECKER
+              </a>
+              <button type="button" className="special-dialog-nav is-next" onClick={() => stepStory(1)}>
+                Câu chuyện tiếp theo →
+              </button>
+            </footer>
+          </>
+        )}
+      </dialog>
+    </section>
+  );
 }

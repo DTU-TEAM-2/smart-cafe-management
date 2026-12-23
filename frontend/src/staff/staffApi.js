@@ -73,7 +73,7 @@ function validateStaffRecord(record) {
     typeof record.username === "string" &&
     typeof record.fullName === "string" &&
     typeof record.email === "string" &&
-    typeof record.phone === "string" &&
+    (record.phone === null || typeof record.phone === "string") &&
     ["ADMIN", "STAFF"].includes(record.role) &&
     record.status === "ACTIVE" &&
     (record.salary == null || (typeof record.salary === "string" && /^\d{1,18}$/.test(record.salary))) &&
@@ -200,15 +200,15 @@ function fallbackErrorMessage(status, operation) {
       : "Dịch vụ nhân sự tạm thời chưa khả dụng (HTTP 503).";
   }
   if (status === 409) {
-    if (operation === "create") return "Username hoặc email đã tồn tại trong hệ thống.";
+    if (operation === "create") return "Tên tài khoản hoặc email đã tồn tại trong hệ thống.";
     if (operation === "update") return "Hồ sơ nhân viên đã thay đổi bởi người khác hoặc email đã được sử dụng. Vui lòng tải lại dữ liệu mới nhất.";
     if (operation === "delete") return "Không thể tự xóa tài khoản đang đăng nhập.";
     return "Xung đột dữ liệu trên máy chủ. Vui lòng tải lại và kiểm tra.";
   }
   if (status === 400) {
-    if (operation === "delete") return "Không được phép xóa tài khoản Quản trị viên (ADMIN).";
+    if (operation === "delete") return "Không được phép xóa tài khoản Quản trị viên.";
     if (operation === "avatar") return "Tệp ảnh không hợp lệ (chỉ hỗ trợ JPG/PNG, tối đa 5 MB và 20 triệu pixel).";
-    return "Dữ liệu gửi lên không hợp lệ hoặc vi phạm giới hạn Quản trị viên (tối đa 2 ADMIN, không hạ quyền ADMIN).";
+    return "Dữ liệu gửi lên không hợp lệ hoặc vi phạm giới hạn Quản trị viên (tối đa 2 Quản trị viên, không hạ quyền Quản trị viên).";
   }
   return "Không thể hoàn tất yêu cầu với máy chủ nhân sự. Vui lòng thử lại.";
 }
@@ -299,7 +299,7 @@ async function requestStaff(
   throw error;
 }
 
-export async function listStaff({ username = "", name = "", phone = "", keyword = "", page = 0, size = STAFF_PAGE_SIZE } = {}, authorization, signal) {
+export async function listStaff({ username = "", name = "", phone = "", keyword = "", role = "", page = 0, size = STAFF_PAGE_SIZE } = {}, authorization, signal) {
   const requestedPage = Math.max(0, Number.isSafeInteger(page) ? page : 0);
   const requestedSize = Number.isSafeInteger(size) && size > 0 ? Math.min(size, 100) : STAFF_PAGE_SIZE;
   const params = new URLSearchParams({
@@ -310,6 +310,7 @@ export async function listStaff({ username = "", name = "", phone = "", keyword 
   if (name.trim()) params.set("name", name.trim());
   if (phone.trim()) params.set("phone", phone.trim());
   if (keyword.trim()) params.set("keyword", keyword.trim());
+  if (role) params.set("role", role);
 
   const data = await requestStaff(`?${params}`, authorization, {
     signal,

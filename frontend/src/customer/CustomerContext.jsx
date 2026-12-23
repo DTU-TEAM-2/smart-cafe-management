@@ -8,10 +8,28 @@ import {
   finishOrderAttempt,
   getOrCreateOrderAttempt,
   readOrderAttempt,
+  guestSessionClosedReason,
+  markCustomerSessionEnded,
 } from "./customerSession.js";
 import { createOrder, fetchCsrfToken, fetchMenuItem } from "./customerApi.js";
+import { navigateHash, useHashRoute } from "../utils/hashNavigation.js";
 
 const CustomerContext = createContext(null);
+const VALID_CUSTOMER_TABS = new Set(["menu", "cart", "orders", "service", "games", "feedback"]);
+
+function parseCustomerHash(hash) {
+  const raw = hash || "#customer";
+  if (raw === "#customer" || raw === "#customer/menu") return { tab: "menu", itemId: null };
+  const itemMatch = /^#customer\/item\/([^/?#]+)$/.exec(raw);
+  if (itemMatch) return { tab: "menu", itemId: decodeURIComponent(itemMatch[1]) };
+  const tabMatch = /^#customer\/(cart|orders|service|games|feedback)(?:\/|$)/.exec(raw);
+  if (tabMatch) return { tab: tabMatch[1], itemId: null };
+  return { tab: "menu", itemId: null };
+}
+
+export function guestSessionStatusCopy(reason) {
+  return reason === "expired" ? "Phiên phục vụ đã hết hạn" : "Phiên phục vụ đã kết thúc";
+}
 
 export function formatVnd(amount) {
   if (amount == null || amount === "") return "0 đ";
@@ -28,6 +46,37 @@ export function CustomerProvider({ children }) {
   // The QR/session module must save the server-issued credential with
   // saveCustomerSession(). Credentials are deliberately never read from URLs.
   const [session] = useState(readCustomerSession);
+  const [sessionClosedReason, setSessionClosedReason] = useState(() => guestSessionClosedReason(session));
+  const closedReasonRef = useRef(sessionClosedReason);
+
+  const endGuestSession = useCallback(() => {
+    if (!session) return;
+    closedReasonRef.current ??= "ended";
+    setSessionClosedReason(closedReasonRef.current);
+    try { markCustomerSessionEnded(session); } catch { /* Preserve the in-memory ended state. */ }
+  }, [session]);
+
+  useEffect(() => {
+    if (!session?.expiresAt || sessionClosedReason) return;
+    let timer;
+    function check() {
+      clearTimeout(timer);
+      if (guestSessionClosedReason(session) === "expired") {
+        closedReasonRef.current ??= "expired";
+        setSessionClosedReason(closedReasonRef.current);
+      } else {
+        timer = setTimeout(check, Math.min(2147483647, Math.max(1, Date.parse(session.expiresAt) - Date.now())));
+      }
+    }
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [session, sessionClosedReason]);
 
   // Cart lines keep their identity across reload and while an order is pending.
   const [cart, setCart] = useState(() => {
@@ -47,9 +96,46 @@ export function CustomerProvider({ children }) {
     }
   });
 
-  // Active view state
-  const [currentTab, setCurrentTab] = useState("menu"); // 'menu' | 'cart' | 'orders' | 'service' | 'feedback'
-  const [selectedItemForDetail, setSelectedItemForDetail] = useState(null);
+  // Active view state synced with URL hash for Browser Back/Forward
+  const hash = useHashRoute();
+  const routeState = useMemo(() => parseCustomerHash(hash), [hash]);
+  const currentTab = routeState.tab;
+  const setCurrentTab = useCallback((nextTab) => {
+    const safeTab = VALID_CUSTOMER_TABS.has(nextTab) ? nextTab : "menu";
+    navigateHash(safeTab === "menu" ? "#customer" : `#customer/${safeTab}`);
+  }, []);
+  const [selectedItemCache, setSelectedItemCache] = useState(null);
+  const selectedItemForDetail = useMemo(() => {
+    if (!routeState.itemId) return null;
+    if (selectedItemCache && String(selectedItemCache.id) === String(routeState.itemId)) {
+      return selectedItemCache;
+    }
+    return null;
+  }, [routeState.itemId, selectedItemCache]);
+  const setSelectedItemForDetail = useCallback((item) => {
+    if (!item) {
+      setSelectedItemCache(null);
+      if ((window.location.hash || "").startsWith("#customer/item/")) {
+        navigateHash("#customer");
+      }
+      return;
+    }
+    setSelectedItemCache(item);
+    navigateHash(`#customer/item/${encodeURIComponent(String(item.id))}`);
+  }, []);
+  useEffect(() => {
+    if (!routeState.itemId) return;
+    if (selectedItemCache && String(selectedItemCache.id) === String(routeState.itemId)) return;
+    let active = true;
+    fetchMenuItem(routeState.itemId)
+      .then((fresh) => {
+        if (active && fresh) setSelectedItemCache(fresh);
+      })
+      .catch(() => {
+        if (active) navigateHash("#customer");
+      });
+    return () => { active = false; };
+  }, [routeState.itemId, selectedItemCache]);
 
   // In-flight order submission state (preserves state across tab switches)
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -164,11 +250,18 @@ export function CustomerProvider({ children }) {
     const signal = orderLifecycle.current?.signal;
     if (!signal || signal.aborted || submittingOrderRef.current) return;
 
+    const closed = closedReasonRef.current ?? guestSessionClosedReason(session);
+    if (closed) {
+      closedReasonRef.current = closed;
+      setSessionClosedReason(closed);
+      return;
+    }
     if (!session || !session.sessionId || !session.token) {
       setOrderModalResult({
         status: "failure",
+        action: "requiresSession",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên đặt món trước khi gửi đơn.",
+        detail: "Chưa quét mã QR bàn. Giỏ hàng vẫn được giữ, hãy gọi nhân viên hỗ trợ.",
       });
       return;
     }
@@ -190,13 +283,13 @@ export function CustomerProvider({ children }) {
           freshItems.forEach((item) => updateCartItemPrice(item.id, item.price));
           if (changes.length) {
             setOrderModalResult({ status: "failure", action: "reviewPrices", title: "Giá món đã thay đổi",
-              detail: "Đã cập nhật giá thực đơn. Vui lòng kiểm tra tổng tiền rồi bấm gửi lại để xác nhận." });
+              detail: "Giá thực đơn vừa cập nhật. Vui lòng kiểm tra lại giỏ hàng." });
             return;
           }
         } catch {
           if (signal.aborted) return;
           setOrderModalResult({ status: "failure", title: "Chưa xác minh được giá",
-            detail: "Không thể tải giá thực đơn hiện tại. Vui lòng kiểm tra kết nối và thử lại." });
+            detail: "Không tải được giá món. Vui lòng thử lại." });
           return;
         }
         orderPayload = cart
@@ -211,6 +304,12 @@ export function CustomerProvider({ children }) {
 
       const csrf = await fetchCsrfToken();
       if (signal.aborted) return;
+      const closedAfterCsrf = closedReasonRef.current ?? guestSessionClosedReason(session);
+      if (closedAfterCsrf) {
+        closedReasonRef.current = closedAfterCsrf;
+        setSessionClosedReason(closedAfterCsrf);
+        return;
+      }
       if (typeof csrf?.headerName !== "string" || !csrf.headerName
           || typeof csrf.token !== "string" || !csrf.token) {
         throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
@@ -254,10 +353,22 @@ export function CustomerProvider({ children }) {
       setOrderModalResult({
         status: "success",
         title: "Đặt món thành công!",
-        detail: `Đơn #${batchResult.id} đã được gửi tới quầy pha chế. Bạn có thể chỉnh sửa hoặc hủy món trong vòng 3 phút tại mục Đơn món.`,
+        detail: `Đã gửi đơn #${batchResult.id} tới quầy (sửa/hủy trong 3 phút).`,
       });
     } catch (err) {
       if (signal.aborted) return;
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setOrderModalResult({
+          status: "failure",
+          action: "requiresSession",
+          title: guestSessionStatusCopy(sessionClosedReason ?? guestSessionClosedReason(session)),
+          detail: attempt && replay
+            ? "Phiên bàn đã kết thúc. Nhờ nhân viên kiểm tra đơn trước khi đặt lại."
+            : "Phiên bàn đã kết thúc. Liên hệ nhân viên để lấy mã mới.",
+        });
+        return;
+      }
       if (err.name === "TimeoutError") {
         setOrderModalResult({
           status: "failure",
@@ -287,11 +398,13 @@ export function CustomerProvider({ children }) {
       submittingOrderRef.current = false;
       if (!signal.aborted) setIsSubmittingOrder(false);
     }
-  }, [cart, session, subtractFromCart, updateCartItemPrice]);
+  }, [cart, session, sessionClosedReason, endGuestSession, subtractFromCart, updateCartItemPrice]);
 
   const value = useMemo(
     () => ({
       session,
+      sessionClosedReason,
+      endGuestSession,
       cart,
       addToCart,
       updateCartQuantity,
@@ -314,6 +427,8 @@ export function CustomerProvider({ children }) {
     }),
     [
       session,
+      sessionClosedReason,
+      endGuestSession,
       cart,
       addToCart,
       updateCartQuantity,

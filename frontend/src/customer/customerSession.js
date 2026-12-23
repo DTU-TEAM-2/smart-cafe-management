@@ -23,6 +23,9 @@ export function saveCustomerSession(value) {
     sessionId: String(value.sessionId),
     token: String(value.token),
     tableNumber: String(value.tableNumber || ""),
+    ...(typeof value.expiresAt === "string" && Number.isFinite(Date.parse(value.expiresAt))
+      ? { expiresAt: value.expiresAt } : {}),
+    ...(value.ended === true ? { ended: true } : {}),
     clientStorageId: String(value.clientStorageId || createStorageId()),
   };
   sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
@@ -52,6 +55,18 @@ function stripLegacyCredentialUrl() {
   const hash = window.location.hash;
   if (!hash.startsWith("#customer?") || !/(?:^|[?&])(?:token|access_token)=/i.test(hash)) return;
   window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#customer`);
+}
+
+export function guestSessionClosedReason(session, now = Date.now()) {
+  if (session?.ended === true) return "ended";
+  if (typeof session?.expiresAt === "string" && Date.parse(session.expiresAt) <= now) return "expired";
+  return null;
+}
+
+export function markCustomerSessionEnded(session) {
+  const current = readCustomerSession();
+  if (current && current.sessionId === session?.sessionId && current?.token === session?.token
+      && current?.clientStorageId === session?.clientStorageId) saveCustomerSession({ ...current, ended: true });
 }
 
 export function clearCustomerSession() {

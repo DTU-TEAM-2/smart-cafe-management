@@ -3,7 +3,12 @@ package vn.codegym.smartcafe.staff;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Map;
 import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,7 +89,11 @@ public class StaffImageService {
                 return "staff." + format;
             }
         });
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
         form.add("allowed_formats", "jpg,png");
+        form.add("api_key", apiKey);
+        form.add("timestamp", timestamp);
+        form.add("signature", sha1("allowed_formats=jpg,png&timestamp=" + timestamp + apiSecret));
 
         try {
             var response = client.post()
@@ -164,7 +173,11 @@ public class StaffImageService {
         }
         try {
             var form = new LinkedMultiValueMap<String, Object>();
+            String timestamp = String.valueOf(Instant.now().getEpochSecond());
             form.add("public_id", publicId);
+            form.add("api_key", apiKey);
+            form.add("timestamp", timestamp);
+            form.add("signature", sha1("public_id=" + publicId + "&timestamp=" + timestamp + apiSecret));
             var destroyRes = client.post()
                     .uri("https://api.cloudinary.com/v1_1/{cloud}/image/destroy", cloudName)
                     .headers(headers -> headers.setBasicAuth(apiKey, apiSecret))
@@ -176,6 +189,14 @@ public class StaffImageService {
         } catch (Exception ex) {
             System.err.println("WARN: Error while requesting Cloudinary destroy for orphan public_id: " + publicId + ", error: " + ex.getMessage());
             return false;
+        }
+    }
+
+    private String sha1(String payload) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 

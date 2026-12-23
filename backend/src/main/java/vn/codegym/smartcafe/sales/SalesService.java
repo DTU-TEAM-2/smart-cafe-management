@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import vn.codegym.smartcafe.billing.BillReader;
 import vn.codegym.smartcafe.billing.BillSnapshot;
+import vn.codegym.smartcafe.common.ShortCodes;
 
 @Service
 public class SalesService {
@@ -108,7 +109,7 @@ public class SalesService {
         if (items.isEmpty()) bad("No Service to Pay");
         var table = jdbc.sql("SELECT code,name FROM cafe_tables WHERE id=?").param(tableId)
                 .query((r, n) -> new String[] {r.getString("code"), r.getString("name")}).single();
-        String code = "HD-" + UUID.randomUUID();
+        String code = ShortCodes.billCode(clock.instant());
         jdbc.sql("""
                 INSERT INTO bills(bill_code,session_id,created_by_user_id,creator_name_snapshot,
                     table_code_snapshot,table_name_snapshot,total_amount,status,created_at,idempotency_key,request_hash)

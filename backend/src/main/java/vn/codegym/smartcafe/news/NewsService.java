@@ -391,6 +391,9 @@ public class NewsService {
         if (body == null || body.strip().isEmpty()) {
             throw new IllegalArgumentException("Nội dung tin tức không được để trống.");
         }
+        if (body.strip().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
+            throw new IllegalArgumentException("Nội dung tin tức vượt quá giới hạn cho phép (64 KB).");
+        }
     }
 
     private void validateMediaAssets(List<Long> mediaIds) {

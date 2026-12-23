@@ -77,3 +77,20 @@ export async function tableRequest(authorization, path = "", options = {}) {
     || BigInt(value.version) !== BigInt(expectedTable.version) + 1n) throw invalid();
   return value;
 }
+
+export async function listTables(authorization, signal) {
+  const size = 100;
+  const readPage = index => tableRequest(authorization, `?page=${index}&size=${size}`, { signal });
+  const first = await readPage(0);
+  if (first.total <= size) return first;
+
+  const items = [...first.items];
+  for (let index = 1; index < Math.ceil(first.total / size); index++) {
+    const next = await readPage(index);
+    if (next.total !== first.total) throw invalid();
+    items.push(...next.items);
+  }
+  if (items.length !== first.total || new Set(items.map(table => table.id)).size !== items.length
+      || new Set(items.map(table => table.code.toUpperCase())).size !== items.length) throw invalid();
+  return { ...first, items };
+}

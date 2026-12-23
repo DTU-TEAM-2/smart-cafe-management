@@ -54,7 +54,7 @@ test("login verifies Auth identity, opens news through navigation and logout cle
   if (!(await newsLink.isVisible())) await page.getByRole("button", { name: "Điều hướng" }).click();
   await newsLink.click();
   await expect(page).toHaveURL(/#news$/);
-  await expect(page.getByRole("heading", { name: "Chuyện từ LECKER." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Chuyện từ LECKER" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Chưa có câu chuyện nào" })).toBeVisible();
   // The role from the login response is not used to grant a management screen.
   await expect(page.getByRole("link", { name: "Viết tin mới" })).toHaveCount(0);
@@ -86,7 +86,7 @@ test("leaving an in-flight login cannot establish a stale session", async ({ pag
   await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeDisabled();
   await expect.poll(() => !!pending).toBe(true);
   await page.getByRole("link", { name: "← Về trang chủ", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "High Quality COFFEE" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hương vị nguyên bản CÀ PHÊ LECKER" })).toBeVisible();
   await pending.fulfill({ json: { token: "ui-only-stale-token" } }).catch(() => {});
   expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
 });
@@ -98,9 +98,9 @@ test("login remains responsive and the footer returns on the homepage", async ({
     await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  await expect(page.getByRole("banner")).toHaveCount(1);
+  await expect(page.getByRole("banner")).toHaveCount(0);
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
   await page.getByRole("link", { name: "← Về trang chủ", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "High Quality COFFEE" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hương vị nguyên bản CÀ PHÊ LECKER" })).toBeVisible();
   await expect(page.getByRole("contentinfo").getByRole("heading", { name: "Ghé LECKER" })).toBeVisible();
 });

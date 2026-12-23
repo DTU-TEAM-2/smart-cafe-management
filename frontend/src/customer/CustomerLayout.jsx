@@ -1,74 +1,121 @@
-import { useCustomer } from "./CustomerContext.jsx";
+import { guestSessionStatusCopy, useCustomer } from "./CustomerContext.jsx";
 import CustomerDock from "./CustomerDock.jsx";
 import CustomerMenuView from "./CustomerMenuView.jsx";
 import CustomerCartView from "./CustomerCartView.jsx";
 import ActiveOrdersView from "./ActiveOrdersView.jsx";
 import ServiceRequestsView from "./ServiceRequestsView.jsx";
 import FeedbackView from "./FeedbackView.jsx";
+import GamesHubPage from "../games/GamesHubPage.jsx";
 import OrderResultModal from "./OrderResultModal.jsx";
 import "./customer.css";
 
-export default function CustomerLayout({ onNavigateHome }) {
+const WEB_TABS = [
+  { key: "menu", label: "Thực đơn" },
+  { key: "cart", label: "Giỏ hàng" },
+  { key: "orders", label: "Đơn món" },
+  { key: "service", label: "Gọi phục vụ" },
+  { key: "games", label: "Giải trí" },
+  { key: "feedback", label: "Đánh giá" },
+];
+
+export default function CustomerLayout({ onNavigateHome, embeddedInSite = false }) {
   const {
     currentTab,
     setCurrentTab,
     session,
+    sessionClosedReason,
+    cartCount,
+    orders,
     orderModalResult,
     setOrderModalResult,
     submitOrder,
   } = useCustomer();
 
+  const hasActiveOrders = orders.length > 0;
+  const tableBadgeText = sessionClosedReason
+    ? "CHỈ XEM THỰC ĐƠN"
+    : session?.tableNumber
+      ? `BÀN ${session.tableNumber}`
+      : "KHÁCH VÃNG LAI";
+
   return (
-    <div className="c-container">
-      {/* Header */}
-      <header className="c-header">
-        <div className="c-brand">
-          <a href="#customer" className="c-brand-logo" onClick={() => setCurrentTab("menu")}>
-            LECKER
-          </a>
-          <span className="c-table-badge">
-            {session?.tableNumber ? `BÀN ${session.tableNumber}` : "KHÁCH VÃNG LAI"}
+    <div className={`c-container${embeddedInSite ? " is-embedded" : ""}`}>
+      {embeddedInSite ? (
+        <div className="c-web-toolbar" role="region" aria-label="Điều hướng khu vực khách hàng">
+          <div className="c-web-toolbar-left">
+            <span className={`c-table-badge${session?.tableNumber && !sessionClosedReason ? " is-live" : ""}`}>
+              <span className="c-table-badge-dot" aria-hidden="true" />
+              <span>{tableBadgeText}</span>
+            </span>
+          </div>
+
+          <nav className="c-web-tabs" aria-label="Các mục thực đơn và dịch vụ">
+            {WEB_TABS.map((tab) => {
+              const active = currentTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  className={`c-web-tab${active ? " is-active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  aria-label={tab.key === "cart" ? `Giỏ hàng, ${cartCount} món`
+                    : tab.key === "service" ? "Dịch vụ và gọi phục vụ" : undefined}
+                  onClick={() => setCurrentTab(tab.key)}
+                >
+                  <span>{tab.label}</span>
+                  {tab.key === "cart" && cartCount > 0 ? (
+                    <span className="c-web-tab-badge" aria-hidden="true">{cartCount}</span>
+                  ) : null}
+                  {tab.key === "orders" && hasActiveOrders ? (
+                    <span className="c-web-tab-dot" aria-hidden="true" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : (
+        <header className="c-header">
+          <div className="c-brand">
+            {onNavigateHome && (
+              <button
+                type="button"
+                className="c-btn-icon c-back-arrow"
+                title="Quay về trang chủ"
+                onClick={onNavigateHome}
+                aria-label="Về trang chủ"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M19 12H5m6-6-6 6 6 6" />
+                </svg>
+              </button>
+            )}
+            <a href="#customer" className="c-brand-logo" onClick={() => setCurrentTab("menu")}>
+              LECKER
+            </a>
+            <span className="c-table-badge">{tableBadgeText}</span>
+          </div>
+        </header>
+      )}
+
+      {/* Session status banner */}
+      {(!session?.token || sessionClosedReason) && (
+        <div className="c-session-banner" role="status">
+          <span>
+            {sessionClosedReason ? (
+              <>
+                <strong>{guestSessionStatusCopy(sessionClosedReason)}.</strong>{" "}
+                Vẫn xem được thực đơn · Liên hệ nhân viên để lấy mã mới.
+              </>
+            ) : (
+              "Chưa có phiên phục vụ tại bàn. Quét mã QR tại bàn để đặt món."
+            )}
           </span>
-        </div>
-
-        <div className="c-header-actions">
-          {onNavigateHome && (
-            <button
-              type="button"
-              className="c-btn-icon"
-              title="Về trang chủ"
-              onClick={onNavigateHome}
-              aria-label="Về trang chủ"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                <polyline points="9 22 9 12 15 12 15 22" />
-              </svg>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* Notice if unauthenticated */}
-      {!session?.token && (
-        <div
-          style={{
-            background: "rgba(213, 169, 83, 0.12)",
-            borderBottom: "1px solid rgba(213, 169, 83, 0.25)",
-            padding: "8px 16px",
-            fontSize: "12px",
-            color: "#f1bf77",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <span>Quét mã QR tại bàn để xác thực phiên đặt món và gọi phục vụ.</span>
         </div>
       )}
 
       {/* Main Tab View */}
-      <main style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      <div className="c-stage">
         {currentTab === "menu" && <CustomerMenuView />}
         {currentTab === "cart" && (
           <CustomerCartView
@@ -82,12 +129,13 @@ export default function CustomerLayout({ onNavigateHome }) {
         {currentTab === "service" && (
           <ServiceRequestsView onNavigateFeedback={() => setCurrentTab("feedback")} />
         )}
+        {currentTab === "games" && <GamesHubPage embedded />}
         {currentTab === "feedback" && (
           <FeedbackView onNavigateMenu={() => setCurrentTab("menu")} />
         )}
-      </main>
+      </div>
 
-      {/* Bottom Dock */}
+      {/* Bottom Dock (mobile-only when embedded in desktop SiteLayout) */}
       <CustomerDock />
 
       {/* Global Order Result Modal */}
@@ -101,22 +149,23 @@ export default function CustomerLayout({ onNavigateHome }) {
           onPrimaryAction={
             orderModalResult.status === "success"
               ? () => {
-                  setOrderModalResult(null);
                   setCurrentTab("orders");
+                  setOrderModalResult(null);
                 }
               : orderModalResult.action === "reviewPrices"
               ? () => {
-                  setOrderModalResult(null);
                   setCurrentTab("cart");
+                  setOrderModalResult(null);
                 }
+              : (orderModalResult.action === "requiresSession" || sessionClosedReason) ? undefined
               : () => {
                   setOrderModalResult(null);
                   submitOrder();
                 }
           }
           onSecondaryAction={orderModalResult.status === "success" ? () => {
-            setOrderModalResult(null);
             setCurrentTab("menu");
+            setOrderModalResult(null);
           } : undefined}
           onClose={() => setOrderModalResult(null)}
         />

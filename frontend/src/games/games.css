@@ -1,0 +1,1007 @@
+/* ==========================================================================
+   LECKER COFFEE CAFE — ARCADE & MINI-GAMES HUB (SRS 6.2.1 Games)
+   Bright Sunlit Café Tabletop Palette · Responsive Laptop / Tablet / Mobile
+   ========================================================================== */
+
+.lecker-games-page {
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: clamp(20px, 3vw, 38px) clamp(14px, 3vw, 32px) 56px;
+  color: #fff8ec;
+}
+
+.lecker-games-page.is-embedded {
+  padding: 6px 0 28px;
+}
+
+/* Hub Hero — Warm Luminous Espresso-Honey Banner */
+.games-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+  padding: clamp(22px, 3vw, 34px);
+  border-radius: 22px;
+  border: 1.5px solid rgba(251, 211, 141, 0.5);
+  background:
+    radial-gradient(circle at 90% 15%, rgba(251, 191, 36, 0.3), transparent 50%),
+    radial-gradient(circle at 12% 92%, rgba(52, 211, 153, 0.2), transparent 48%),
+    linear-gradient(135deg, #4b311e 0%, #302117 55%, #232c25 100%);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.36);
+  margin-bottom: 24px;
+}
+
+.games-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(254, 240, 199, 0.16);
+  border: 1px solid rgba(253, 224, 138, 0.55);
+  color: #fef0c7;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.games-hero h1 {
+  margin: 0 0 8px;
+  font: 700 clamp(24px, 3.2vw, 38px)/1.18 var(--serif);
+  color: #fffdf8;
+}
+
+.games-hero p {
+  margin: 0;
+  max-width: 620px;
+  font-size: 14.5px;
+  line-height: 1.62;
+  color: #f3e6d3;
+}
+
+.games-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.games-stat-box {
+  min-width: 116px;
+  padding: 13px 17px;
+  border-radius: 15px;
+  background: rgba(255, 249, 238, 0.12);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(253, 224, 138, 0.36);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.games-stat-box span {
+  font-size: 11px;
+  color: #ebd9be;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+.games-stat-box strong {
+  font: 700 23px/1.2 var(--serif);
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5-Game Lobby Grid — Vivid Luminous Café Cards */
+.games-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 18px;
+}
+
+.game-lobby-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(251, 211, 141, 0.34);
+  background:
+    radial-gradient(circle at 92% 0%, var(--game-glow, rgba(251, 191, 36, 0.2)), transparent 55%),
+    linear-gradient(160deg, #33271f 0%, #241b15 100%);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.32);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.game-lobby-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--game-accent, linear-gradient(90deg, #fbbf24, #f97316));
+}
+
+.game-lobby-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(254, 226, 150, 0.78);
+  box-shadow: 0 22px 42px rgba(0, 0, 0, 0.42), 0 0 28px var(--game-glow, rgba(251, 191, 36, 0.24));
+}
+
+.game-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-card-emblem {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  font-size: 29px;
+  background: var(--game-emblem-bg, rgba(251, 191, 36, 0.24));
+  border: 1.5px solid rgba(255, 245, 224, 0.38);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.game-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.game-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: rgba(255, 245, 224, 0.12);
+  border: 1px solid rgba(253, 224, 138, 0.38);
+  color: #fef3c7;
+}
+
+.game-pill.is-best {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(110, 231, 183, 0.55);
+  color: #d1fae5;
+}
+
+.game-lobby-card h2 {
+  margin: 0;
+  font: 700 21px/1.25 var(--serif);
+  color: #fffdf8;
+}
+
+.game-lobby-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: #e8dac8;
+}
+
+.game-card-foot {
+  margin-top: auto;
+  padding-top: 13px;
+  border-top: 1px solid rgba(255, 243, 220, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.game-card-meta {
+  font-size: 12px;
+  color: #d3c1aa;
+  font-weight: 600;
+}
+
+.game-play-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 17px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fde087 0%, #e5a93b 100%);
+  color: #1f1306;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(245, 179, 66, 0.34);
+}
+
+/* Active Game Stage Shell — Elevated Warm Latte Frame */
+.game-stage-shell {
+  border-radius: 22px;
+  border: 1.5px solid rgba(251, 211, 141, 0.38);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.11), transparent 52%),
+    linear-gradient(180deg, #32261e 0%, #241b15 100%);
+  padding: clamp(16px, 2.5vw, 28px);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+}
+
+.game-stage-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid rgba(253, 224, 138, 0.22);
+}
+
+.game-stage-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.game-stage-title-group h2 {
+  margin: 0;
+  font: 700 clamp(20px, 2.5vw, 27px)/1.2 var(--serif);
+  color: #fffdf8;
+}
+
+.game-stage-title-group span {
+  font-size: 13px;
+  color: #e4d4be;
+}
+
+.game-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  border: 1.5px solid rgba(253, 224, 138, 0.42);
+  background: rgba(255, 248, 236, 0.1);
+  color: #fff3da;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.game-btn:hover:not(:disabled) {
+  background: rgba(253, 224, 138, 0.24);
+  border-color: rgba(254, 240, 199, 0.85);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.game-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.game-btn.is-gold {
+  background: linear-gradient(180deg, #fde087 0%, #e5a93b 100%);
+  border-color: #fef3c7;
+  color: #1f1306;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(245, 179, 66, 0.34);
+}
+
+.game-btn.is-gold:hover:not(:disabled) {
+  filter: brightness(1.06);
+  color: #1f1306;
+}
+
+.game-btn.is-active {
+  background: linear-gradient(180deg, #fde087 0%, #e5a93b 100%);
+  border-color: #fef3c7;
+  color: #1f1306;
+  font-weight: 800;
+}
+
+.game-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.game-hud-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.game-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(255, 248, 236, 0.12);
+  border: 1px solid rgba(253, 224, 138, 0.34);
+  font-size: 13px;
+  color: #f3e6d3;
+  font-weight: 600;
+}
+
+.game-metric-chip strong {
+  color: #fde68a;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-metric-chip.is-combo {
+  background: rgba(251, 146, 60, 0.22);
+  border-color: rgba(253, 186, 116, 0.65);
+}
+
+.game-metric-chip.is-combo strong {
+  color: #fed7aa;
+}
+
+.game-hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.game-banner-status {
+  margin: 0 0 16px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.26), rgba(5, 150, 105, 0.2));
+  border: 1.5px solid #6ee7b7;
+  color: #ecfdf5;
+  font-size: 14.5px;
+  font-weight: 700;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 10px 24px rgba(5, 150, 105, 0.2);
+}
+
+.game-banner-status.is-over {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.26), rgba(185, 28, 28, 0.22));
+  border-color: #fca5a5;
+  color: #fef2f2;
+  box-shadow: 0 10px 24px rgba(185, 28, 28, 0.22);
+}
+
+/* ==========================================================================
+   GAME 1: PIKACHU NỐI CÀ PHÊ — Sunlit Cream Tray & Vibrant 3D Pastel Tiles
+   ========================================================================== */
+.pika-board-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #fcf6ea 0%, #efe2ca 100%);
+  border: 3px solid #deb062;
+  box-shadow: inset 0 2px 8px rgba(133, 86, 36, 0.16), 0 16px 36px rgba(0, 0, 0, 0.32);
+  touch-action: manipulation;
+}
+
+.pika-grid {
+  display: grid;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.pika-cell {
+  aspect-ratio: 1 / 1;
+  border-radius: 13px;
+  border: 2px solid #e2cfa9;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: clamp(22px, 3.8vw, 32px);
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 4px 0 var(--tile-shadow, #d4b98d), 0 6px 12px rgba(74, 46, 18, 0.14);
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.18s ease;
+  user-select: none;
+}
+
+.pika-cell:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 0 var(--tile-shadow, #d4b98d), 0 12px 18px rgba(74, 46, 18, 0.2);
+}
+
+.pika-cell:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 2px 0 var(--tile-shadow, #d4b98d);
+}
+
+.pika-cell.is-empty {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pika-cell.is-selected {
+  border-color: #ea580c !important;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.4), 0 8px 20px rgba(234, 88, 12, 0.36);
+  transform: translateY(-3px) scale(1.06);
+  z-index: 2;
+}
+
+.pika-cell.is-hint {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.45), 0 8px 20px rgba(5, 150, 105, 0.32);
+  animation: pikaHintPulse 0.85s ease-in-out infinite;
+}
+
+@keyframes pikaHintPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.pika-laser-svg {
+  position: absolute;
+  inset: 16px;
+  width: calc(100% - 32px);
+  height: calc(100% - 32px);
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.72));
+}
+
+/* ==========================================================================
+   GAME 2: 2048 PHA CHẾ — Classic Warm Sandstone Board & Vivid Spectrum Tiles
+   ========================================================================== */
+.g2048-wrap {
+  max-width: 460px;
+  margin-inline: auto;
+  touch-action: none;
+}
+
+.g2048-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #e7d7bf 0%, #d4be9f 100%);
+  border: 3px solid #deb062;
+  box-shadow: inset 0 2px 8px rgba(96, 66, 30, 0.2), 0 16px 36px rgba(0, 0, 0, 0.34);
+}
+
+.g2048-tile {
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  background: rgba(140, 106, 68, 0.22);
+  border: 1.5px solid rgba(140, 106, 68, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  padding: 5px;
+  transition: transform 0.12s ease, background 0.14s ease, box-shadow 0.14s ease;
+  user-select: none;
+}
+
+.g2048-tile strong {
+  font: 800 clamp(19px, 4.2vw, 27px)/1.05 var(--serif);
+}
+
+.g2048-tile small {
+  font-size: clamp(9.5px, 2vw, 11px);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
+}
+
+.g2048-v2 {
+  background: linear-gradient(160deg, #fffefb, #f8efe0);
+  border-color: #e4d2b4;
+  color: #3f2a18;
+  box-shadow: 0 4px 0 #d5bea0, 0 6px 12px rgba(63, 42, 24, 0.12);
+}
+.g2048-v4 {
+  background: linear-gradient(160deg, #fef3c7, #fde68a);
+  border-color: #f5c961;
+  color: #452708;
+  box-shadow: 0 4px 0 #e0ab3e, 0 6px 12px rgba(69, 39, 8, 0.15);
+}
+.g2048-v8 {
+  background: linear-gradient(160deg, #fed7aa, #fb923c);
+  border-color: #f97316;
+  color: #2f1404;
+  box-shadow: 0 4px 0 #c95812, 0 6px 14px rgba(234, 88, 12, 0.22);
+}
+.g2048-v16 {
+  background: linear-gradient(160deg, #fb923c, #ea580c);
+  border-color: #fdba74;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #b83d08, 0 8px 16px rgba(234, 88, 12, 0.28);
+}
+.g2048-v32 {
+  background: linear-gradient(160deg, #fb7185, #e11d48);
+  border-color: #fda4af;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #9f1239, 0 8px 16px rgba(225, 29, 72, 0.28);
+}
+.g2048-v64 {
+  background: linear-gradient(160deg, #f43f5e, #be123c);
+  border-color: #fecdd3;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #881337, 0 8px 18px rgba(190, 18, 60, 0.34);
+}
+.g2048-v128 {
+  background: linear-gradient(145deg, #fde047, #eab308);
+  border-color: #fef9c3;
+  color: #362004;
+  box-shadow: 0 4px 0 #b48206, 0 8px 20px rgba(234, 179, 8, 0.38);
+}
+.g2048-v256 {
+  background: linear-gradient(145deg, #38bdf8, #0284c7);
+  border-color: #bae6fd;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #0369a1, 0 8px 20px rgba(2, 132, 199, 0.38);
+}
+.g2048-v512 {
+  background: linear-gradient(145deg, #34d399, #059669);
+  border-color: #a7f3d0;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #047857, 0 8px 22px rgba(5, 150, 105, 0.4);
+}
+.g2048-v1024 {
+  background: linear-gradient(145deg, #c084fc, #7e22ce);
+  border-color: #e9d5ff;
+  color: #ffffff;
+  box-shadow: 0 4px 0 #581c87, 0 8px 24px rgba(126, 34, 206, 0.44);
+}
+.g2048-v2048 {
+  background: linear-gradient(145deg, #fef08a 0%, #f59e0b 55%, #ea580c 100%);
+  border-color: #ffffff;
+  color: #2c1403;
+  box-shadow: 0 4px 0 #b45309, 0 0 28px rgba(251, 191, 36, 0.72);
+}
+
+.game-dpad {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 58px);
+  justify-content: center;
+  gap: 9px;
+}
+
+.game-dpad button {
+  height: 50px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(253, 224, 138, 0.55);
+  background: linear-gradient(180deg, rgba(254, 240, 199, 0.2), rgba(245, 179, 66, 0.14));
+  color: #fef3c7;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(16, 11, 7, 0.55);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.game-dpad button:hover {
+  background: rgba(253, 224, 138, 0.3);
+  color: #ffffff;
+}
+
+.game-dpad button:active {
+  transform: translateY(2px);
+  background: linear-gradient(180deg, #fde087, #e5a93b);
+  color: #1f1306;
+  box-shadow: 0 1px 0 rgba(16, 11, 7, 0.55);
+}
+
+/* ==========================================================================
+   GAME 3: LẬT THẺ KÝ ỨC — Regal Caramel-Gold Backs & Crisp Ivory Fronts
+   ========================================================================== */
+.mem-board-wrap {
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, #faf2e3 0%, #ede0c8 100%);
+  border: 3px solid #deb062;
+  box-shadow: inset 0 2px 8px rgba(112, 74, 30, 0.14), 0 16px 36px rgba(0, 0, 0, 0.32);
+}
+
+.mem-board-wrap.is-large {
+  max-width: 640px;
+}
+
+.mem-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.mem-grid.is-large {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.mem-card {
+  aspect-ratio: 1 / 1;
+  perspective: 900px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mem-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mem-card.is-flipped .mem-card-inner {
+  transform: rotateY(180deg);
+}
+
+.mem-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.mem-back {
+  background:
+    radial-gradient(circle at 28% 22%, rgba(254, 240, 199, 0.36), transparent 55%),
+    linear-gradient(145deg, #d89b44 0%, #a56422 100%);
+  border: 2px solid #f7d486;
+  box-shadow: 0 5px 0 #7b4614, 0 8px 16px rgba(92, 52, 16, 0.25);
+  color: #fffaf0;
+  font: 800 28px/1 var(--serif);
+  text-shadow: 0 2px 4px rgba(74, 39, 10, 0.45);
+}
+
+.mem-back::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(255, 248, 228, 0.5);
+  pointer-events: none;
+}
+
+.mem-card:hover:not(.is-flipped) .mem-back {
+  filter: brightness(1.06);
+}
+
+.mem-front {
+  transform: rotateY(180deg);
+  background: var(--card-bg, linear-gradient(160deg, #ffffff 0%, #fef5e4 100%));
+  border: 2.5px solid var(--card-border, #f59e0b);
+  box-shadow: 0 5px 0 var(--card-shadow, #d97706), 0 8px 16px rgba(74, 46, 18, 0.16);
+  font-size: clamp(26px, 5vw, 38px);
+}
+
+.mem-front small {
+  font-size: 11px;
+  font-weight: 800;
+  color: #362111;
+}
+
+.mem-card.is-matched .mem-front {
+  background: linear-gradient(160deg, #ecfdf5 0%, #bbf7d0 100%);
+  border-color: #10b981;
+  box-shadow: 0 5px 0 #059669, 0 0 20px rgba(16, 185, 129, 0.34);
+}
+
+.mem-card.is-matched .mem-front small {
+  color: #065f46;
+}
+
+/* ==========================================================================
+   GAME 4: RẮN SĂN HẠT CÀ PHÊ — Bright Matcha-Cream Turf & Glossy Gold Snake
+   ========================================================================== */
+.snake-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  touch-action: none;
+}
+
+.snake-canvas-wrap {
+  position: relative;
+  width: min(100%, 450px);
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 3.5px solid #deb062;
+  background: #edf6e4;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
+}
+
+.snake-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.snake-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(31, 22, 15, 0.78);
+  backdrop-filter: blur(5px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.snake-overlay h3 {
+  margin: 0;
+  font: 700 26px/1.2 var(--serif);
+  color: #fef0c7;
+}
+
+.snake-overlay p {
+  margin: 0;
+  color: #f4e6d2;
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 320px;
+}
+
+.snake-overlay .game-btn.is-gold {
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+/* ==========================================================================
+   GAME 5: TÍNH NHANH THẦN TỐC — Crisp Ivory Card & Vivid 4-Color Quiz Tiles
+   ========================================================================== */
+.math-sprint-wrap {
+  max-width: 600px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.math-timer-track {
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 248, 236, 0.18);
+  border: 1px solid rgba(253, 224, 138, 0.28);
+  overflow: hidden;
+}
+
+.math-timer-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399 0%, #fbbf24 100%);
+  transition: width 0.25s linear;
+}
+
+.math-timer-fill.is-low {
+  background: linear-gradient(90deg, #ef4444 0%, #f97316 100%);
+}
+
+.math-question-card {
+  padding: clamp(24px, 4vw, 36px) 22px;
+  border-radius: 20px;
+  border: 3px solid #deb062;
+  background: linear-gradient(160deg, #fffdf8 0%, #f7ebd4 100%);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  color: #24160c;
+}
+
+.math-question-context {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1px solid #f59e0b;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.math-question-expr {
+  font: 800 clamp(30px, 6vw, 46px)/1.18 var(--serif);
+  color: #1f130a;
+  font-variant-numeric: tabular-nums;
+}
+
+.math-question-copy {
+  color: #5c422c;
+  font-size: 14.5px;
+  margin: 0 auto 20px;
+  max-width: 450px;
+  line-height: 1.62;
+}
+
+.math-question-copy strong {
+  color: #9a3412;
+}
+
+.math-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.math-option-btn {
+  min-height: 68px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  font: 800 clamp(20px, 4vw, 27px)/1 var(--serif);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.14s ease;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.math-option-btn.is-opt-0 {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow: 0 5px 0 #0369a1, 0 10px 20px rgba(2, 132, 199, 0.28);
+}
+
+.math-option-btn.is-opt-1 {
+  background: linear-gradient(180deg, #fcd34d 0%, #d97706 100%);
+  color: #241304;
+  text-shadow: none;
+  box-shadow: 0 5px 0 #92400e, 0 10px 20px rgba(217, 119, 6, 0.28);
+}
+
+.math-option-btn.is-opt-2 {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 100%);
+  box-shadow: 0 5px 0 #9f1239, 0 10px 20px rgba(225, 29, 72, 0.28);
+}
+
+.math-option-btn.is-opt-3 {
+  background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
+  box-shadow: 0 5px 0 #5b21b6, 0 10px 20px rgba(124, 58, 237, 0.28);
+}
+
+.math-option-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+}
+
+.math-option-btn:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.math-option-btn.is-correct {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.45), 0 5px 0 #047857 !important;
+  transform: scale(1.03);
+}
+
+.math-option-btn.is-wrong {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%) !important;
+  border-color: #fecaca !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.42), 0 5px 0 #991b1b !important;
+}
+
+@media (min-width: 1080px) {
+  .games-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1079px) {
+  .games-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pika-board-wrap {
+    max-width: 660px;
+  }
+}
+
+@media (max-width: 639px) {
+  .games-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .games-hero {
+    padding: 18px 16px;
+  }
+  .games-hero-stats {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .games-stat-box {
+    min-width: 0;
+    padding: 10px;
+  }
+  .games-stat-box strong {
+    font-size: 18px;
+  }
+  .game-stage-shell {
+    padding: 14px 12px 18px;
+  }
+  .game-switch-label {
+    display: none;
+  }
+  .game-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+    min-height: 36px;
+  }
+  .game-metric-chip {
+    padding: 6px 10px;
+    font-size: 11.5px;
+  }
+  .pika-board-wrap {
+    padding: 9px;
+  }
+  .pika-grid {
+    gap: 5px;
+  }
+  .pika-cell {
+    border-radius: 9px;
+    font-size: clamp(18px, 5vw, 24px);
+    box-shadow: 0 3px 0 var(--tile-shadow, #d4b98d);
+  }
+  .pika-laser-svg {
+    inset: 9px;
+    width: calc(100% - 18px);
+    height: calc(100% - 18px);
+  }
+  .g2048-board {
+    gap: 7px;
+    padding: 10px;
+  }
+  .mem-board-wrap {
+    padding: 10px;
+  }
+  .mem-grid {
+    gap: 7px;
+  }
+  .mem-front small {
+    font-size: 9px;
+  }
+  .math-option-btn {
+    min-height: 58px;
+  }
+}

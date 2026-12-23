@@ -83,6 +83,16 @@ class MenuCatalog {
         if (!keyword.isBlank()) {
             String term = keyword.strip();
             switch (field) {
+                case "all" -> {
+                    where += """
+                             AND (i.code LIKE ? ESCAPE '!' OR i.name LIKE ? ESCAPE '!'
+                             OR c.name LIKE ? ESCAPE '!' OR CAST(i.price AS CHAR) LIKE ? ESCAPE '!'
+                             OR CONVERT(IF(i.available, 'Có sẵn', 'Hết món') USING utf8mb4)
+                                COLLATE utf8mb4_0900_ai_ci LIKE ? ESCAPE '!')
+                            """;
+                    String pattern = contains(term);
+                    args.addAll(java.util.Collections.nCopies(5, pattern));
+                }
                 case "code" -> { where += " AND i.code=?"; args.add(normalizeCode(term)); }
                 case "name" -> { where += " AND i.name LIKE ? ESCAPE '!'"; args.add(contains(term)); }
                 case "category" -> {

@@ -183,7 +183,7 @@ test("scrolling to the top of a dirty editor keeps the draft without asking to l
   let prompts = 0;
   page.on("dialog", dialog => { prompts++; return dialog.dismiss(); });
   await page.goto("/#news/new");
-  const title = page.getByLabel("Tiêu đề", { exact: false });
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   await title.fill("Bản nháp cần giữ");
   await page.getByRole("button", { name: "Về đầu trang", exact: true }).click();
   await expect(page.getByRole("main")).toBeFocused();
@@ -197,7 +197,7 @@ test("news draft Back and Forward work without the browser Navigation API", asyn
   await setup(page);
   await page.goto("/#news");
   await page.getByRole("link", { name: "Viết tin mới" }).click();
-  const title = page.getByLabel("Tiêu đề", { exact: false });
+  const title = page.getByRole("textbox", { name: /^Tiêu đề/ });
   await title.fill("Bản nháp chưa lưu");
   let prompts = 0;
   page.once("dialog", dialog => { prompts++; return dialog.dismiss(); });
@@ -229,12 +229,12 @@ test("a temporary identity failure after policy-close recovers without reconnect
     ws.onMessage(() => ws.send('{"type":"READY"}'));
   });
   await page.goto("/#news");
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
   failNextCheck = true;
   sockets[0].close({ code: 1008 });
   await expect(page.getByText("Chưa tải được thông tin tài khoản.")).toBeVisible();
   expect(sockets).toHaveLength(1);
   await page.clock.fastForward(5500);
   await expect.poll(() => sockets.length).toBe(2);
-  await expect(page.getByText("Tin tức tự cập nhật khi có thay đổi.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Tự động cập nhật" })).toBeVisible();
 });

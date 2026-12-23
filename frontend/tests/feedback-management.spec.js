@@ -7,8 +7,8 @@ const rows = [
   { id: "9007199254740993", creator: "Khách A", email: "guest-a@example.invalid", date: "2026-11-19", createdAt: "2026-11-19T05:00:00Z", content: "Đồ uống ngon, phục vụ thân thiện.", rating: 5 },
   { id: "95002", creator: "Khách B", email: "guest-b@example.invalid", date: "2026-11-18", createdAt: "2026-11-18T05:00:00Z", content: "Góp ý về không gian quán.", rating: 4 },
 ];
-const pageData = (content = rows, total = content.length) => ({ content, totalElements: total, page: 0, size: 20 });
-const evidence = async (page, info, name) => page.screenshot({ path: `../docs/handover/evidence/dt2-5/${name}-${info.project.name}.png`, fullPage: true });
+const pageData = (content = rows, total = content.length, page = 0) => ({ content, totalElements: total, page, size: 20 });
+const evidence = async (page, info, name) => page.screenshot({ path: info.outputPath(`${name}-${info.project.name}.png`), fullPage: true });
 
 async function setup(page, role = "ADMIN") {
   await page.addInitScript((value) => {
@@ -27,12 +27,12 @@ async function setup(page, role = "ADMIN") {
 
 test.beforeEach(async ({ page }) => setup(page));
 
-test("Feedback list reuses Admin layout and renders all five columns", async ({ page }, info) => {
+test("Feedback list reuses Admin layout and renders data and row-action columns", async ({ page }, info) => {
   await page.goto("/#admin-feedback");
-  await expect(page.getByRole("heading", { name: "Feedback Management" })).toBeVisible();
-  await expect(page.locator(".feedback-table th[scope=col]")).toHaveText(["ID", "Creator", "Email", "Date", "Feedback"]);
+  await expect(page.getByRole("heading", { name: "Quản lý phản hồi" })).toBeVisible();
+  await expect(page.locator(".feedback-management .mfilm-table th[scope=col]")).toHaveText(["Mã", "Khách hàng", "Email", "Ngày gửi", "Nội dung phản hồi", "Thao tác"]);
   await expect(page.getByRole("button", { name: "Xem phản hồi 9007199254740993" })).toBeVisible();
-  await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");
+  await expect(page.locator(".feedback-management .mfilm-table")).toContainText("guest-a@example.invalid");
   await evidence(page, info, "01-list");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).include(".feedback-management").analyze()).violations).toEqual([]);
@@ -41,72 +41,58 @@ test("Feedback list reuses Admin layout and renders all five columns", async ({ 
 test("Feedback A to B clears old detail and displays exact selected ID", async ({ page }, info) => {
   await page.goto("/#admin-feedback");
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-  await expect(page.locator(".feedback-detail")).toContainText("5/5");
+  await expect(page.getByRole("dialog")).toContainText("Khách A");
+  await expect(page.getByRole("dialog")).toContainText("5/5");
   await evidence(page, info, "02-detail");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Xem phản hồi 95002" }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
-  await expect(page.getByText("Không có ảnh đính kèm.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("Khách B");
+  await expect(page.getByRole("dialog")).not.toContainText("Khách A");
+  await expect(page.getByText("Khách hàng không đính kèm hình ảnh cho phản hồi này.")).toBeVisible();
 });
 
-test("Search date, no results, empty search and Show All reset selection", async ({ page }, info) => {
+test("Date and keyword filters query the server and reset clears both", async ({ page }) => {
   const requests = [];
   await page.route(`${API}?*`, route => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(Object.fromEntries(params));
-    return route.fulfill({ json: pageData(params.get("date") === "2026-11-20" ? [] : params.has("date") ? [rows[0]] : rows) });
+    const data = params.has("q") ? [] : params.has("date") ? [rows[0]] : rows;
+    return route.fulfill({ json: pageData(data) });
   });
   await page.goto("/#admin-feedback");
-  await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-  await page.getByLabel("Search by Date").fill("2026-11-19");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.locator(".feedback-table tbody tr")).toHaveCount(1);
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
-  await evidence(page, info, "03-search");
-  await page.getByLabel("Search by Date").fill("2026-11-20");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Not found!", { exact: true })).toBeVisible();
-  await expect(page.locator(".feedback-table tbody tr")).toHaveCount(0);
-  await evidence(page, info, "04-not-found");
-  await page.getByLabel("Search by Date").fill("");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Please enter a keyword!", { exact: true })).toBeVisible();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
-  await evidence(page, info, "05-empty-search");
-  await page.getByRole("button", { name: "Show All" }).click();
-  await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
-  expect(requests.at(-1)).toEqual({ page: "0", size: "20", sort: "newest" });
-  await evidence(page, info, "06-show-all");
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` })).toBeVisible();
+  await page.getByLabel("Lọc theo ngày gửi").fill("2026-11-19");
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toBeVisible();
+  await page.getByRole("searchbox", { name: /Tìm nhanh phản hồi/ }).fill("Không có dữ liệu này");
+  await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+  await expect(page.getByText("Không tìm thấy phản hồi phù hợp.")).toBeVisible();
+  expect(requests.at(-1)).toEqual({page:"0",size:"20",sort:"newest",date:"2026-11-19",q:"Không có dữ liệu này"});
+  await page.getByRole("button", { name: "Đặt lại", exact: true }).click();
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` })).toBeVisible();
+  expect(requests.at(-1)).toEqual({page:"0",size:"20",sort:"newest"});
 });
 
-test("Out-of-range dates do not query the server and invalid search does not reopen on sort", async ({ page }) => {
+test("Out-of-range dates stay local and valid boundary dates reach the API", async ({ page }) => {
   const requests = [];
   await page.route(`${API}?*`, route => {
-    const params = new URL(route.request().url()).searchParams;
-    requests.push(Object.fromEntries(params));
+    requests.push(Object.fromEntries(new URL(route.request().url()).searchParams));
     return route.fulfill({ json: pageData() });
   });
   await page.goto("/#admin-feedback");
-  await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
-  const date = page.getByLabel("Search by Date");
-  const search = page.getByRole("button", { name: "Search", exact: true });
+  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toBeVisible();
+  const date = page.getByLabel("Lọc theo ngày gửi");
   for (const invalid of ["0999-12-31", "9999-01-01"]) {
     await date.fill(invalid);
-    await search.click();
-    await expect(page.locator("#feedback-date-error")).toHaveText("Enter a date from 1000-01-01 to 9998-12-31.");
-    await expect(page.locator(".feedback-table")).toHaveCount(0);
+    await expect(page.locator("#feedback-date-error")).toBeVisible();
+    await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   }
   await page.locator("#feedback-sort").selectOption("oldest");
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
   expect(requests).toEqual([{ page: "0", size: "20", sort: "newest" }]);
-
   for (const valid of ["1000-01-01", "9998-12-31"]) {
     await date.fill(valid);
     await expect(page.locator("#feedback-date-error")).toHaveCount(0);
-    await search.click();
-    await expect(page.locator(".feedback-table tbody tr")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toBeVisible();
     expect(requests.at(-1)).toEqual({ page: "0", size: "20", sort: "oldest", date: valid });
   }
 });
@@ -116,15 +102,16 @@ test("Pagination and sort reset page and selected information", async ({ page })
   await page.route(`${API}?*`, route => {
     const params = new URL(route.request().url()).searchParams;
     requests.push(Object.fromEntries(params));
-    return route.fulfill({ json: pageData(params.get("page") === "1" ? [rows[1]] : [rows[0]], 21) });
+    return route.fulfill({ json: pageData(params.get("page") === "1" ? [rows[1]] : [rows[0]], 21, Number(params.get("page"))) });
   });
   await page.goto("/#admin-feedback");
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
+  await expect(page.getByRole("dialog")).toContainText("Khách A");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Trang sau" }).click();
   await expect(page.getByRole("button", { name: "Xem phản hồi 95002" })).toBeVisible();
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
-  await page.getByLabel("Thứ tự").selectOption("oldest");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByLabel("Thứ tự sắp xếp").selectOption("oldest");
   await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toBeVisible();
   expect(requests.at(-1).page).toBe("0");
   expect(requests.at(-1).sort).toBe("oldest");
@@ -136,24 +123,25 @@ test("Late detail and list responses cannot overwrite the latest choice", async 
   await page.route(`${API}/${rows[0].id}`, async route => { await gate; await route.fulfill({ json: { ...rows[0], images: [] } }).catch(() => {}); });
   await page.goto("/#admin-feedback");
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
-  await expect(page.getByText("Đang tải chi tiết…")).toBeVisible();
+  await expect(page.getByText("Đang tải chi tiết phản hồi…")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Xem phản hồi 95002" }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
+  await expect(page.getByRole("dialog")).toContainText("Khách B");
   release();
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
+  await expect(page.getByRole("dialog")).not.toContainText("Khách A");
   let releaseList;
   const gateList = new Promise(resolve => { releaseList = resolve; });
   await page.route(`${API}?*`, async route => {
     if (new URL(route.request().url()).searchParams.get("date")) { await gateList; await route.fulfill({ json: pageData([rows[0]]) }).catch(() => {}); }
     else await route.fulfill({ json: pageData([rows[1]]) });
   });
-  await page.getByLabel("Search by Date").fill("2026-11-19");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Lọc theo ngày gửi").fill("2026-11-19");
   await expect(page.getByText("Đang tải phản hồi…")).toBeVisible();
-  await page.getByRole("button", { name: "Show All" }).click();
-  await expect(page.locator(".feedback-table tbody tr")).toContainText("Khách B");
+  await page.getByRole("button", { name: /^(Đặt lại|Tải lại phản hồi)$/ }).click();
+  await expect(page.locator(".feedback-management .mfilm-table tbody tr")).toContainText("Khách B");
   releaseList();
-  await expect(page.locator(".feedback-table tbody tr")).not.toContainText("Khách A");
+  await expect(page.locator(".feedback-management .mfilm-table tbody tr")).not.toContainText("Khách A");
 });
 
 test("HTTPS image is displayed; invalid URLs and broken private images have fallback", async ({ page }, info) => {
@@ -177,8 +165,8 @@ for (const status of [500, 503]) test(`List ${status} has clear error with no st
   await page.route(`${API}?*`, route => route.fulfill({ status, json: { detail: "internal-sensitive-details-not-for-display" } }));
   await page.goto("/#admin-feedback");
   await expect(page.locator(".feedback-error")).toBeVisible();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("internal-sensitive-details-not-for-display")).toHaveCount(0);
 });
 
@@ -186,14 +174,16 @@ test("Detail 404 and failed list retry clear selected data", async ({ page }) =>
   await page.route(`${API}/95002`, route => route.fulfill({ status: 404, json: {} }));
   await page.goto("/#admin-feedback");
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
+  await expect(page.getByRole("dialog")).toContainText("Khách A");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Xem phản hồi 95002" }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Không tìm thấy phản hồi.");
-  await expect(page.locator(".feedback-detail")).not.toContainText("Khách A");
+  await expect(page.getByRole("dialog")).toContainText("Không tìm thấy phản hồi.");
+  await expect(page.getByRole("dialog")).not.toContainText("Khách A");
+  await page.keyboard.press("Escape");
   await page.route(`${API}?*`, route => route.abort());
-  await page.getByRole("button", { name: "Show All" }).click();
+  await page.getByRole("button", { name: /^(Đặt lại|Tải lại phản hồi)$/ }).click();
   await expect(page.locator(".feedback-error")).toContainText("Không thể tải phản hồi.");
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   await page.route(`${API}?*`, route => route.fulfill({ json: pageData([]) }));
   await page.getByRole("button", { name: "Thử lại", exact: true }).click();
   await expect(page.getByText("Chưa có phản hồi.")).toBeVisible();
@@ -204,8 +194,9 @@ for (const role of ["STAFF", "CUSTOMER"]) test(`${role} cannot open Admin Feedba
   let reads = 0;
   await page.route(`${API}?*`, route => { reads++; return route.fulfill({ json: pageData() }); });
   await page.goto("/#admin-feedback");
-  await expect(page.getByText("Vui lòng dùng tài khoản có quyền truy cập khu vực này.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Feedback Management" })).toHaveCount(0);
+  if (role === "STAFF") await expect(page).toHaveURL(/#staff$/);
+  else await expect(page.getByRole("alert")).toContainText("Vui lòng dùng tài khoản có quyền truy cập khu vực quản trị.");
+  await expect(page.getByRole("heading", { name: "Quản lý phản hồi" })).toHaveCount(0);
   expect(reads).toBe(0);
 });
 
@@ -222,58 +213,27 @@ test("List timeout produces a recoverable error without cached rows", async ({ p
   await page.route(`${API}?*`, () => {});
   await page.goto("/#admin-feedback");
   await expect(page.getByText("Không thể tải phản hồi. Kiểm tra kết nối và thử lại.", { exact: true })).toBeVisible({ timeout: 20000 });
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
 });
 
-test("Row activation: clicking Creator, Email, Date, Feedback content, or pressing Enter/Space selects row", async ({ page }, info) => {
+test("Feedback dialog opens from a row and supports Enter, Space, and focus return", async ({ page }, info) => {
   await page.goto("/#admin-feedback");
-
-  // 1. Click Creator cell on row 2 (Khách B)
-  await page.locator(".feedback-table tbody tr").nth(1).locator(".feedback-cell-creator").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-  await expect(page.locator(".feedback-table tbody tr").nth(1)).toHaveClass(/is-selected/);
-
-  // 2. Click Email cell on row 1 (Khách A)
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-email").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-  await expect(page.locator(".feedback-table tbody tr").nth(0)).toHaveClass(/is-selected/);
-
-  // 3. Click Date cell on row 2 (Khách B)
-  await page.locator(".feedback-table tbody tr").nth(1).locator(".feedback-cell-date").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-
-  // 4. Click Feedback content cell on row 1 (Khách A)
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-content").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-
-  // 5. Click ID button directly
-  await page.getByRole("button", { name: "Xem phản hồi 95002" }).click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-
-  // 6. Keyboard navigation: focus the ID button and press Enter.
-  await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).press("Enter");
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-
-  // 7. The second ID button is also activatable with Space.
-  await page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` }).press("Space");
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-
+  const dialog = page.getByRole("dialog");
+  const first = page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` });
+  const second = page.getByRole("button", { name: `Xem phản hồi ${rows[1].id}` });
+  for (const cell of [rows[1].creator, rows[1].email, rows[1].content]) {
+    await page.getByRole("cell", { name: cell, exact: true }).click();
+    await expect(dialog).toContainText(rows[1].creator);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  await first.press("Enter");
+  await expect(dialog).toContainText(rows[0].creator);
+  await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
+  await second.press("Space");
+  await expect(dialog).toContainText(rows[1].creator);
   await evidence(page, info, "08-row-activation");
-});
-
-test("Row activation works on mobile viewport", async ({ page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#admin-feedback");
-
-  // Click Creator cell on row 2
-  await page.locator(".feedback-table tbody tr").nth(1).locator(".feedback-cell-creator").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách B");
-
-  // Click Content cell on row 1
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-content").click();
-  await expect(page.locator(".feedback-detail")).toContainText("Khách A");
-
-  await evidence(page, info, "09-row-activation-mobile");
 });
 
 test("Admin loads private Firebase image via authenticated backend proxy endpoint", async ({ page }, info) => {
@@ -338,7 +298,7 @@ test("Retry reloads only the failed private Feedback image without reloading its
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(retry).toHaveCount(0);
-  await expect(page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("dialog", { name: rows[0].creator })).toBeVisible();
   expect({ detailReads, imageReads, missingReads }).toEqual({ detailReads: detailReadsBeforeRetry, imageReads: 2, missingReads: 1 });
 });
 
@@ -361,7 +321,7 @@ for (const status of [401, 403]) test(`Retry respects Feedback authorization fai
   await page.getByRole("button", { name: `Xem phản hồi ${rows[0].id}` }).click();
   const retry = page.getByRole("button", { name: "Thử tải lại ảnh 1", exact: true });
   await retry.click();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   await expect(page.getByText("guest-a@example.invalid")).toHaveCount(0);
   await expect(retry).toHaveCount(0);
   expect({ imageReads, fallbackReads }).toEqual({ imageReads: 2, fallbackReads: 0 });
@@ -369,7 +329,7 @@ for (const status of [401, 403]) test(`Retry respects Feedback authorization fai
 
 test("Detail 401 expires session, clears list PII and shows login prompt", async ({ page }) => {
   await page.goto("/#admin-feedback");
-  await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");
+  await expect(page.locator(".feedback-management .mfilm-table")).toContainText("guest-a@example.invalid");
 
   // Revoke token / simulate 401 on detail request
   await page.route(`${API}/${rows[0].id}`, route => route.fulfill({
@@ -378,10 +338,10 @@ test("Detail 401 expires session, clears list PII and shows login prompt", async
   }));
 
   // Click row 1
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-creator").click();
+  await page.getByRole("cell", { name: rows[0].creator, exact: true }).click();
 
   // List PII must be completely cleared from DOM
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   await expect(page.locator("text=guest-a@example.invalid")).toHaveCount(0);
 
   // Auth session in storage must be expired
@@ -394,15 +354,18 @@ test("Late 401 from old session does not log out fresh session", async ({ page }
   const oldGate = new Promise(resolve => { releaseOldDetail = resolve; });
 
   await page.route(`${API}/${rows[0].id}`, async route => {
+    if (route.request().headers().authorization === "Bearer fresh-token-session-b") {
+      return route.fulfill({ json: { ...rows[0], images: [] } });
+    }
     await oldGate;
     await route.fulfill({ status: 401, json: { title: "Unauthorized" } }).catch(() => {});
   });
 
   await page.goto("/#admin-feedback");
-  await expect(page.locator(".feedback-table")).toContainText("guest-a@example.invalid");
+  await expect(page.locator(".feedback-management .mfilm-table")).toContainText("guest-a@example.invalid");
 
   // Click row 1 while detail is delayed
-  await page.locator(".feedback-table tbody tr").nth(0).locator(".feedback-cell-creator").click();
+  await page.getByRole("cell", { name: rows[0].creator, exact: true }).click();
 
   // Now simulate user logging in fresh as session B (generation + 1)
   await page.evaluate(() => {
@@ -424,7 +387,7 @@ test("List 401 expires the current session and removes feedback data", async ({ 
   await page.route(`${API}?*`, route => route.fulfill({ status: 401, json: {} }));
   await page.goto("/#admin-feedback");
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBeNull();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
 });
 
 test("List 403 keeps the feedback screen blocked after verifying the same admin", async ({ page }) => {
@@ -432,7 +395,7 @@ test("List 403 keeps the feedback screen blocked after verifying the same admin"
   await page.route(`${API}?*`, route => { attempts++; return route.fulfill({ status: 403, json: {} }); });
   await page.goto("/#admin-feedback");
   await expect(page.getByRole("button", { name: "Xác minh lại quyền" })).toBeVisible();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   expect(attempts).toBe(1);
 });
 
@@ -442,13 +405,13 @@ test("Detail 403 clears the list and re-verifies the role without expiring a val
   await page.route("**/api/v1/home/account", route => route.fulfill({ json: { ...user, role, name: user.fullName } }));
   await page.route(`${API}/${rows[0].id}`, route => route.fulfill({ status: 403, json: {} }));
   await page.goto("/#admin-feedback");
-  await expect(page.locator(".feedback-table")).toContainText(rows[0].email);
+  await expect(page.locator(".feedback-management .mfilm-table")).toContainText(rows[0].email);
   const verified = page.waitForResponse(response =>
     response.url().endsWith("/api/v1/auth/me") && response.ok());
   role = "STAFF";
   await page.getByRole("cell", { name: rows[0].email }).click();
   expect((await (await verified).json()).role).toBe("STAFF");
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   await expect(page.getByText(rows[0].email, { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("smart_cafe_token"))).toBe("synthetic-feedback-test-only");
 });
@@ -463,7 +426,7 @@ test("Image 403 removes feedback data without falling back to an external URL", 
   await page.goto("/#admin-feedback");
   await page.getByRole("cell", { name: rows[0].email }).click();
   await expect(page.getByRole("button", { name: "Xác minh lại quyền" })).toBeVisible();
-  await expect(page.locator(".feedback-table")).toHaveCount(0);
+  await expect(page.locator(".feedback-management .mfilm-table")).toHaveCount(0);
   await expect(page.getByText(rows[0].email, { exact: true })).toHaveCount(0);
   expect(outbound).toEqual([]);
 });

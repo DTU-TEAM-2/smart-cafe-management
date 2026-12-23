@@ -1,21 +1,87 @@
-import { useState } from "react";
-import { useCustomer } from "./CustomerContext.jsx";
+import { useEffect, useState } from "react";
+import { guestSessionStatusCopy, useCustomer } from "./CustomerContext.jsx";
 import { sendWaiterRequest, sendBillRequest, fetchCsrfToken } from "./customerApi.js";
-import { clearAttempt, getOrCreateAttempt } from "./customerSession.js";
+import { clearAttempt, getOrCreateAttempt, guestSessionClosedReason, readCustomerSession } from "./customerSession.js";
 import OrderResultModal from "./OrderResultModal.jsx";
 
+const WAITER_COOLDOWN_MS = 60_000;
+const BILL_COOLDOWN_MS = 45_000;
+
+function cooldownStorageKey(sessionId, kind) {
+  return `lecker_req_cooldown_${sessionId || "guest"}_${kind}`;
+}
+
+function readCooldownUntil(sessionId, kind) {
+  try {
+    const raw = sessionStorage.getItem(cooldownStorageKey(sessionId, kind));
+    const ts = Number(raw);
+    return Number.isFinite(ts) && ts > Date.now() ? ts : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveCooldownUntil(sessionId, kind, untilMs) {
+  try {
+    if (untilMs > Date.now()) {
+      sessionStorage.setItem(cooldownStorageKey(sessionId, kind), String(untilMs));
+    } else {
+      sessionStorage.removeItem(cooldownStorageKey(sessionId, kind));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function parseWaitSeconds(message, fallbackSec) {
+  const m = String(message || "").match(/(\d+)\s*giây/i);
+  if (m) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > 0 && n <= 300) return n;
+  }
+  return fallbackSec;
+}
+
 export default function ServiceRequestsView({ onNavigateFeedback }) {
-  const { session } = useCustomer();
+  const { session, sessionClosedReason, endGuestSession } = useCustomer();
   const [loadingType, setLoadingType] = useState(null); // 'waiter' | 'bill' | null
   const [resultModal, setResultModal] = useState(null); // { status, title, detail }
+  const [cooldowns, setCooldowns] = useState(() => ({
+    waiter: readCooldownUntil(session?.sessionId, "waiter"),
+    bill: readCooldownUntil(session?.sessionId, "bill"),
+  }));
+  const [now, setNow] = useState(() => Date.now());
+
+  const waiterRemaining = Math.max(0, Math.ceil((cooldowns.waiter - now) / 1000));
+  const billRemaining = Math.max(0, Math.ceil((cooldowns.bill - now) / 1000));
+
+  useEffect(() => {
+    setCooldowns({
+      waiter: readCooldownUntil(session?.sessionId, "waiter"),
+      bill: readCooldownUntil(session?.sessionId, "bill"),
+    });
+  }, [session?.sessionId]);
+
+  useEffect(() => {
+    if (cooldowns.waiter <= Date.now() && cooldowns.bill <= Date.now()) return undefined;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [cooldowns.waiter, cooldowns.bill]);
+
+  function startCooldown(kind, durationMs) {
+    const until = Date.now() + durationMs;
+    saveCooldownUntil(session?.sessionId, kind, until);
+    setNow(Date.now());
+    setCooldowns((prev) => ({ ...prev, [kind]: until }));
+  }
 
   async function handleCallWaiter() {
-    if (loadingType) return;
+    if (loadingType || waiterRemaining > 0 || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi gọi nhân viên.",
+        detail: "Chưa mở phiên bàn. Vui lòng gọi trực tiếp nhân viên.",
       });
       return;
     }
@@ -23,6 +89,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
     setLoadingType("waiter");
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
+      if (typeof csrf?.headerName !== "string" || !csrf.headerName || typeof csrf.token !== "string" || !csrf.token) {
+        throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
+      }
       const idempotencyKey = getOrCreateAttempt(session, "waiter", { type: "WAITER" });
       await sendWaiterRequest({
         sessionId: session.sessionId,
@@ -31,19 +101,39 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         csrf,
       });
       clearAttempt(session, "waiter");
+      startCooldown("waiter", WAITER_COOLDOWN_MS);
 
-      // 12-waiter-success.png
       setResultModal({
         status: "success",
         title: "Đã gọi nhân viên!",
-        detail: "Yêu cầu hỗ trợ của bạn đã được chuyển đến nhân viên phục vụ bàn. Chúng tôi sẽ có mặt ngay.",
+        detail: "Đã gửi tín hiệu. Bạn có thể gọi lại sau 60 giây nếu yêu cầu trước đã được tiếp nhận.",
       });
     } catch (err) {
-      // 13-waiter-failure.png
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setResultModal({
+          status: "failure",
+          title: guestSessionStatusCopy(guestSessionClosedReason(session)),
+          detail: "Phiên bàn đã kết thúc. Vui lòng liên hệ trực tiếp nhân viên.",
+        });
+        return;
+      }
+      if (err.status === 409 || err.status === 429) {
+        clearAttempt(session, "waiter");
+        if (err.status === 429) {
+          startCooldown("waiter", parseWaitSeconds(err.message, 60) * 1000);
+        }
+        setResultModal({
+          status: "failure",
+          title: err.status === 429 ? "Chưa đến lúc gọi lại" : "Chưa gửi được yêu cầu mới",
+          detail: err.message || "Vui lòng thử lại hoặc liên hệ trực tiếp nhân viên.",
+        });
+        return;
+      }
       setResultModal({
         status: "failure",
         title: "Gửi yêu cầu thất bại",
-        detail: err.message || "Hiện chưa thể gửi yêu cầu gọi nhân viên. Vui lòng gọi trực tiếp.",
+        detail: err.message || "Chưa gửi được yêu cầu. Vui lòng gọi trực tiếp.",
       });
     } finally {
       setLoadingType(null);
@@ -51,12 +141,12 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
   }
 
   async function handleRequestBill() {
-    if (loadingType) return;
+    if (loadingType || billRemaining > 0 || sessionClosedReason || guestSessionClosedReason(session)) return;
     if (!session || !session.sessionId || !session.token) {
       setResultModal({
         status: "failure",
         title: "Chưa xác thực bàn",
-        detail: "Vui lòng quét mã QR tại bàn để xác nhận phiên phục vụ trước khi yêu cầu thanh toán.",
+        detail: "Chưa mở phiên bàn. Vui lòng báo thanh toán trực tiếp nhân viên.",
       });
       return;
     }
@@ -64,6 +154,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
     setLoadingType("bill");
     try {
       const csrf = await fetchCsrfToken();
+      if (guestSessionClosedReason(readCustomerSession()) || guestSessionClosedReason(session)) return;
+      if (typeof csrf?.headerName !== "string" || !csrf.headerName || typeof csrf.token !== "string" || !csrf.token) {
+        throw new Error("Chưa lấy được mã xác thực yêu cầu. Vui lòng thử lại.");
+      }
       const idempotencyKey = getOrCreateAttempt(session, "bill", { type: "BILL" });
       await sendBillRequest({
         sessionId: session.sessionId,
@@ -72,19 +166,38 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         csrf,
       });
       clearAttempt(session, "bill");
+      startCooldown("bill", BILL_COOLDOWN_MS);
 
-      // 14-bill-request-success.png
       setResultModal({
         status: "success",
         title: "Đã yêu cầu thanh toán!",
-        detail: "Nhân viên thu ngân đang chuẩn bị hóa đơn và sẽ mang tới bàn của bạn trong ít phút.",
+        detail: "Nhân viên sẽ mang hóa đơn tới bàn ngay.",
       });
     } catch (err) {
-      // 15-bill-request-failure.png
+      if (err.guestSessionEnded) {
+        endGuestSession();
+        setResultModal({
+          status: "failure",
+          title: guestSessionStatusCopy(guestSessionClosedReason(session)),
+          detail: "Phiên bàn đã kết thúc. Vui lòng liên hệ trực tiếp nhân viên.",
+        });
+        return;
+      }
+      if (err.status === 409 || err.status === 429) {
+        clearAttempt(session, "bill");
+        const sec = parseWaitSeconds(err.message, 30);
+        startCooldown("bill", sec * 1000);
+        setResultModal({
+          status: "success",
+          title: "Đang chuẩn bị hóa đơn",
+          detail: err.message || "Đã ghi nhận yêu cầu hóa đơn.",
+        });
+        return;
+      }
       setResultModal({
         status: "failure",
         title: "Yêu cầu thanh toán thất bại",
-        detail: err.message || "Không thể gửi yêu cầu thanh toán lúc này. Vui lòng liên hệ nhân viên.",
+        detail: err.message || "Chưa gửi được yêu cầu. Vui lòng báo nhân viên.",
       });
     } finally {
       setLoadingType(null);
@@ -94,9 +207,10 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
   return (
     <div className="c-content">
       <h1 className="c-title">Dịch vụ tại bàn</h1>
-      <p className="c-subtitle">Bạn cần hỗ trợ gì từ nhân viên Smart Cafe LECKER?</p>
+      <p className="c-subtitle">Bạn cần hỗ trợ gì từ nhân viên LECKER Coffee Cafe?</p>
 
-      {/* Waiter Request Card (04-service-requests.png) */}
+      <div className="c-service-grid">
+      {/* Waiter Request Card */}
       <div className="c-service-card">
         <div className="c-service-card-header">
           <div className="c-service-icon-box">
@@ -111,13 +225,23 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           </div>
         </div>
 
+        {waiterRemaining > 0 && (
+          <p className="c-cooldown-pill" role="status">
+            Đã gọi nhân viên · Chờ {waiterRemaining}s
+          </p>
+        )}
+
         <button
           type="button"
           className="c-btn-primary"
           onClick={handleCallWaiter}
-          disabled={loadingType === "waiter"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "waiter" || waiterRemaining > 0}
         >
-          {loadingType === "waiter" ? "ĐANG GỬI YÊU CẦU..." : "GỌI PHỤC VỤ NGAY"}
+          {loadingType === "waiter"
+            ? "ĐANG GỬI YÊU CẦU..."
+            : waiterRemaining > 0
+              ? `ĐÃ GỌI NHÂN VIÊN (${waiterRemaining}s)`
+              : "GỌI PHỤC VỤ NGAY"}
         </button>
       </div>
 
@@ -136,14 +260,24 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
           </div>
         </div>
 
+        {billRemaining > 0 && (
+          <p className="c-cooldown-pill" role="status">
+            Đã yêu cầu hóa đơn · Chờ {billRemaining}s
+          </p>
+        )}
+
         <button
           type="button"
           className="c-btn-primary"
           style={{ background: "#f1bf77" }}
           onClick={handleRequestBill}
-          disabled={loadingType === "bill"}
+          disabled={Boolean(sessionClosedReason) || loadingType === "bill" || billRemaining > 0}
         >
-          {loadingType === "bill" ? "ĐANG GỬI YÊU CẦU..." : "YÊU CẦU HÓA ĐƠN"}
+          {loadingType === "bill"
+            ? "ĐANG GỬI YÊU CẦU..."
+            : billRemaining > 0
+              ? `ĐÃ YÊU CẦU HÓA ĐƠN (${billRemaining}s)`
+              : "YÊU CẦU HÓA ĐƠN"}
         </button>
       </div>
 
@@ -169,6 +303,7 @@ export default function ServiceRequestsView({ onNavigateFeedback }) {
         >
           GỬI Ý KIẾN ĐÓNG GÓP
         </button>
+      </div>
       </div>
 
       {/* Result Modal */}

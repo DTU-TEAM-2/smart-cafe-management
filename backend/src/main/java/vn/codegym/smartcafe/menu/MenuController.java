@@ -4,6 +4,7 @@ import java.net.URI;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -13,6 +14,7 @@ import static vn.codegym.smartcafe.menu.MenuModels.*;
 @RestController
 @RequestMapping("/api/v1/menu")
 @Validated
+@PreAuthorize("hasRole('ADMIN')")
 class MenuController {
     private final MenuCatalog catalog;
     private final MenuImages images;
@@ -33,7 +35,7 @@ class MenuController {
         catalog.deleteCategory(code, version); return ResponseEntity.noContent().build();
     }
     @GetMapping("/items") Page<Item> items(
-            @RequestParam(defaultValue = "name") @Pattern(regexp = "code|name|price|category") String field,
+            @RequestParam(defaultValue = "name") @Pattern(regexp = "all|code|name|price|category") String field,
             @RequestParam(defaultValue = "") @Size(max = 160) String keyword,
             @RequestParam(required = false) @Pattern(regexp = "[A-Za-z0-9_-]{1,32}") String categoryCode,
             @RequestParam(defaultValue = "0") @Min(0) int page,

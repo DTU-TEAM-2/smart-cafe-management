@@ -2,10 +2,10 @@ import { useState, useEffect } from "react";
 import { fetchRevenueStatistics, vnd } from "./billingApi.js";
 
 const PERIODS = [
-  { key: "today", label: "Hôm nay (Today)" },
-  { key: "in_week", label: "Tuần này (In Week)" },
-  { key: "in_month", label: "Tháng này (In Month)" },
-  { key: "in_year", label: "Năm nay (In Year)" },
+  { key: "today", label: "Hôm nay" },
+  { key: "in_week", label: "Tuần này" },
+  { key: "in_month", label: "Tháng này" },
+  { key: "in_year", label: "Năm nay" },
 ];
 
 const PAYMENT_METHODS = {
@@ -99,7 +99,6 @@ export default function StatisticsView({ authorization, credentials, onDenied })
   function load(nextQuery) {
     setValidation("");
     setError("");
-    setData(null);
     setLoading(true);
     setQuery({ ...nextQuery });
   }
@@ -112,6 +111,11 @@ export default function StatisticsView({ authorization, credentials, onDenied })
     }
     if (dateFrom > dateTo) {
       setValidation("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+      return;
+    }
+    const spanDays = Math.floor((Date.parse(`${dateTo}T00:00:00Z`) - Date.parse(`${dateFrom}T00:00:00Z`)) / 86_400_000) + 1;
+    if (!Number.isFinite(spanDays) || spanDays > 366) {
+      setValidation("Khoảng thời gian thống kê tối đa 1 năm (366 ngày).");
       return;
     }
     load({ from: dateFrom, to: dateTo });
@@ -133,7 +137,7 @@ export default function StatisticsView({ authorization, credentials, onDenied })
                 type="radio"
                 name="stat_period"
                 checked={query.period === p.key}
-                onChange={() => load({ period: p.key })}
+                onChange={() => { setDateFrom(""); setDateTo(""); load({ period: p.key }); }}
               />
               {p.label}
             </label>
@@ -162,7 +166,7 @@ export default function StatisticsView({ authorization, credentials, onDenied })
             />
           </label>
           <button type="submit" className="billing-button primary">
-            Thống kê (Count)
+            Xem thống kê
           </button>
         </form>
       </div>
@@ -197,7 +201,7 @@ export default function StatisticsView({ authorization, credentials, onDenied })
           <section className="billing-chart-panel" aria-labelledby="column-chart-title">
             <h2 id="column-chart-title">Biểu đồ doanh thu</h2>
             <p className="subtitle">
-              Doanh thu theo {unit} trong kỳ ({summary.from} đến {summary.to}) từ hóa đơn đã thanh toán (PAID).
+              Doanh thu theo {unit} trong kỳ ({summary.from} đến {summary.to}) từ các hóa đơn đã thanh toán.
             </p>
 
             {summary.totalBills === 0 ? (

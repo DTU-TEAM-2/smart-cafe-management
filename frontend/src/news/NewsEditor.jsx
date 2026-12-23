@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stripJavaText } from "../javaText.js";
+import { NavArrows } from "../layout/AdminChrome.jsx";
+import { prepareUploadImage } from "../utils/prepareUploadImage.js";
 import NewsImage from "./NewsImage.jsx";
+import AutoGrowTextarea from "../components/AutoGrowTextarea.jsx";
+import NewsRichEditor from "./NewsRichEditor.jsx";
 import { audienceNames, hasNewsVersion, isNewsDetail, isNewsId, newsError, isUncertainNewsWrite } from "./newsApi.js";
 
 const emptyDraft = () => ({ title: "", summary: "", body: "", slug: "", status: "DRAFT", audiences: [], images: [] });
@@ -37,7 +41,7 @@ function autoSlug(title) {
   return `${stem || "news"}-${suffix}`;
 }
 
-export default function NewsEditor({ id, accountId, authorization, request, setNavigationGuard, paused, verificationFailed }) {
+export default function NewsEditor({ id, accountId, authorization, request, setNavigationGuard, paused, verificationFailed, inShell = false }) {
   const [openedPostId, setOpenedPostId] = useState(null);
   useEffect(() => {
     if (!paused && openedPostId) location.hash = `#news/${openedPostId}`;
@@ -249,17 +253,22 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     const files = [...event.target.files]; event.target.value = "";
     if (!files.length || state !== "ready" || uploading || busy || uploadUncertain || pending || conflict || editUncertain) return;
     if (draft.images.length + files.length > 20) { showError("Mỗi bài viết có tối đa 20 ảnh."); return; }
-    if (files.some(file => !["image/png", "image/jpeg"].includes(file.type) || file.size > 5 * 1024 * 1024 || file.size === 0)) {
-      showError("Chọn ảnh PNG/JPEG, mỗi ảnh lớn hơn 0 byte và không quá 5 MiB."); return;
-    }
     const signal = beginOperation();
     if (!signal) return;
     setUploading(true); setError("");
     // Sequential uploads bound memory and preserve successful images when a later upload fails.
     const mediaIds = new Set(draft.images.map(image => image.mediaId));
+    let requestSent = false;
     try {
-      for (const file of files) {
+      for (const rawFile of files) {
+        requestSent = false;
+        if (rawFile.type === "image/svg+xml" || /\.svgz?$/i.test(rawFile.name)) {
+          throw new Error("Chọn ảnh PNG/JPEG hoặc định dạng ảnh raster được hỗ trợ.");
+        }
+        const { file } = await prepareUploadImage(rawFile, { maxBytes: 5 * 1024 * 1024, maxPixels: 12_000_000 });
+        if (signal.aborted) return;
         const body = new FormData(); body.append("file", file);
+        requestSent = true;
         const { data } = await request("/images", { method: "POST", body, signal });
         if (signal.aborted) return;
         if (!isNewsId(data?.mediaId) || mediaIds.has(data.mediaId)
@@ -269,7 +278,8 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
       }
     } catch (e) {
       if (!signal.aborted) {
-        if (isUncertainNewsWrite(e)) {
+        if (!requestSent) showError(e.message);
+        else if (isUncertainNewsWrite(e)) {
           setUploadUncertain(true);
           showError("Chưa rõ kết quả tải ảnh. Bạn có thể lưu bài với các ảnh đã hiện trong danh sách.");
         } else showError(`Chưa tải được ảnh. ${newsError(e)}`);
@@ -323,8 +333,16 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
   }
   if (paused) return <section className="news-page"><p role="status">{verificationFailed
     ? "Bản nháp sẽ có lại khi bạn xác minh được phiên đăng nhập." : "Đang kiểm tra phiên đăng nhập…"}</p></section>;
-  return <section className="news-page news-editor" aria-labelledby="editor-title">
-    <a className="news-text-link" href={id ? `#news/${id}` : "#news"}>← {id ? "Về bài viết" : "Danh sách tin tức"}</a>
+  return <section className={`news-page news-editor${inShell ? " news-in-shell" : ""}`} aria-labelledby="editor-title">
+    {!inShell && <NavArrows
+      backHref={id ? `#news/${id}` : "#news"}
+      backLabel={id ? "Quay lại bài viết" : "Quay lại danh sách tin tức"}
+      crumbs={[
+        { label: "Quản trị", href: "#admin" },
+        { label: "Quản lý tin tức", href: "#news" },
+        { label: id ? "Chỉnh sửa tin tức" : "Viết tin mới" },
+      ]}
+    />}
     <div className="news-heading"><h1 id="editor-title">{id ? "Chỉnh sửa tin tức" : "Một câu chuyện mới."}</h1></div>
     {saveNotice && <p role="status">{saveNotice}{dirty && " Các chỉnh sửa sau đó đang chờ lưu."}</p>}
     {error && <div className="news-error" role="alert" tabIndex={-1} ref={errorRef}><p>{error}</p>{conflict &&
@@ -362,13 +380,33 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
           <label htmlFor="news-title-input">Tiêu đề <span aria-hidden="true">*</span></label>
           <input id="news-title-input" value={shownDraft.title} required disabled={fieldsLocked} aria-invalid={!!invalid.title} aria-describedby="news-title-help" onChange={e => field("title", e.target.value)} placeholder="Bạn muốn chia sẻ điều gì?" />
           <p className={invalid.title ? "news-field-error" : "news-field-help"} id="news-title-help">{invalid.title || `${length(stripJavaText(shownDraft.title))}/200 ký tự`}</p>
-          <label htmlFor="news-summary">Tóm tắt</label><textarea id="news-summary" rows={3} disabled={fieldsLocked} value={shownDraft.summary ?? ""} aria-invalid={!!invalid.summary} aria-describedby="news-summary-help" onChange={e => field("summary", e.target.value)} placeholder="Một lời mở đầu để người đọc muốn khám phá thêm…" />
+          <label htmlFor="news-summary">Tóm tắt</label>
+          <AutoGrowTextarea
+            id="news-summary"
+            minRows={2}
+            maxHeight={220}
+            disabled={fieldsLocked}
+            value={shownDraft.summary ?? ""}
+            aria-invalid={!!invalid.summary}
+            aria-describedby="news-summary-help"
+            onChange={e => field("summary", e.target.value)}
+            placeholder="Mô tả ngắn gọn nội dung bài viết…"
+          />
           <p className={invalid.summary ? "news-field-error" : "news-field-help"} id="news-summary-help">{invalid.summary || `${length(stripJavaText(shownDraft.summary ?? ""))}/500 ký tự`}</p>
-          <label htmlFor="news-body">Nội dung <span aria-hidden="true">*</span></label><textarea id="news-body" className="news-body-input" rows={13} disabled={fieldsLocked} required value={shownDraft.body} aria-invalid={!!invalid.body} aria-describedby="news-body-help" onChange={e => field("body", e.target.value)} placeholder="Viết câu chuyện của bạn tại đây…" />
-          <p id="news-body-help" className={invalid.body ? "news-field-error" : "news-field-help"}>{invalid.body || "Nội dung văn bản, giữ nguyên xuống dòng."}</p>
+          <label htmlFor="news-body">Nội dung <span aria-hidden="true">*</span></label>
+          <NewsRichEditor
+            id="news-body"
+            disabled={fieldsLocked}
+            required
+            value={shownDraft.body}
+            invalid={!!invalid.body}
+            describedBy={invalid.body ? "news-body-help" : undefined}
+            onChange={next => field("body", next)}
+            placeholder="Nhập nội dung bài viết…"
+          />
+          {invalid.body && <p id="news-body-help" className="news-field-error">{invalid.body}</p>}
         </section>
           <section className="news-form-panel"><div className="news-panel-title"><h2>Hình ảnh</h2><span>{shownImages.length}/20</span></div>
-            <p className="news-field-help" id="news-upload-help">PNG hoặc JPEG, tối đa 5 MiB/ảnh, 6000 px mỗi chiều và 12 triệu pixel. Ảnh đầu là ảnh đại diện.</p>
             {shownImages.length > 0 && <ol className="news-upload-list">{shownImages.map((image, index) => <li key={image.mediaId}>
               <NewsImage request={request} url={image.url} authorization={authorization} alt={`Ảnh ${index + 1}`} />
               <div className="news-upload-actions"><button type="button" disabled={saveDisabled || index === 0} aria-label={`Đưa ảnh ${index + 1} lên trước`} onClick={() => move(index, -1)}>←</button>
@@ -376,24 +414,26 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
                 <button type="button" disabled={saveDisabled} aria-label={`Gỡ ảnh ${index + 1}`} onClick={() => field("images", draft.images.filter(item => item.mediaId !== image.mediaId))}>Gỡ</button></div>
             </li>)}</ol>}
             <label className={`news-upload-zone ${saveDisabled || uploadUncertain || shownImages.length >= 20 ? "is-disabled" : ""}`} htmlFor="news-images"><span aria-hidden="true">＋</span><strong>{uploading ? "Đang tải ảnh lên…" : "Chọn ảnh từ thiết bị"}</strong>
-              <span>Ảnh được tải lên trước khi lưu bài.</span><input id="news-images" type="file" accept="image/png,image/jpeg" multiple disabled={saveDisabled || uploadUncertain || shownImages.length >= 20} onChange={upload} aria-describedby="news-upload-help" /></label>
-            {uploading && <p role="status">Đang tải ảnh. Vui lòng đợi trước khi lưu tin.</p>}
+              <input id="news-images" type="file" accept="image/*" multiple disabled={saveDisabled || uploadUncertain || shownImages.length >= 20} onChange={upload} /></label>
+            {uploading && <p role="status">Đang tải ảnh…</p>}
           </section>
         </div><aside className="news-editor-sidebar"><section className="news-form-panel"><h2>Xuất bản</h2>
           <label htmlFor="news-publish-status">Trạng thái</label><select id="news-publish-status" disabled={fieldsLocked} value={shownDraft.status} onChange={e => field("status", e.target.value)}>
             <option value="DRAFT">Bản nháp</option><option value="PUBLISHED">Đã đăng</option>{id && <option value="ARCHIVED">Đã lưu trữ</option>}</select>
-          <p className="news-field-help">{shownDraft.status === "PUBLISHED" ? "Tin sẽ hiển thị với nhóm người nhận đã chọn." : shownDraft.status === "ARCHIVED" ? "Tin được lưu giữ và ẩn với người đọc." : "Chỉ quản lý có thể xem bản nháp."}</p>
-          <fieldset aria-describedby="news-audience-help" aria-invalid={!!invalid.audiences} disabled={fieldsLocked}><legend>Gửi đến <span aria-hidden="true">*</span></legend>
-            {[["STAFF", "Nhân viên", "Thông tin nội bộ của quán"], ["CUSTOMER", "Khách hàng", "Câu chuyện dành cho khách"]].map(([value, label, hint]) => <label className="news-audience-option" key={value}>
-              <input type="checkbox" checked={shownDraft.audiences.includes(value)} onChange={e => field("audiences", e.target.checked ? [...draft.audiences, value] : draft.audiences.filter(a => a !== value))} /><span><strong>{label}</strong><small>{hint}</small></span></label>)}
-          </fieldset><p id="news-audience-help" className={invalid.audiences ? "news-field-error" : "news-field-help"}>{invalid.audiences || "Chọn một hoặc cả hai nhóm."}</p>
-          <label htmlFor="news-slug">Đường dẫn riêng</label><input id="news-slug" disabled={fieldsLocked} value={shownDraft.slug} aria-invalid={!!invalid.slug} onChange={e => field("slug", e.target.value)} aria-describedby="news-slug-help" placeholder="Tự tạo từ tiêu đề" />
-          <p className={invalid.slug ? "news-field-error" : "news-field-help"} id="news-slug-help">{invalid.slug || "Tùy chọn. Chữ thường, chữ số và dấu gạch ngang, tối đa 180 ký tự sau chuẩn hóa."}</p>
+          <fieldset aria-describedby={invalid.audiences ? "news-audience-help" : undefined} aria-invalid={!!invalid.audiences} disabled={fieldsLocked}><legend>Gửi đến <span aria-hidden="true">*</span></legend>
+            {[["STAFF", "Nhân viên"], ["CUSTOMER", "Khách hàng"]].map(([value, label]) => <label className="news-audience-option" key={value}>
+              <input type="checkbox" checked={shownDraft.audiences.includes(value)} onChange={e => field("audiences", e.target.checked ? [...draft.audiences, value] : draft.audiences.filter(a => a !== value))} /><span><strong>{label}</strong></span></label>)}
+          </fieldset>{invalid.audiences && <p id="news-audience-help" className="news-field-error">{invalid.audiences}</p>}
+          <label htmlFor="news-slug">Đường dẫn riêng</label><input id="news-slug" disabled={fieldsLocked} value={shownDraft.slug} aria-invalid={!!invalid.slug} onChange={e => field("slug", e.target.value)} aria-describedby={invalid.slug ? "news-slug-help" : undefined} placeholder="Tự tạo từ tiêu đề" />
+          {invalid.slug && <p className="news-field-error" id="news-slug-help">{invalid.slug}</p>}
           <button type="submit" className="news-button primary news-save" disabled={saveDisabled} aria-describedby={saveDisabled ? "news-save-help" : undefined}>{busy ? "Đang lưu…" : id ? "Lưu thay đổi" : shownDraft.status === "PUBLISHED" ? "Đăng tin" : "Lưu bản nháp"}<span aria-hidden="true">↗</span></button>
-          {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra kết quả lần lưu trước." : editUncertain ? "Cần đối chiếu phiên bản trên máy chủ." : conflict ? "Cần tải bản mới trước khi lưu tiếp." : uploading ? "Đang tải ảnh lên." : state === "loading" ? "Đang tải nội dung bài viết." : busy ? "Đang lưu tin tức." : "Chưa sẵn sàng để lưu."}</p>}
+          {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra lần lưu trước." : editUncertain ? "Cần đối chiếu máy chủ." : conflict ? "Cần tải bản mới." : uploading ? "Đang tải ảnh lên." : state === "loading" ? "Đang tải bài viết." : busy ? "Đang lưu." : "Chưa sẵn sàng."}</p>}
           <a className="news-cancel" href={id ? `#news/${id}` : "#news"}>Hủy và quay lại</a>
-          <p className="news-editor-note">{dirty ? "Bạn có thay đổi chưa lưu." : "Mọi thay đổi sẽ được lưu khi bạn xác nhận."}</p>
         </section></aside></div>
       </form>}
+    <button type="button" className="news-button subtle news-back-to-top" onClick={event => {
+      event.currentTarget.closest("main")?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }}>Về đầu trang</button>
   </section>;
 }

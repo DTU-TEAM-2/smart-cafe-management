@@ -23,7 +23,13 @@ public class TableManagementService {
 
     public record Table(String id, String code, String name, String status, String state,
             boolean empty, long version) { }
-    public record Page(List<Table> items, long total, int page, int size) { }
+    public record Summary(long totalTables, long activeTables, long occupiedTables, long emptyTables,
+            long maintenanceTables) { }
+    public record Page(List<Table> items, long total, int page, int size, Summary summary) {
+        public Page(List<Table> items, long total, int page, int size) {
+            this(items, total, page, size, null);
+        }
+    }
     public record Create(String code, String state) { }
     public record Edit(String state, @JsonDeserialize(using = VersionDeserializer.class) Long expectedVersion) { }
 
@@ -67,10 +73,27 @@ public class TableManagementService {
         var count = jdbc.sql("SELECT COUNT(*) FROM cafe_tables t WHERE " + predicate);
         var query = jdbc.sql(SELECT + " WHERE " + predicate + " ORDER BY t.code,t.id LIMIT ? OFFSET ?");
         if (term != null) { count.param(term); query.param(term); }
+        Summary summary = jdbc.sql("""
+                SELECT COUNT(*) AS total_tables,
+                    COALESCE(SUM(CASE WHEN t.status='ACTIVE' THEN 1 ELSE 0 END), 0) AS active_tables,
+                    COALESCE(SUM(CASE WHEN t.status='OUT_OF_SERVICE' THEN 1 ELSE 0 END), 0) AS maintenance_tables,
+                    COALESCE(SUM(CASE WHEN t.status='ACTIVE' AND EXISTS(
+                        SELECT 1 FROM table_sessions s WHERE s.table_id=t.id AND s.status IN ('OPEN','CHECKOUT')
+                    ) THEN 1 ELSE 0 END), 0) AS occupied_tables
+                FROM cafe_tables t
+                WHERE t.status<>'ARCHIVED'
+                """).query((r, n) -> {
+                    long totalTables = r.getLong("total_tables");
+                    long activeTables = r.getLong("active_tables");
+                    long maintenanceTables = r.getLong("maintenance_tables");
+                    long occupiedTables = r.getLong("occupied_tables");
+                    long emptyTables = Math.max(0L, activeTables - occupiedTables);
+                    return new Summary(totalTables, activeTables, occupiedTables, emptyTables, maintenanceTables);
+                }).single();
         return new Page(query.param(size).param((long) page * size).query((r, n) -> new Table(
                 r.getString("id"), r.getString("code"), r.getString("name"), r.getString("status"),
                 state(r.getString("status")), r.getBoolean("is_empty"), r.getLong("version"))).list(),
-                count.query(Long.class).single(), page, size);
+                count.query(Long.class).single(), page, size, summary);
     }
 
     @Transactional(readOnly = true)

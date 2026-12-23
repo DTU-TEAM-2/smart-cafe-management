@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { imageDimensions } from './imageDimensions.js';
 import { stripJavaText as stripMenuText } from '../javaText.js';
 
-export default function MenuEditor({ kind, value, categories, categoriesLoading, categoryError, onReloadCategories, onSave, onReconcile, onCancel }) {
+export default function MenuEditor({ kind, value, categories, categoriesLoading, categoryError, onReloadCategories, onSave, onReconcile, onCancel, onDirtyChange }) {
   const isItem = kind === 'items';
-  const [form, setForm] = useState(value ?? { code: '', name: '', categoryCode: '', price: '', imageUrl: '', available: true });
+  const initialForm = value ?? { code: '', name: '', categoryCode: '', price: '', imageUrl: '', available: true };
+  const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [imageError, setImageError] = useState('');
   const [reading, setReading] = useState(false);
@@ -21,6 +22,24 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
     firstField.current?.focus();
     return () => { imageRequest.current += 1; reader.current?.abort(); };
   }, []);
+  const isDirty = Boolean(
+    saving ||
+    pendingSave ||
+    pendingUpload ||
+    form.code !== initialForm.code ||
+    form.name !== initialForm.name ||
+    (isItem && (
+      form.categoryCode !== initialForm.categoryCode ||
+      String(form.price ?? '') !== String(initialForm.price ?? '') ||
+      (form.imageUrl ?? '') !== (initialForm.imageUrl ?? '') ||
+      Boolean(form.available) !== Boolean(initialForm.available) ||
+      Boolean(form.imageFile)
+    ))
+  );
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
   const update = (name, next) => {
     setForm(current => ({ ...current, [name]: next }));
     setErrors(current => ({ ...current, [name]: '' }));
@@ -116,7 +135,6 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
 
   return <form className="panel editor" noValidate onSubmit={submit}>
     <h2>{value ? 'Chỉnh sửa' : 'Thêm'} {isItem ? 'món' : 'nhóm món'}</h2>
-    <p className="panel-description">{isItem ? 'Ảnh sản phẩm / Xem trước ảnh' : 'Thông tin nhóm món trong thực đơn'}</p>
     {isItem && !value && categoriesLoading ? <p role="status">Đang tải nhóm món…</p> : null}
     {isItem && !value && categoryError ? <p role="alert">{categoryError} <button type="button" disabled={saving} onClick={onReloadCategories}>Tải lại nhóm món</button></p> : null}
     <fieldset className="form-grid" disabled={saving || Boolean(pendingSave) || pendingUpload}>
@@ -134,7 +152,6 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
             <option value="">Chọn nhóm món</option>
             {editorCategories.map(category => <option key={category.code} value={category.code}>{category.name}</option>)}
           </select>
-          {value ? <small>Nhóm món đã gán không thay đổi khi sửa.</small> : null}
           {fieldError('categoryCode')}
         </label>
         <label>Đơn giá (đ) *<input name="price" required inputMode="numeric" {...errorProps('price')} value={form.price} onChange={e => update('price', e.target.value)} placeholder="48000" />{fieldError('price')}</label>
@@ -142,8 +159,8 @@ export default function MenuEditor({ kind, value, categories, categoriesLoading,
           <label htmlFor="product-image">Ảnh sản phẩm</label>
           <div className="upload" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); readImage(e.dataTransfer.files[0]); }}>
             <span aria-hidden="true">↑</span> Kéo thả ảnh hoặc chọn tệp
-            <small>JPG / PNG • Tối đa 5 MB và 20 triệu pixel</small>
-            <input id="product-image" type="file" accept="image/jpeg,image/png" aria-describedby="image-error" aria-invalid={Boolean(imageError)} onChange={e => { readImage(e.target.files[0]); e.target.value = ''; }} />
+            <small id="product-image-hint">JPG / PNG • Tối đa 5 MB và 20 triệu pixel</small>
+            <input id="product-image" type="file" accept="image/jpeg,image/png" aria-describedby="product-image-hint image-error" aria-invalid={Boolean(imageError)} onChange={e => { readImage(e.target.files[0]); e.target.value = ''; }} />
           </div>
           <p id="image-error" className="error" role="alert">{imageError}</p>
           {imageError ? <button type="button" onClick={() => setImageError('')}>Bỏ tệp không hợp lệ</button> : null}

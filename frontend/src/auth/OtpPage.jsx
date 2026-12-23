@@ -77,7 +77,7 @@ export default function OtpPage({ onNavigate }) {
     return (
       <section className="auth-page-container auth-container" aria-label="Xác minh OTP">
         <div className="auth-card">
-          <AuthSidebar />
+          <AuthSidebar backHref="#login" backLabel="Về đăng nhập" onBack={() => onNavigate("#login")} />
           <div className="auth-content auth-flow-card" style={{ textAlign: "center" }}>
             <span className="auth-step-pill">Hết phiên làm việc</span>
             <h1 className="auth-title">Phiên xác minh đã kết thúc</h1>
@@ -106,28 +106,15 @@ export default function OtpPage({ onNavigate }) {
       <div className="auth-card">
         {/* Left Column: Atmospheric Story Side */}
         <AuthSidebar
-          eyebrow="LECKER COFFEE CAFE"
           title={"Xác minh an toàn.\nBảo vệ tài khoản."}
           description="Mã gồm 6 chữ số, chỉ sử dụng một lần trong 10 phút."
+          backHref="#forgot-password"
+          backLabel="Nhập lại email"
+          onBack={() => onNavigate("#forgot-password")}
         />
 
         {/* Right Column: OTP Verification */}
         <div className="auth-content auth-flow-card">
-          <a
-            href="#forgot-password"
-            className="auth-back-link"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate("#forgot-password");
-            }}
-          >
-            ← Nhập lại email
-          </a>
-
-          <div className="auth-brand-tag">
-            LECKER<span>COFFEE CAFE</span>
-          </div>
-
           <span className="auth-step-pill">Bước 02 / 03 · Xác minh email</span>
           <h1 className="auth-title">Nhập mã OTP</h1>
           <p className="auth-subtitle">Mã gồm 6 chữ số, chỉ sử dụng một lần trong 10 phút.</p>

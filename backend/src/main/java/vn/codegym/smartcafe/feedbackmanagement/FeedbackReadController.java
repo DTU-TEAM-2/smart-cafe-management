@@ -16,9 +16,10 @@ public class FeedbackReadController {
     @GetMapping
     ResponseEntity<FeedbackReadService.Page> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size,
             @RequestParam(defaultValue = "newest") String sort) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(feedback.list(date, page, size, sort));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(feedback.list(date, q, page, size, sort));
     }
     @GetMapping("/{feedbackId}")
     ResponseEntity<FeedbackReadService.Detail> detail(@PathVariable long feedbackId) {

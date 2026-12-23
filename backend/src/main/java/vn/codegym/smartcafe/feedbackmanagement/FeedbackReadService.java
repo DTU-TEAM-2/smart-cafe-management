@@ -3,6 +3,7 @@ package vn.codegym.smartcafe.feedbackmanagement;
 import java.net.URI;
 import java.sql.Timestamp;
 import java.time.*;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -32,15 +33,35 @@ public class FeedbackReadService {
 
     @Transactional(readOnly = true)
     public Page list(LocalDate date, int page, int size, String sort) {
+        return list(date, null, page, size, sort);
+    }
+
+    @Transactional(readOnly = true)
+    public Page list(LocalDate date, String query, int page, int size, String sort) {
         if (page < 0 || size < 1 || size > 100 || !List.of("newest", "oldest").contains(sort)
                 || date != null && (date.getYear() < 1000 || date.getYear() > 9998))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ngày, trang hoặc thứ tự sắp xếp không hợp lệ.");
-        String where = date == null ? "" : " WHERE created_at>=? AND created_at<?";
-        Object[] range = date == null ? new Object[0] : new Object[] {
-                Timestamp.from(date.atStartOfDay(CAFE_ZONE).toInstant()),
-                Timestamp.from(date.plusDays(1).atStartOfDay(CAFE_ZONE).toInstant()) };
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM feedback" + where, Long.class, range);
-        var args = new java.util.ArrayList<Object>(List.of(range));
+        var conditions = new ArrayList<String>();
+        var args = new ArrayList<Object>();
+        if (date != null) {
+            conditions.add("created_at>=? AND created_at<?");
+            args.add(Timestamp.from(date.atStartOfDay(CAFE_ZONE).toInstant()));
+            args.add(Timestamp.from(date.plusDays(1).atStartOfDay(CAFE_ZONE).toInstant()));
+        }
+        if (query != null && !query.isBlank()) {
+            String value = query.strip();
+            if (value.codePointCount(0, value.length()) > 160)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Từ khóa phản hồi không được vượt quá 160 ký tự.");
+            String pattern = "%" + value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            conditions.add("""
+                    (author_name COLLATE utf8mb4_0900_ai_ci LIKE ? ESCAPE '!'
+                     OR author_email COLLATE utf8mb4_0900_ai_ci LIKE ? ESCAPE '!'
+                     OR content COLLATE utf8mb4_0900_ai_ci LIKE ? ESCAPE '!')
+                    """);
+            args.addAll(List.of(pattern, pattern, pattern));
+        }
+        String where = conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions);
+        long total = jdbc.queryForObject("SELECT COUNT(*) FROM feedback" + where, Long.class, args.toArray());
         args.add(size); args.add((long) page * size);
         String direction = sort.equals("oldest") ? " ASC" : " DESC";
         var rows = jdbc.query("SELECT id,author_name,author_email,created_at,LEFT(content,200) content,rating FROM feedback" + where

@@ -23,6 +23,13 @@ paths:
             minLength: 1
             maxLength: 64
           description: Mã hóa đơn cần tìm (tìm chính xác hoặc theo tiền tố/chuỗi con).
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 160
+          description: Từ khóa tra cứu trên toàn bộ hóa đơn theo mã hóa đơn, mã/tên bàn hoặc tên người lập.
         - name: from
           in: query
           required: false

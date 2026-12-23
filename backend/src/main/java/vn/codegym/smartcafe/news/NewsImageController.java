@@ -25,6 +25,7 @@ class NewsImageController {
     ResponseEntity<byte[]> read(@PathVariable long id, Principal principal) {
         var image = images.read(id, principal.getName());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.parseMediaType(image.mimeType())).body(image.bytes());
     }
 }

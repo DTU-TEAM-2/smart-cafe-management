@@ -68,6 +68,12 @@ npm run dev
 
 Mở địa chỉ Vite in ra, mặc định [localhost:5173](http://localhost:5173). Proxy API mặc định port 8080. Nếu đổi port backend, đặt `VITE_API_PROXY_TARGET=http://127.0.0.1:PORT` trong `frontend/.env.local`. Không đặt credential MySQL vào `VITE_*`.
 
+Để thử mã QR trên điện thoại cùng mạng, chạy frontend với `npm run dev -- --host 0.0.0.0`
+và mở LECKER bằng địa chỉ IP LAN của máy chạy dự án. Nếu nhân viên mở bằng `localhost`,
+có thể đặt `VITE_GUEST_PUBLIC_ORIGIN` trong `frontend/.env.local` thành origin frontend
+mà điện thoại truy cập được, ví dụ `http://192.168.1.10:5173`, rồi khởi động lại Vite.
+Origin này phải phục vụ cùng bản LECKER và proxy API tương ứng.
+
 Navicat kết nối bằng host/port/tài khoản tương ứng. Máy khác dùng được nếu cùng schema MySQL và đổi cấu hình; PostgreSQL/schema khác không tương thích tự động. Database rỗng có schema trả danh sách rỗng; thiếu schema/sai kết nối trả 503, UI cho thử lại, không trả món mock.
 
 ## Firebase tin tức trên máy mới

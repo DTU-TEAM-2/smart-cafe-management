@@ -10,8 +10,8 @@ const PHONE_PATTERN = /^(?:\+84|0)(?:3|5|7|8|9)\d{8}$/;
 const integerFormatter = new Intl.NumberFormat("vi-VN");
 
 export const ROLE_LABELS = {
-  ADMIN: "Quản lý (ADMIN)",
-  STAFF: "Nhân viên (STAFF)",
+  ADMIN: "Quản trị viên",
+  STAFF: "Nhân viên",
 };
 
 export const GENDER_LABELS = {
@@ -65,14 +65,14 @@ export function isValidIsoDate(value) {
 
 export function validateUsername(value) {
   const trimmed = String(value ?? "").trim();
-  if (!trimmed) return "Username không được để trống.";
+  if (!trimmed) return "Tên tài khoản không được để trống.";
   const lower = trimmed.toLowerCase();
-  if (lower === "admin" || lower === "root") return "Username không được là admin hoặc root.";
-  if (trimmed.length <= 6) return "Username phải dài hơn 6 ký tự (tối thiểu 7 ký tự).";
-  if (trimmed.length > 64) return "Username không được vượt quá 64 ký tự.";
-  if (/^\d/.test(trimmed)) return "Username không được bắt đầu bằng chữ số.";
+  if (lower === "admin" || lower === "root") return "Tên tài khoản không được là admin hoặc root.";
+  if (trimmed.length <= 6) return "Tên tài khoản phải dài hơn 6 ký tự (tối thiểu 7 ký tự).";
+  if (trimmed.length > 64) return "Tên tài khoản không được vượt quá 64 ký tự.";
+  if (/^\d/.test(trimmed)) return "Tên tài khoản không được bắt đầu bằng chữ số.";
   if (!USERNAME_PATTERN.test(trimmed)) {
-    return "Username chỉ gồm chữ cái Latin, chữ số hoặc gạch dưới (_).";
+    return "Tên tài khoản chỉ gồm chữ cái Latin, chữ số hoặc gạch dưới (_).";
   }
   return "";
 }
@@ -154,10 +154,10 @@ export function validateStaffForm(form, { editing = false, currentRole = null, t
   if (editing && currentRole === "ADMIN") {
     role = "ADMIN";
     if (rawRole !== "ADMIN") {
-      errors.role = "Không được phép hạ quyền tài khoản Quản trị viên (ADMIN) theo quy định hệ thống.";
+      errors.role = "Không được phép hạ quyền tài khoản Quản trị viên theo quy định hệ thống.";
     }
   } else if (role !== "STAFF" && role !== "ADMIN") {
-    errors.role = "Vai trò phải là Nhân viên (STAFF) hoặc Quản lý (ADMIN).";
+    errors.role = "Vai trò phải là Nhân viên hoặc Quản trị viên.";
   }
 
   const rawSalary = String(form.salary ?? "").trim();

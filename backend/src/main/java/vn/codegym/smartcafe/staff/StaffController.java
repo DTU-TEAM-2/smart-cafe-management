@@ -3,12 +3,14 @@ package vn.codegym.smartcafe.staff;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/staff")
+@PreAuthorize("hasRole('ADMIN')")
 public class StaffController {
     private final StaffService staffService;
     private final StaffImageService staffImageService;
@@ -31,9 +33,10 @@ public class StaffController {
             @RequestParam(required = false) String username,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String phone,
+            @RequestParam(required = false) String role,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return staffService.getStaffList(keyword, username, name, phone, page, size);
+        return staffService.getStaffList(keyword, username, name, phone, role, page, size);
     }
 
     @GetMapping("/{id}")
