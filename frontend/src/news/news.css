@@ -529,6 +529,7 @@
 .news-audience-option strong { font-size: 13px; font-weight: 500; }
 .news-audience-option small { font-size: 11px; color: var(--muted); line-height: 1.6; }
 .news-save { width: 100%; justify-content: space-between; }
+.news-delete { width: 100%; justify-content: center; margin-top: 12px; }
 .news-cancel { display: block; text-align: center; font-size: 14px; color: #e0cbb3; padding: 14px 0; }
 .news-editor-note { font-size: 11px; color: var(--muted); border-top: 1px solid #d9b57322; padding-top: 18px; margin: 2px 0; line-height: 1.8; }
 @media (max-width: 900px) {

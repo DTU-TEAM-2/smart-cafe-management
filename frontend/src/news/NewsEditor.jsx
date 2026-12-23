@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { stripJavaText } from "../javaText.js";
 import { NavArrows } from "../layout/AdminChrome.jsx";
 import { prepareUploadImage } from "../utils/prepareUploadImage.js";
+import NewsArchiveDialog from "./NewsArchiveDialog.jsx";
 import NewsImage from "./NewsImage.jsx";
 import AutoGrowTextarea from "../components/AutoGrowTextarea.jsx";
 import NewsRichEditor from "./NewsRichEditor.jsx";
@@ -42,16 +43,17 @@ function autoSlug(title) {
 }
 
 export default function NewsEditor({ id, accountId, authorization, request, setNavigationGuard, paused, verificationFailed, inShell = false }) {
-  const [openedPostId, setOpenedPostId] = useState(null);
+  const [destination, setDestination] = useState(null);
   useEffect(() => {
-    if (!paused && openedPostId) location.hash = `#news/${openedPostId}`;
-  }, [paused, openedPostId]);
+    if (!paused && destination) location.hash = destination;
+  }, [paused, destination]);
   const [draft, setDraft] = useState(emptyDraft), [original, setOriginal] = useState(() => JSON.stringify(emptyDraft()));
   const [etag, setEtag] = useState(null), [state, setState] = useState(id ? "loading" : "ready");
   const [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false), [error, setError] = useState("");
   const [errorFocus, setErrorFocus] = useState(0);
   const [invalid, setInvalid] = useState({}), [conflict, setConflict] = useState(false);
   const controller = useRef(null), errorRef = useRef(null), blocked = useRef(false);
+  const deleteDialog = useRef(null);
   const storageKey = `lecker_news_pending:${accountId}`;
   const [pending, setPending] = useState(() => {
     if (id) return null;
@@ -133,11 +135,11 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
   useEffect(() => {
     if (errorFocus > 0 && error && !paused) errorRef.current?.focus();
   }, [errorFocus, error, paused]);
-  function openPost(post) {
+  function leaveEditor(route) {
     setOriginal(JSON.stringify(draft));
     blocked.current = false;
     setNavigationGuard?.(null);
-    setOpenedPostId(post.id);
+    setDestination(route);
   }
   async function lookupCreation(creation, signal) {
     const { data, etag: tag } = await request(`/by-slug/${creation.slug}`, { signal });
@@ -145,7 +147,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     if (!isNewsDetail(data) || !hasNewsVersion(data, tag) || data.slug !== creation.slug) throw new Error("Invalid news lookup response");
     if (canPreviewRecovery(creation) && matchesWrite(data, { ...creation, version: 0 })) {
       clearPending();
-      openPost(data);
+      leaveEditor(`#news/${data.id}`);
     } else {
       setError("");
       setFound(data);
@@ -236,7 +238,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
         throw new Error("Invalid news write response");
       }
       if (creationSlug) clearPending();
-      openPost(data);
+      leaveEditor(`#news/${data.id}`);
     } catch (e) {
       if (signal.aborted) return;
       const rejected = !isUncertainNewsWrite(e);
@@ -300,6 +302,33 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     mediaId, url: `/api/v1/news/images/${mediaId}`,
   })) : draft.images;
   const saveDisabled = state !== "ready" || fieldsLocked || uploading || conflict || editUncertain;
+  const savedPost = id && etag ? JSON.parse(original) : null;
+  const showDelete = savedPost && savedPost.status !== "ARCHIVED";
+
+  async function deletePost() {
+    if (!showDelete || saveDisabled) return;
+    const signal = beginOperation();
+    if (!signal) return;
+    setBusy(true);
+    setError("");
+    setSaveNotice("");
+    try {
+      await request(`/${id}`, { method: "DELETE", etag, signal });
+      if (!signal.aborted) leaveEditor("#news");
+    } catch (e) {
+      if (signal.aborted) return;
+      const uncertain = isUncertainNewsWrite(e);
+      const stale = [412, 428].includes(e.status);
+      if (uncertain || stale) setConflict(true);
+      deleteDialog.current?.close();
+      showError(uncertain ? "Chưa xác nhận được kết quả xóa. Tải bản mới để kiểm tra trạng thái."
+        : stale ? "Phiên bản bài viết đã thay đổi. Tải bản mới trước khi xóa." : newsError(e));
+    } finally {
+      endOperation(signal);
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
   async function checkEdit() {
     if (!editUncertain || state === "loading") return;
     const signal = beginOperation();
@@ -346,7 +375,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
     <div className="news-heading"><h1 id="editor-title">{id ? "Chỉnh sửa tin tức" : "Một câu chuyện mới."}</h1></div>
     {saveNotice && <p role="status">{saveNotice}{dirty && " Các chỉnh sửa sau đó đang chờ lưu."}</p>}
     {error && <div className="news-error" role="alert" tabIndex={-1} ref={errorRef}><p>{error}</p>{conflict &&
-      <button type="button" className="news-button" disabled={fieldsLocked || uploading} onClick={() => reloadPost(true)}>Tải bản mới</button>}</div>}
+      <button type="button" className="news-button" disabled={fieldsLocked || uploading} onClick={() => reloadPost(dirty)}>Tải bản mới</button>}</div>}
     {pending && !busy && <div className="news-error">
       <p role="status">Chưa xác nhận được kết quả lần lưu trước. Kiểm tra bài có đường dẫn <strong>{pending.slug}</strong>.</p>
       {pending.body != null && !recoveryBody && <p>Không thể hiển thị nội dung đối soát. Bạn vẫn có thể tải bản sao JSON.</p>}
@@ -358,7 +387,7 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
       {found && <p>Tìm thấy “{found.title}”. <button type="button" className="news-button" onClick={() => {
         if (window.confirm("Xác nhận bài tìm thấy là bài cần khôi phục và mở bài đó?")) {
           clearPending();
-          openPost(found);
+          leaveEditor(`#news/${found.id}`);
         }
       }}>Mở bài tìm thấy</button></p>}
     </div>}
@@ -428,9 +457,14 @@ export default function NewsEditor({ id, accountId, authorization, request, setN
           {invalid.slug && <p className="news-field-error" id="news-slug-help">{invalid.slug}</p>}
           <button type="submit" className="news-button primary news-save" disabled={saveDisabled} aria-describedby={saveDisabled ? "news-save-help" : undefined}>{busy ? "Đang lưu…" : id ? "Lưu thay đổi" : shownDraft.status === "PUBLISHED" ? "Đăng tin" : "Lưu bản nháp"}<span aria-hidden="true">↗</span></button>
           {saveDisabled && <p id="news-save-help" className="news-field-help">{pending && !busy ? "Cần kiểm tra lần lưu trước." : editUncertain ? "Cần đối chiếu máy chủ." : conflict ? "Cần tải bản mới." : uploading ? "Đang tải ảnh lên." : state === "loading" ? "Đang tải bài viết." : busy ? "Đang lưu." : "Chưa sẵn sàng."}</p>}
+          {showDelete && <button type="button" className="news-button danger news-delete" disabled={saveDisabled}
+            onClick={() => deleteDialog.current.showModal()}>Xóa bài viết</button>}
           <a className="news-cancel" href={id ? `#news/${id}` : "#news"}>Hủy và quay lại</a>
         </section></aside></div>
       </form>}
+    {showDelete && <NewsArchiveDialog dialogRef={deleteDialog} title={savedPost.title} busy={busy} onConfirm={deletePost} deleteAction>
+      {dirty && <p>Những chỉnh sửa chưa lưu sẽ bị bỏ.</p>}
+    </NewsArchiveDialog>}
     <button type="button" className="news-button subtle news-back-to-top" onClick={event => {
       event.currentTarget.closest("main")?.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
